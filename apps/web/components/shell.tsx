@@ -49,7 +49,7 @@ export function Shell({
       <a className="skip" href="#content">Skip to content</a>
       <aside className="sidebar">
         <div className="side-head">
-          <Link href="/home" aria-label="PostLocal home"><Logo /></Link>
+          <Link href="/home" prefetch={false} aria-label="PostLocal home"><Logo /></Link>
           <button type="button" className="nav-toggle" aria-expanded={open} aria-controls="planner-nav" aria-label={open ? "Collapse menu" : "Expand menu"} onClick={toggle}>
             <IconMenu size={20} />
           </button>
@@ -59,7 +59,7 @@ export function Shell({
             const Icon = item.icon;
             const current = path === item.href || (item.href !== "/home" && path.startsWith(item.href));
             return (
-              <Link key={item.href} href={item.href} aria-current={current ? "page" : undefined} title={item.label}>
+              <Link key={item.href} href={item.href} prefetch={false} aria-current={current ? "page" : undefined} title={item.label}>
                 <Icon size={20} />
                 <span>{item.label}</span>
               </Link>

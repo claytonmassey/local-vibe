@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { addDays, formatCivilDate } from "@marketmap/domain";
 import { AddSlot, PlanButtons, ReminderForm } from "@/components/actions";
 import { Pill } from "@/components/ui";
@@ -10,7 +11,8 @@ export const metadata = { title: "Today" };
 export default async function TodayPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const { date } = await searchParams;
   const actor = await currentActor();
-  const home = getHome(actor!, date);
+  if (!actor) redirect("/login");
+  const home = getHome(actor, date);
   const suggestions = actor?.entitled ? getOpportunities(actor, home.today).items : [];
   const prev = addDays(home.today, -1);
   const next = addDays(home.today, 1);

@@ -7,7 +7,8 @@ export const metadata = { title: "Publisher" };
 
 export default async function PublisherPage() {
   const actor = await currentActor();
-  if (!actor || (actor.user.role !== "admin" && actor.user.role !== "publisher")) redirect("/home");
+  if (!actor) redirect("/login");
+  if (actor.user.role !== "admin" && actor.user.role !== "publisher") redirect("/home");
   const queue = adminQueue(actor);
   return (
     <div className="stack" style={{ gap: 18 }}>

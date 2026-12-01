@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function OnboardingPage() {
   const actor = await currentActor();
-  if (!actor) redirect("/sign-in");
+  if (!actor) redirect("/login");
   return (
     <div className="site-wrap">
       <header className="site-header">

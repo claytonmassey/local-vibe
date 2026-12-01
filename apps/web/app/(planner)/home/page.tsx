@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { PlanButtons } from "@/components/actions";
 import { IconCheck, IconChevron, IconMegaphone, IconSpark, IconUsers } from "@/components/icons";
 import { Pill } from "@/components/ui";
@@ -11,7 +12,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export default async function HomePage() {
   const actor = await currentActor();
-  const home = getHome(actor!);
+  if (!actor) redirect("/login");
+  const home = getHome(actor);
   const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(`${home.today}T12:00:00Z`).getUTCDay()];
   const day = Number(home.today.slice(8));
   const month = MONTHS[Number(home.today.slice(5, 7)) - 1];

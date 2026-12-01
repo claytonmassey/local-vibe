@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AddGroupForm } from "@/components/actions";
 import { Pill, members } from "@/components/ui";
 import { currentActor } from "@/lib/current";
@@ -9,6 +10,7 @@ export const metadata = { title: "Groups" };
 export default async function GroupsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const query = await searchParams;
   const actor = await currentActor();
+  if (!actor) redirect("/login");
   const result = listGroups(actor, query);
   const chip = query.chip || "all";
   return (

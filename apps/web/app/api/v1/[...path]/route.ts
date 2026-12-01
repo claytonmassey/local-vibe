@@ -79,17 +79,17 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (key === "POST account") {
     const session = await signUp(signUpBody.parse(await req.json()));
     await remember(session.token);
-    return Response.json(session, { status: 201 });
+    return withSession(Response.json(session, { status: 201 }), session.token);
   }
   if (key === "POST session") {
     const session = await signIn(signInBody.parse(await req.json()));
     await remember(session.token);
-    return Response.json(session);
+    return withSession(Response.json(session), session.token);
   }
   if (key === "DELETE session") {
     await signOut(tokenFrom(req));
     await remember(null);
-    return new Response(null, { status: 204 });
+    return withSession(new Response(null, { status: 204 }), null);
   }
   if (key === "GET me") return Response.json(getMe(actor));
   if (key === "POST onboarding") return Response.json(await saveBusiness(actor, onboardingBody.parse(await req.json())));
@@ -158,6 +158,13 @@ function tokenFrom(req: Request): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+function sessionCookie(token: string | null): string {
+  const maxAge = token ? 60 * 60 * 24 * 30 : 0;
+  const expires = new Date(Date.now() + maxAge * 1000).toUTCString();
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `mm_session=${encodeURIComponent(token ?? "")}; Path=/; Expires=${expires}; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`;
+}
+
 async function remember(token: string | null) {
   const jar = await cookies();
   jar.set("mm_session", token ?? "", {
@@ -167,6 +174,12 @@ async function remember(token: string | null) {
     maxAge: token ? 60 * 60 * 24 * 30 : 0,
     secure: process.env.NODE_ENV === "production",
   });
+}
+
+function withSession(response: Response, token: string | null): Response {
+  const headers = new Headers(response.headers);
+  headers.append("set-cookie", sessionCookie(token));
+  return new Response(response.body, { status: response.status, headers });
 }
 
 function withMeta(response: Response, requestId: string): Response {

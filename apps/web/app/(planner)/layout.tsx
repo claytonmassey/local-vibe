@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PlannerLayout({ children }: { children: React.ReactNode }) {
   const actor = await currentActor();
-  if (!actor) redirect("/sign-in");
+  if (!actor) redirect("/login");
   return (
     <Shell name={actor.user.name} business={actor.business?.name ?? ""} role={actor.user.role}>
       {children}

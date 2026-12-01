@@ -10,7 +10,7 @@ export const metadata = { title: "Order" };
 export default async function ReturnPage({ searchParams }: { searchParams: Promise<{ order?: string }> }) {
   const { order } = await searchParams;
   const actor = await currentActor();
-  if (!actor) redirect("/sign-in");
+  if (!actor) redirect("/login");
   if (!order) redirect("/library");
   let status = "unknown";
   let message = "The order could not be read.";

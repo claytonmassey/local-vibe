@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { CheckoutButton, RefundButton } from "@/components/actions";
 import { currentActor } from "@/lib/current";
 import { catalog, listOrders } from "@/lib/services";
@@ -7,6 +8,7 @@ export const metadata = { title: "Library" };
 
 export default async function LibraryPage() {
   const actor = await currentActor();
+  if (!actor) redirect("/login");
   const orders = listOrders(actor);
   const { edition } = catalog();
   return (

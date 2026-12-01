@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { addDays, civilToday, formatCivilDate, MONTH_GLANCE, monthKey, themeForDate, weekdayShort } from "@marketmap/domain";
 import { currentActor } from "@/lib/current";
 import { calendarRange, getCalendar, getPlan, monthGrid } from "@/lib/services";
@@ -8,7 +9,8 @@ export const metadata = { title: "Calendar" };
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ view?: string; date?: string }> }) {
   const params = await searchParams;
   const actor = await currentActor();
-  const zone = actor?.business?.timeZone ?? "America/Chicago";
+  if (!actor) redirect("/login");
+  const zone = actor.business?.timeZone ?? "America/Chicago";
   const anchor = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : civilToday(zone);
   const view = params.view === "week" || params.view === "month" ? params.view : "year";
   const range = calendarRange(view, anchor);

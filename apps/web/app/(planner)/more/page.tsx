@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { OnboardingForm, SignOutButton } from "@/components/actions";
 import { currentActor } from "@/lib/current";
 import { catalog, getMe } from "@/lib/services";
@@ -7,6 +8,7 @@ export const metadata = { title: "More" };
 
 export default async function MorePage() {
   const actor = await currentActor();
+  if (!actor) redirect("/login");
   const me = getMe(actor);
   const { edition } = catalog();
   return (

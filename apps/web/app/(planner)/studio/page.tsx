@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { civilToday, themeForDate } from "@marketmap/domain";
 import { Studio } from "@/components/studio";
 import { currentActor } from "@/lib/current";
@@ -8,12 +9,13 @@ export const metadata = { title: "Post studio" };
 export default async function StudioPage({ searchParams }: { searchParams: Promise<{ date?: string; group?: string; plan?: string }> }) {
   const params = await searchParams;
   const actor = await currentActor();
-  const zone = actor?.business?.timeZone ?? "America/Chicago";
+  if (!actor) redirect("/login");
+  const zone = actor.business?.timeZone ?? "America/Chicago";
   const date = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : civilToday(zone);
   const theme = themeForDate(date);
-  const directory = actor ? listGroups(actor, {}) : { items: [], added: [] };
-  const groups = [...directory.added, ...(actor?.entitled ? directory.items : [])].map((group) => ({ id: group.id, name: group.name }));
-  const initial = latestDraft(actor, date);
+  const directory = listGroups(actor, {});
+  const groups = [...directory.added, ...(actor.entitled ? directory.items : [])].map((group) => ({ id: group.id, name: group.name }));
+  const initial = actor.business ? latestDraft(actor, date) : null;
   return (
     <div className="stack" style={{ gap: 18 }}>
       <header>

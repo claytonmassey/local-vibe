@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { addDays, assessEligibility, civilToday, civilWeekday, formatCivilDate } from "@marketmap/domain";
 import { AddSlot, CorrectionForm, FavoriteButton } from "@/components/actions";
 import { Pill, members } from "@/components/ui";
@@ -17,6 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function GroupPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const actor = await currentActor();
+  if (!actor) redirect("/login");
   let group;
   try {
     group = getGroup(actor, id);

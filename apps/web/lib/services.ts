@@ -57,15 +57,31 @@ export type Actor = {
 
 const ZONE = "America/Chicago";
 
+function rememberFileSession(user: User, token: string) {
+  updateStore((store) => {
+    if (!store.users.some((item) => item.id === user.id)) {
+      store.users.push({ id: user.id, name: user.name, email: user.email, role: user.role, passwordHash: null });
+    }
+    if (!store.sessions.some((item) => item.token === token)) {
+      store.sessions.push({ token, userId: user.id, createdAt: new Date().toISOString() });
+    }
+  });
+}
+
 export async function actorFromToken(token: string | null): Promise<Actor | null> {
   if (!token) return null;
   if (hasDatabase()) {
-    const account = await findAccount(token);
-    if (account) {
-      const store = readStore();
-      const entitled = store.entitlements.some((item) => item.userId === account.user.id && item.status === "active");
-      const business = account.business ?? store.businesses.find((item) => item.ownerId === account.user.id) ?? null;
-      return { user: account.user, business, entitled };
+    try {
+      const account = await findAccount(token);
+      if (account) {
+        const store = readStore();
+        const entitled = store.entitlements.some((item) => item.userId === account.user.id && item.status === "active");
+        const business = account.business ?? store.businesses.find((item) => item.ownerId === account.user.id) ?? null;
+        if (!store.sessions.some((item) => item.token === token)) rememberFileSession(account.user, token);
+        return { user: account.user, business, entitled };
+      }
+    } catch {
+      // A database blip should not look like a logout when the session is already saved locally.
     }
   }
   const store = readStore();
@@ -153,6 +169,7 @@ export async function signIn(input: { email: string; password: string }): Promis
     }
     const token = randomUUID();
     await insertSession(token, user.id);
+    rememberFileSession(user, token);
     const needsOnboarding = user.role === "buyer" && !(await userHasBusiness(user.id));
     const store = readStore();
     const entitled = store.entitlements.some((item) => item.userId === user.id && item.status === "active");

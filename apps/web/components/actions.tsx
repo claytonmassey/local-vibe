@@ -415,6 +415,7 @@ export function RefundButton({ orderId }: { orderId: string }) {
 export function SignOutButton({ className = "btn ghost", children = "Sign out" }: { className?: string; children?: React.ReactNode }) {
   return (
     <button
+      type="button"
       className={className}
       onClick={async () => {
         await fetch("/api/v1/session", { method: "DELETE", credentials: "same-origin" });
