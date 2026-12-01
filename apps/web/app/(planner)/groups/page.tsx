@@ -12,29 +12,14 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   const result = listGroups(actor, query);
   const chip = query.chip || "all";
   return (
-    <div>
+    <div className="groups-page">
+      <div>
       <p className="eyebrow">Facebook groups</p>
-      <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)" }}>Find a local Facebook group.</h1>
-      <p className="lede">These are fixture groups around Greater Magnolia. Open one to see the promo rules and the Facebook link. Add a group you use and it stays marked not verified until the rules are checked.</p>
-      <div className="stack" style={{ marginTop: 18 }}>
-        {result.added.length > 0 ? (
-          <section className="stack">
-            <h2 className="serif">Groups you added</h2>
-            {result.added.map((group) => (
-              <article key={group.id} className="card flat">
-                <div className="split-line">
-                  <div>
-                    <h3 style={{ fontSize: 24, margin: 0 }}><Link href={`/groups/${group.id}`}>{group.name}</Link></h3>
-                    <p className="meta">{group.city} · Not verified</p>
-                  </div>
-                  <Pill status="unknown">Not verified</Pill>
-                </div>
-              </article>
-            ))}
-          </section>
-        ) : null}
-        <AddGroupForm />
+      <div className="split-line">
+        <h1 className="display" style={{ fontSize: "clamp(36px, 5vw, 52px)" }}>Find a local Facebook group.</h1>
+        <a className="btn primary" href="#add-group">Add a group</a>
       </div>
+      <p className="lede">Fixture groups around Greater Magnolia are listed below. A group you add stays marked not verified until the rules are checked.</p>
       {!result.entitled ? <p className="notice info">The directory below is the fixture preview. The downloadable files still unlock at checkout. <Link href="/library">Library</Link></p> : null}
       <div className="chips" style={{ marginTop: 16 }}>
         {[
@@ -84,7 +69,20 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
       </form>
       <p className="meta">{result.total} {result.total === 1 ? "group" : "groups"}</p>
       <div className="stack">
-        {result.items.length === 0 ? <div className="empty"><h2>No groups match</h2><p>Clear a filter or search a town in the edition.</p></div> : null}
+        {result.items.length === 0 && result.added.length === 0 ? <div className="empty"><h2>No groups match</h2><p>Clear a filter or search a town in the edition.</p></div> : null}
+        {result.added.map((group) => (
+          <article key={group.id} className="card flat">
+            <div className="split-line">
+              <div>
+                <h2 style={{ fontSize: 28 }}><Link href={`/groups/${group.id}`}>{group.name}</Link></h2>
+                <p className="meta">{group.city} · Not verified · waiting for a rules check</p>
+              </div>
+              <Pill status="unknown">Not verified</Pill>
+            </div>
+            <p>{group.ruleSummary}</p>
+            {group.url ? <p><a href={group.url}>Open on Facebook</a></p> : null}
+          </article>
+        ))}
         {result.items.map((group) => (
           <article key={group.id} className="card flat">
             <div className="split-line">
@@ -100,6 +98,10 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           </article>
         ))}
       </div>
+      </div>
+      <aside id="add-group" className="add-group-panel">
+        <AddGroupForm />
+      </aside>
     </div>
   );
 }
