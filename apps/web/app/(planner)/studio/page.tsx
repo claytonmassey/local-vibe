@@ -11,14 +11,15 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
   const zone = actor?.business?.timeZone ?? "America/Chicago";
   const date = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : civilToday(zone);
   const theme = themeForDate(date);
-  const groups = actor?.entitled ? listGroups(actor, {}).items.map((group) => ({ id: group.id, name: group.name })) : [];
+  const directory = actor ? listGroups(actor, {}) : { items: [], added: [] };
+  const groups = [...directory.added, ...(actor?.entitled ? directory.items : [])].map((group) => ({ id: group.id, name: group.name }));
   const initial = latestDraft(actor, date);
   return (
     <div className="stack" style={{ gap: 18 }}>
       <header>
-        <p className="eyebrow">AI post studio</p>
-        <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)" }}>A draft with the brakes on.</h1>
-        <p className="lede">The writer uses your business profile, the theme, and any notes you type. It will not invent a discount or a customer quote.</p>
+        <p className="eyebrow">Post studio</p>
+        <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)" }}>Write today’s post.</h1>
+        <p className="lede">The agent uses your business, today’s theme, the group rules, and any notes you type. It will not invent a discount or a customer quote.</p>
       </header>
       {actor?.business ? (
         <Studio

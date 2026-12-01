@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AddGroupForm } from "@/components/actions";
 import { Pill, members } from "@/components/ui";
 import { currentActor } from "@/lib/current";
 import { listGroups } from "@/lib/services";
@@ -14,7 +15,26 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
     <div>
       <p className="eyebrow">Facebook groups</p>
       <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)" }}>Find a local Facebook group.</h1>
-      <p className="lede">These are fixture groups around Greater Magnolia. Open one to see the promo rules and the Facebook link.</p>
+      <p className="lede">These are fixture groups around Greater Magnolia. Open one to see the promo rules and the Facebook link. Add a group you use and it stays marked not verified until the rules are checked.</p>
+      <div className="stack" style={{ marginTop: 18 }}>
+        {result.added.length > 0 ? (
+          <section className="stack">
+            <h2 className="serif">Groups you added</h2>
+            {result.added.map((group) => (
+              <article key={group.id} className="card flat">
+                <div className="split-line">
+                  <div>
+                    <h3 style={{ fontSize: 24, margin: 0 }}><Link href={`/groups/${group.id}`}>{group.name}</Link></h3>
+                    <p className="meta">{group.city} · Not verified</p>
+                  </div>
+                  <Pill status="unknown">Not verified</Pill>
+                </div>
+              </article>
+            ))}
+          </section>
+        ) : null}
+        <AddGroupForm />
+      </div>
       {!result.entitled ? <p className="notice info">The directory below is the fixture preview. The downloadable files still unlock at checkout. <Link href="/library">Library</Link></p> : null}
       <div className="chips" style={{ marginTop: 16 }}>
         {[

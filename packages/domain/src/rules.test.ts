@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composeDraft } from "./drafts";
+import { composeDraft, unsupportedClaims } from "./drafts";
 import { assessEligibility } from "./eligibility";
 import { ZIP_77354_CENTROID, haversineMiles } from "./distance";
 import { mapPromotionCell, validateFacebookGroupRows } from "./import";
@@ -148,6 +148,12 @@ describe("drafts", () => {
     expect(draft.body.toLowerCase()).not.toContain("testimonial:");
     expect(draft.reminders.join(" ")).toMatch(/No testimonial was provided/);
     expect(draft.body).toContain("Family sessions and brand portraits.");
+  });
+
+  it("flags a discount or a testimonial that was not in the notes", () => {
+    expect(unsupportedClaims("Book this week and save 20% off.", "Family sessions.")).toEqual(["20%"]);
+    expect(unsupportedClaims("A client left this testimonial.", "Family sessions.")).toEqual(["testimonial"]);
+    expect(unsupportedClaims("We are running 10% off this week.", "Notes: 10% off this week.")).toEqual([]);
   });
 });
 

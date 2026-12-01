@@ -29,7 +29,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   const eligibility = assessEligibility(source, today);
   return (
     <div className="stack" style={{ gap: 18 }}>
-      <p className="meta"><Link href="/groups">Facebook groups</Link> · {group.fixture ? "Fixture listing" : "Listing"}</p>
+      <p className="meta"><Link href="/groups">Facebook groups</Link> · {source.submittedBy ? "Submitted by you · not verified" : group.fixture ? "Fixture listing" : "Listing"}</p>
       <div className="split-line">
         <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)", maxWidth: "16ch" }}>{group.name}</h1>
         <Pill status={group.promotionStatus}>{group.statusLabel}</Pill>
@@ -40,7 +40,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
         <section className="card flat stack">
           <h2>Access</h2>
           <p>{label(group.privacy)} group · {label(group.joinAccess)}</p>
-          <p>{group.city}, {group.county} · {group.distanceLabel}</p>
+          <p>{group.city}{group.county ? `, ${group.county}` : ""} · {group.distanceLabel}</p>
           <p>{members(group.memberCount)}{group.countCheckedOn ? ` · counted ${group.countCheckedOn}` : ""} · {group.countProvenance ?? "Provenance unknown"}</p>
           <p>Evidence {group.evidenceDate ? formatCivilDate(group.evidenceDate, false) : "Unknown"} · {group.confidence} confidence</p>
           <p>{group.evidenceSummary}</p>

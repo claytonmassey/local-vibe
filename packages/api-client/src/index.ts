@@ -59,8 +59,10 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
       const suffix = params.toString();
-      return request<{ items: GroupCardDto[]; total: number }>(`/api/v1/editions/founding/groups${suffix ? `?${suffix}` : ""}`);
+      return request<{ items: GroupCardDto[]; added: GroupCardDto[]; total: number }>(`/api/v1/editions/founding/groups${suffix ? `?${suffix}` : ""}`);
     },
+    submitGroup: (body: { name: string; url: string; city: string; note?: string }) =>
+      request<{ id: string; name: string }>("/api/v1/groups", { method: "POST", body: JSON.stringify(body) }),
     group: (id: string) => request<GroupCardDto>(`/api/v1/groups/${id}`),
     opportunities: (date: string) => request<{ items: OpportunityDto[] }>(`/api/v1/opportunities?date=${date}`),
     plan: (from: string, to: string) => request<{ items: PlanItemDto[] }>(`/api/v1/plans?from=${from}&to=${to}`),

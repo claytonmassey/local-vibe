@@ -11,6 +11,7 @@ import {
   patchPlanBody,
   signInBody,
   signUpBody,
+  submitGroupBody,
 } from "@marketmap/contracts";
 import { downloadAsset } from "@/lib/exports";
 import { jsonError, ApiError } from "@/lib/errors";
@@ -38,6 +39,7 @@ import {
   publishEdition,
   reconcileOrder,
   refundOrder,
+  submitGroup,
   saveBusiness,
   setFavorite,
   signIn,
@@ -104,7 +106,7 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (path[0] === "plan-items" && path[1] && req.method === "PATCH") {
     return Response.json(patchPlanItem(actor, path[1], patchPlanBody.parse(await req.json())));
   }
-  if (key === "POST drafts/generate") return Response.json(generateDraft(actor, generateDraftBody.parse(await req.json())), { status: 201 });
+  if (key === "POST drafts/generate") return Response.json(await generateDraft(actor, generateDraftBody.parse(await req.json())), { status: 201 });
   if (key === "GET drafts") return Response.json(latestDraft(actor, query.date));
   if (path[0] === "drafts" && path[1] && req.method === "PATCH") {
     return Response.json(patchDraft(actor, path[1], patchDraftBody.parse(await req.json())));
@@ -121,6 +123,7 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (key === "GET orders") return Response.json(listOrders(actor));
   if (path[0] === "orders" && path[2] === "reconcile" && req.method === "POST") return Response.json(reconcileOrder(actor, path[1]));
   if (path[0] === "orders" && path[2] === "refund" && req.method === "POST") return Response.json(refundOrder(actor, path[1]));
+  if (key === "POST groups") return Response.json(submitGroup(actor, submitGroupBody.parse(await req.json())), { status: 201 });
   if (key === "POST corrections") {
     const body = correctionBody.parse(await req.json());
     return Response.json(submitCorrection(actor, body.groupId, body.message), { status: 201 });

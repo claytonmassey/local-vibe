@@ -1,0 +1,135 @@
+import { unsupportedClaims, type DraftInput, type DraftOutput } from "@marketmap/domain";
+
+export type WrittenDraft = DraftOutput & { writer: "agent" | "template" };
+
+const SYSTEM = [
+  "You write Facebook group posts for one local business.",
+  "Use only the facts in the user message. Do not add prices, discounts, testimonials, results, awards, years in business, or customer names.",
+  "If a fact is missing, leave it out.",
+  "Write in the requested tone, as a post the owner can paste into the group.",
+  "Keep it between 70 and 150 words, in short paragraphs.",
+  "No hashtags, markdown, or emoji unless the owner wrote them.",
+  "Do not mention PostLocal or that you are an AI.",
+  "Follow the group conditions. If they forbid links, do not include a link.",
+  'Reply with JSON only: {"title":"short label","body":"the post"}',
+].join(" ");
+
+export async function writePost(input: DraftInput, fallback: DraftOutput): Promise<WrittenDraft> {
+  const key = process.env.OPENAI_API_KEY?.trim();
+  if (!key) {
+    return {
+      ...fallback,
+      writer: "template",
+      reminders: [...fallback.reminders, "The writing agent is not connected yet. Add an OpenAI key, then generate again."],
+    };
+  }
+
+  try {
+    const text = await askAgent(key, input);
+    const parsed = parsePost(text);
+    const claims = unsupportedClaims(parsed.body, allowedFacts(input));
+    if (!parsed.body.trim() || claims.length > 0) {
+      return {
+        ...fallback,
+        writer: "template",
+        reminders: [...fallback.reminders, "The agent added a claim that was not in your notes, so that draft was discarded."],
+      };
+    }
+    return {
+      title: parsed.title || fallback.title,
+      body: parsed.body.trim(),
+      reminders: [...fallback.reminders, "The agent wrote this from your saved facts. Read it before you post."],
+      writer: "agent",
+    };
+  } catch (error) {
+    if (error instanceof AgentAuthError) throw error;
+    return {
+      ...fallback,
+      writer: "template",
+      reminders: [...fallback.reminders, "The agent could not be reached, so this draft was assembled from your facts."],
+    };
+  }
+}
+
+class AgentAuthError extends Error {}
+
+export function isAgentAuthError(error: unknown): boolean {
+  return error instanceof AgentAuthError;
+}
+
+async function askAgent(key: string, input: DraftInput): Promise<string> {
+  const response = await fetch("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${key}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      model: process.env.OPENAI_MODEL?.trim() || "gpt-6.2-sol",
+      store: false,
+      reasoning: { effort: "low" },
+      input: [
+        { role: "system", content: SYSTEM },
+        { role: "user", content: factSheet(input) },
+      ],
+    }),
+    signal: AbortSignal.timeout(45_000),
+  });
+  if (response.status === 401 || response.status === 403) {
+    throw new AgentAuthError("The writing agent rejected the API key.");
+  }
+  if (!response.ok) throw new Error(`agent ${response.status}`);
+  return readOutput(await response.json());
+}
+
+function factSheet(input: DraftInput): string {
+  return [
+    `Business: ${input.businessName}`,
+    `Category: ${input.category}`,
+    `Place: ${input.city} ${input.zip}`,
+    `Offerings: ${input.offerings.trim() || "Not provided."}`,
+    `Tone: ${input.tone}`,
+    `Theme: ${input.themeName}`,
+    `Theme direction: ${input.themePrompt}`,
+    `Owner notes: ${input.talkingPoints.trim() || "None."}`,
+    `Group: ${input.groupName || "None selected."}`,
+    `Group conditions: ${input.conditions || "None recorded. Do not assume a rule."}`,
+  ].join("\n");
+}
+
+function allowedFacts(input: DraftInput): string {
+  return [input.businessName, input.category, input.city, input.zip, input.offerings, input.tone, input.talkingPoints, input.groupName ?? "", input.conditions ?? ""].join("\n");
+}
+
+export function parsePost(text: string): { title: string; body: string } {
+  const cleaned = text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  try {
+    const parsed = JSON.parse(cleaned) as { title?: unknown; body?: unknown };
+    if (typeof parsed.body === "string") {
+      return { title: typeof parsed.title === "string" ? parsed.title.trim() : "", body: parsed.body };
+    }
+  } catch {
+    // The model sometimes returns the post itself.
+  }
+  return { title: "", body: cleaned };
+}
+
+function readOutput(payload: unknown): string {
+  if (!payload || typeof payload !== "object") return "";
+  const record = payload as { output_text?: unknown; output?: unknown };
+  if (typeof record.output_text === "string") return record.output_text;
+  if (!Array.isArray(record.output)) return "";
+  const chunks: string[] = [];
+  for (const item of record.output) {
+    if (!item || typeof item !== "object") continue;
+    const content = (item as { content?: unknown }).content;
+    if (typeof content === "string") chunks.push(content);
+    if (!Array.isArray(content)) continue;
+    for (const part of content) {
+      if (!part || typeof part !== "object") continue;
+      const piece = part as { type?: string; text?: string };
+      if (piece.type === "output_text" && typeof piece.text === "string") chunks.push(piece.text);
+    }
+  }
+  return chunks.join("\n");
+}

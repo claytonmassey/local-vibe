@@ -55,3 +55,15 @@ export function composeDraft(input: DraftInput): DraftOutput {
     reminders,
   };
 }
+
+const CLAIM = /(?:\b\d+\s*%|\$\s*\d+|\b(?:percent off|testimonial|discount code|coupon|guaranteed)\b)/gi;
+
+export function unsupportedClaims(body: string, allowed: string): string[] {
+  const source = allowed.toLowerCase();
+  const found = new Set<string>();
+  for (const match of body.matchAll(CLAIM)) {
+    const token = match[0].toLowerCase();
+    if (!source.includes(token)) found.add(token);
+  }
+  return [...found];
+}

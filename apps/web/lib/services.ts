@@ -33,6 +33,7 @@ import type {
   WindowDto,
 } from "@marketmap/contracts";
 import { ApiError } from "./errors";
+import { isAgentAuthError, writePost } from "./writer";
 import { distanceLabel, money, statusLabel, timeLabel } from "./labels";
 import { hashPassword, verifyPassword } from "./password";
 import {
@@ -367,8 +368,10 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   if (query.membership === "5000-15000") items = items.filter((group) => (group.memberCount ?? 0) >= 5000 && (group.memberCount ?? 0) < 15000);
   if (query.membership === "15000-plus") items = items.filter((group) => (group.memberCount ?? 0) >= 15000);
   items = [...items].sort((a, b) => (a.distanceMiles ?? 999) - (b.distanceMiles ?? 999));
+  const added = store.groups.filter((group) => group.submittedBy === current.user.id);
   return {
     items: items.map((group) => toGroup(store, group, current.business?.id ?? null, false)),
+    added: added.map((group) => toGroup(store, group, current.business?.id ?? null, false)),
     total: items.length,
     entitled: current.entitled || publisher,
   };
@@ -380,7 +383,8 @@ export function getGroup(actor: Actor | null, id: string): GroupCardDto & { hist
   const group = store.groups.find((item) => item.id === id);
   if (!group) throw new ApiError(404, "not_found", "That group is not in this edition.");
   const publisher = current.user.role === "admin" || current.user.role === "publisher";
-  if (group.listingStatus !== "published" && !publisher) throw new ApiError(404, "not_found", "That group is not in this edition.");
+  const owner = group.submittedBy === current.user.id;
+  if (group.listingStatus !== "published" && !publisher && !owner) throw new ApiError(404, "not_found", "That group is not in this edition.");
   return {
     ...toGroup(store, group, current.business?.id ?? null, false),
     history: store.history.filter((item) => item.groupId === group.id).map((item) => ({ at: item.at, text: item.text })),
@@ -489,41 +493,49 @@ export function patchPlanItem(actor: Actor | null, id: string, input: { revision
   });
 }
 
-export function generateDraft(actor: Actor | null, input: { date: string; talkingPoints: string; tone: string; groupId?: string; planItemId?: string }) {
+export async function generateDraft(actor: Actor | null, input: { date: string; talkingPoints: string; tone: string; groupId?: string; planItemId?: string }) {
   const current = requireActor(actor);
   const business = requireBusiness(current);
+  const preview = readStore();
+  const group = input.groupId ? preview.groups.find((item) => item.id === input.groupId) : undefined;
+  if (input.groupId && !group) throw new ApiError(404, "not_found", "That group is not in this edition.");
+    if (group && !current.entitled && group.submittedBy !== current.user.id) requireEntitled(current);
+  const theme = themeForDate(input.date);
+  const window = group?.windows.find((item) => item.weekdays.includes(civilWeekday(input.date)));
+  const facts = {
+    businessName: business.name,
+    category: business.category,
+    city: preview.edition.coverage[0] ?? "Magnolia",
+    zip: business.zip,
+    offerings: business.offerings,
+    tone: input.tone || business.tone,
+    themeName: theme.name,
+    themePrompt: theme.prompt,
+    talkingPoints: input.talkingPoints,
+    groupName: group?.name,
+    conditions: window?.conditions ?? group?.ruleSummary,
+  };
+  let written;
+  try {
+    written = await writePost(facts, composeDraft(facts));
+  } catch (error) {
+    if (isAgentAuthError(error)) throw new ApiError(502, "agent_unavailable", "The writing agent rejected the API key. Check OPENAI_API_KEY and try again.");
+    throw error;
+  }
   return updateStore((store) => {
-    const group = input.groupId ? store.groups.find((item) => item.id === input.groupId) : undefined;
-    if (input.groupId && !group) throw new ApiError(404, "not_found", "That group is not in this edition.");
-    if (group && !current.entitled) requireEntitled(current);
-    const theme = themeForDate(input.date);
-    const window = group?.windows.find((item) => item.weekdays.includes(civilWeekday(input.date)));
-    const composed = composeDraft({
-      businessName: business.name,
-      category: business.category,
-      city: "Magnolia",
-      zip: business.zip,
-      offerings: business.offerings,
-      tone: input.tone || business.tone,
-      themeName: theme.name,
-      themePrompt: theme.prompt,
-      talkingPoints: input.talkingPoints,
-      groupName: group?.name,
-      conditions: window?.conditions ?? group?.ruleSummary,
-    });
     const draft: Draft = {
       id: randomUUID(),
       businessId: business.id,
       planItemId: input.planItemId ?? null,
       groupId: group?.id ?? null,
-      title: composed.title,
-      body: composed.body,
-      reminders: composed.reminders,
+      title: written.title,
+      body: written.body,
+      reminders: written.reminders,
       revision: 1,
       createdAt: new Date().toISOString(),
     };
     store.drafts.push(draft);
-    return { id: draft.id, title: draft.title, body: draft.body, reminders: draft.reminders, revision: draft.revision, groupUrl: group?.url ?? null };
+    return { id: draft.id, title: draft.title, body: draft.body, reminders: draft.reminders, revision: draft.revision, groupUrl: group?.url ?? null, writer: written.writer };
   });
 }
 
@@ -631,6 +643,64 @@ export function listOrders(actor: Actor | null) {
   };
 }
 
+export function submitGroup(actor: Actor | null, input: { name: string; url: string; city: string; note: string }) {
+  const current = requireActor(actor);
+  const url = facebookGroupUrl(input.url);
+  if (!url) throw new ApiError(422, "invalid_input", "Paste a facebook.com/groups link.");
+  return updateStore((store) => {
+    const duplicate = store.groups.find((group) => facebookGroupUrl(group.url) === url);
+    if (duplicate) throw new ApiError(409, "already_listed", duplicate.listingStatus === "published" ? "That group is already in the directory." : "That group is already waiting for review.");
+    const group: GroupListing = {
+      id: `grp_${randomUUID()}`,
+      name: input.name.trim(),
+      url,
+      city: input.city.trim(),
+      county: "",
+      zips: [],
+      locality: "unknown",
+      distanceMiles: null,
+      distanceMethod: "Not measured. Member submission.",
+      memberCount: null,
+      countCheckedOn: null,
+      countProvenance: null,
+      privacy: "unknown",
+      joinAccess: "unknown",
+      promotionStatus: "unknown",
+      ruleSummary: input.note.trim() || "Submitted by a member. Promo rules have not been checked.",
+      categories: [],
+      audience: "local_community",
+      evidenceDate: null,
+      confidence: "low",
+      windows: [],
+      listingStatus: "review",
+      stale: false,
+      correction: null,
+      evidenceSummary: "Member submission. Not researched, and not a verified posting slot.",
+      internalNotes: `Submitted by ${current.user.email}.`,
+      ambiguousRecurrence: null,
+      fixture: false,
+      submittedBy: current.user.id,
+    };
+    store.groups.push(group);
+    store.history.push({ id: randomUUID(), groupId: group.id, at: civilToday(ZONE), text: "Submitted by a member. Not verified." });
+    return { id: group.id, name: group.name };
+  });
+}
+
+function facebookGroupUrl(raw: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+  if (host !== "facebook.com" && host !== "m.facebook.com" && host !== "fb.com") return null;
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  if (parts[0]?.toLowerCase() !== "groups" || !parts[1]) return null;
+  return `https://www.facebook.com/groups/${decodeURIComponent(parts[1])}`;
+}
+
 export function submitCorrection(actor: Actor | null, groupId: string, message: string) {
   const current = requireActor(actor);
   return updateStore((store) => {
@@ -652,9 +722,11 @@ export function adminQueue(actor: Actor | null) {
       id: group.id,
       name: group.name,
       city: group.city,
-      reason: group.ambiguousRecurrence
-        ? `Ambiguous recurrence: ${group.ambiguousRecurrence}`
-        : group.stale
+      reason: group.submittedBy
+        ? "Member submission, not verified"
+        : group.ambiguousRecurrence
+          ? `Ambiguous recurrence: ${group.ambiguousRecurrence}`
+          : group.stale
           ? "Stale rule"
           : group.memberCount != null && group.memberCount < 1000
             ? "Under 1,000 members"

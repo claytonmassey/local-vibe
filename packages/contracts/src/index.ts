@@ -58,6 +58,13 @@ export const correctionBody = z.object({
   message: z.string().min(8).max(2000),
 });
 
+export const submitGroupBody = z.object({
+  name: z.string().trim().min(2, "Enter the group name.").max(120),
+  url: z.string().trim().min(12, "Paste the Facebook group link.").max(400),
+  city: z.string().trim().min(2, "Enter the town.").max(80),
+  note: z.string().trim().max(500).optional().default(""),
+});
+
 export const checkoutBody = z.object({
   offerId: z.string().min(1),
 });

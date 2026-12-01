@@ -22,10 +22,10 @@ export default function StudioScreen() {
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: 20 }}>
-          <Title kicker="Post studio">A draft with the brakes on.</Title>
+          <Title kicker="Post studio">Write today’s post.</Title>
           <Text style={{ color: colors.muted, marginBottom: 10 }}>{me?.business ? me.business.name : "Add a business on the web or in More before drafting."}</Text>
           <TextInput value={points} onChangeText={setPoints} multiline placeholder="Optional talking points. Leave blank and nothing is invented." placeholderTextColor={colors.muted} style={{ minHeight: 100, backgroundColor: "white", borderRadius: 16, padding: 12, borderWidth: 1, borderColor: colors.line }} />
-          <Button label={pending ? "Writing…" : "Generate draft"} disabled={pending || !me?.business} onPress={async () => {
+          <Button label={pending ? "Writing the post…" : "Write the post"} disabled={pending || !me?.business} onPress={async () => {
             setPending(true);
             setError(null);
             try {

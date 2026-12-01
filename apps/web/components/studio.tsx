@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CopyButton } from "./actions";
 
 type GroupOption = { id: string; name: string };
-type Draft = { id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null };
+type Draft = { id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null; writer?: "agent" | "template" };
 
 export function Studio({
   date,
@@ -90,7 +90,7 @@ export function Studio({
       >
         <div>
           <p className="eyebrow">{themeName}</p>
-          <h2 className="serif" style={{ fontSize: 32, margin: "4px 0" }}>Write from the facts you already gave us.</h2>
+          <h2 className="serif" style={{ fontSize: 32, margin: "4px 0" }}>The agent writes the post.</h2>
           <p className="muted">{themePrompt}</p>
         </div>
         <label className="field">
@@ -110,7 +110,7 @@ export function Studio({
           <span>Talking points, optional</span>
           <textarea name="talkingPoints" placeholder="A detail you want included. Leave this blank and no testimonial or offer will be invented." />
         </label>
-        <button className="btn primary" disabled={pending}>{pending ? "Writing…" : "Generate draft"}</button>
+        <button className="btn primary" disabled={pending}>{pending ? "Writing the post…" : "Write the post"}</button>
         <p className="meta">Graphic templates are the next milestone. Copying a draft does not mark the post done.</p>
         {error ? <p className="error" role="alert">{error}</p> : null}
       </form>
@@ -119,6 +119,7 @@ export function Studio({
         {draft ? (
           <>
             <h2 className="serif" style={{ fontSize: 28 }}>{draft.title}</h2>
+            {draft.writer === "agent" ? <p className="meta">Written by the agent.</p> : null}
             <textarea value={body} onChange={(event) => { setBody(event.target.value); setSaved(false); }} aria-label="Draft text" />
             <div className="btn-row">
               <button className="btn primary" type="button" disabled={pending} onClick={() => void save()}>{saved ? "Saved" : "Save edits"}</button>

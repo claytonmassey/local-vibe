@@ -46,6 +46,8 @@ export type GroupListing = {
   internalNotes: string;
   ambiguousRecurrence: string | null;
   fixture: boolean;
+  /** Set when a member added the group. It stays unverified until a publisher checks it. */
+  submittedBy?: string | null;
 };
 
 export type Eligibility =
