@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 async function send(path: string, init?: RequestInit) {
   const response = await fetch(path, {
@@ -281,50 +281,54 @@ export function FavoriteButton({ groupId, favorite }: { groupId: string; favorit
 
 export function AddGroupForm() {
   const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   return (
-    <form
-      className="card flat stack"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        setError(null);
-        setDone(null);
-        setPending(true);
-        try {
-          const created = await send("/api/v1/groups", {
-            method: "POST",
-            body: JSON.stringify({
-              name: form.get("name"),
-              url: form.get("url"),
-              city: form.get("city"),
-              note: form.get("note") || "",
-            }),
-          });
-          setDone(created.name);
-          event.currentTarget.reset();
-          router.refresh();
-        } catch (err) {
-          setError(err instanceof Error ? err.message : "Try again.");
-        } finally {
-          setPending(false);
-        }
-      }}
-    >
-      <div>
-        <h2 className="serif" style={{ fontSize: 28, margin: "0 0 4px" }}>Add a Facebook group</h2>
-        <p className="meta">It goes into the directory as not verified. Promo rules are checked before it can become a posting slot.</p>
-      </div>
-      <label className="field"><span>Group name</span><input name="name" required minLength={2} placeholder="Magnolia Makers" /></label>
-      <label className="field"><span>Facebook link</span><input name="url" required type="url" placeholder="https://www.facebook.com/groups/…" /></label>
-      <label className="field"><span>Town</span><input name="city" required minLength={2} placeholder="Magnolia" /></label>
-      <label className="field"><span>What you know about the rules, optional</span><textarea name="note" placeholder="Promo day, link limits, or anything a publisher should check." /></label>
-      <button className="btn primary" disabled={pending}>{pending ? "Adding…" : "Add group"}</button>
-      {done ? <p className="meta">{done} was added. It is not a verified slot yet.</p> : null}
-      {error ? <p className="error" role="alert">{error}</p> : null}
-    </form>
+    <>
+      <button type="button" className="btn primary" onClick={() => dialog.current?.showModal()}>Add a group</button>
+      <dialog className="modal" ref={dialog} aria-labelledby="add-group-title" onClose={() => setError(null)}>
+        <form
+          className="stack"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            setError(null);
+            setPending(true);
+            try {
+              await send("/api/v1/groups", {
+                method: "POST",
+                body: JSON.stringify({
+                  name: form.get("name"),
+                  url: form.get("url"),
+                  city: form.get("city"),
+                  note: form.get("note") || "",
+                }),
+              });
+              event.currentTarget.reset();
+              dialog.current?.close();
+              router.refresh();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Try again.");
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          <div className="split-line">
+            <h2 id="add-group-title" className="serif" style={{ fontSize: 28, margin: 0 }}>Add a Facebook group</h2>
+            <button type="button" className="nav-toggle" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
+          </div>
+          <p className="meta">It goes into the directory as not verified. Promo rules are checked before it can become a posting slot.</p>
+          <label className="field"><span>Group name</span><input name="name" required minLength={2} placeholder="Magnolia Makers" /></label>
+          <label className="field"><span>Facebook link</span><input name="url" required type="url" placeholder="https://www.facebook.com/groups/…" /></label>
+          <label className="field"><span>Town</span><input name="city" required minLength={2} placeholder="Magnolia" /></label>
+          <label className="field"><span>What you know about the rules, optional</span><textarea name="note" placeholder="Promo day, link limits, or anything a publisher should check." /></label>
+          <button className="btn primary" disabled={pending}>{pending ? "Adding…" : "Add group"}</button>
+          {error ? <p className="error" role="alert">{error}</p> : null}
+        </form>
+      </dialog>
+    </>
   );
 }
 

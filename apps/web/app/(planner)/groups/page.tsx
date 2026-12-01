@@ -12,12 +12,11 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   const result = listGroups(actor, query);
   const chip = query.chip || "all";
   return (
-    <div className="groups-page">
-      <div>
+    <div>
       <p className="eyebrow">Facebook groups</p>
       <div className="split-line">
         <h1 className="display" style={{ fontSize: "clamp(36px, 5vw, 52px)" }}>Find a local Facebook group.</h1>
-        <a className="btn primary" href="#add-group">Add a group</a>
+        <AddGroupForm />
       </div>
       <p className="lede">Fixture groups around Greater Magnolia are listed below. A group you add stays marked not verified until the rules are checked.</p>
       {!result.entitled ? <p className="notice info">The directory below is the fixture preview. The downloadable files still unlock at checkout. <Link href="/library">Library</Link></p> : null}
@@ -98,10 +97,6 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           </article>
         ))}
       </div>
-      </div>
-      <aside id="add-group" className="add-group-panel">
-        <AddGroupForm />
-      </aside>
     </div>
   );
 }

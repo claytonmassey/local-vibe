@@ -67,12 +67,16 @@ img { max-width: 100%; }
 .brand.paper { color: var(--paper); }
 .brand.paper .brand-name span { color: #e7d7b2; }
 
-.groups-page { display: grid; gap: 18px; align-items: start; }
-.add-group-panel { order: -1; scroll-margin-top: 16px; }
-@media (min-width: 980px) {
-  .groups-page { grid-template-columns: minmax(0, 1fr) 320px; }
-  .add-group-panel { order: 0; position: sticky; top: 20px; }
+dialog.modal {
+  width: min(460px, calc(100% - 32px));
+  border: 0;
+  border-radius: 22px;
+  padding: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 24px 60px rgba(27, 42, 34, 0.18);
 }
+dialog.modal::backdrop { background: rgba(27, 42, 34, 0.45); }
 .shell { min-height: 100vh; }
 .sidebar {
   position: fixed;
