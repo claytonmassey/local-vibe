@@ -26,8 +26,6 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
     throw error;
   }
   const source = readStore().groups.find((item) => item.id === id)!;
-  const today = civilToday(actor?.business?.timeZone ?? "America/Chicago");
-  const eligibility = assessEligibility(source, today);
   return (
     <div className="stack" style={{ gap: 18 }}>
       <p className="meta"><Link href="/groups">Facebook groups</Link> · {source.submittedBy && source.listingStatus !== "published" ? (source.submittedBy === actor.user.id ? "Submitted by you · waiting for approval" : "Member submission · waiting for approval") : source.submittedBy ? "Approved · rules not verified" : group.fixture ? "Fixture listing" : "Listing"}</p>
@@ -43,6 +41,8 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
           <h2>Access</h2>
           <p>{label(group.privacy)} group · {label(group.joinAccess)}</p>
           <p>{group.city}{group.county ? `, ${group.county}` : ""} · {group.distanceLabel}</p>
+          <p><strong>Business categories:</strong> {group.categories.join(", ") || "Unknown"}</p>
+          <p><strong>Community / audience:</strong> {label(group.audience) || "Unknown"}</p>
           <p>{members(group.memberCount)}{group.countCheckedOn ? ` · counted ${group.countCheckedOn}` : ""} · {group.countProvenance ?? "Provenance unknown"}</p>
           <p>Evidence {group.evidenceDate ? formatCivilDate(group.evidenceDate, false) : "Unknown"} · {group.confidence} confidence</p>
           <p>{group.evidenceSummary}</p>
@@ -55,11 +55,14 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
           <h2 className="serif">Eligible windows</h2>
           {group.windows.length === 0 ? <div className="empty">No determinable window. This cannot become a verified slot.</div> : null}
           {group.windows.map((window) => {
-            const date = nextMatching(today, window.weekdays);
+            const timeZone = window.timeZone || actor.business?.timeZone || "America/Chicago";
+            const date = nextMatching(civilToday(timeZone), window.weekdays);
+            const eligibility = assessEligibility(source, civilToday("America/Chicago"));
             return (
               <article key={window.id} className="card">
                 <p className="eyebrow">{window.timeLabel}</p>
                 <h3>{formatCivilDate(date)}</h3>
+                <p className="meta">{timeZone} · Up to {window.maxPerWeek} {window.maxPerWeek === 1 ? "post" : "posts"} per week</p>
                 <p>{window.conditions}</p>
                 {!eligibility.ok && eligibility.code !== "needs_confirmation" ? <p className="meta">{eligibility.message}</p> : null}
                 {actor?.entitled && (eligibility.ok || eligibility.code === "needs_confirmation") ? (

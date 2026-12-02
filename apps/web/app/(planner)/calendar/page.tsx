@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { addDays, civilToday, formatCivilDate, MONTH_GLANCE, monthKey, themeForDate, weekdayShort } from "@marketmap/domain";
+import { addDays, civilToday, formatCivilDate, isIsoDate, MONTH_GLANCE, monthKey, themeForDate, weekdayShort } from "@marketmap/domain";
 import { currentActor } from "@/lib/current";
 import { calendarRange, getCalendar, getPlan, monthGrid } from "@/lib/services";
 
@@ -11,7 +11,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const actor = await currentActor();
   if (!actor) redirect("/login");
   const zone = actor.business?.timeZone ?? "America/Chicago";
-  const anchor = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : civilToday(zone);
+  const anchor = params.date && isIsoDate(params.date) ? params.date : civilToday(zone);
   const view = params.view === "week" || params.view === "month" ? params.view : "year";
   const range = calendarRange(view, anchor);
   const calendar = getCalendar(actor, range.from, range.to);
@@ -30,6 +30,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <div className="btn-row">
           <Link className="btn ghost" href={`/calendar?view=${view}&date=${prev}`}>Previous</Link>
           <Link className="btn ghost" href={`/calendar?view=${view}&date=${next}`}>Next</Link>
+          <Link className="btn ghost" href={`/plan/print?date=${anchor}`}>Print selected week</Link>
           <Link className="btn primary" href="/events">Networking & events</Link>
         </div>
       </div>

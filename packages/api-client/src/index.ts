@@ -59,7 +59,7 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
       const suffix = params.toString();
-      return request<{ items: GroupCardDto[]; added: GroupCardDto[]; total: number }>(`/api/v1/editions/founding/groups${suffix ? `?${suffix}` : ""}`);
+      return request<{ items: GroupCardDto[]; added: GroupCardDto[]; total: number; filterOptions: { cities: string[]; categories: string[]; audiences: string[] } }>(`/api/v1/editions/founding/groups${suffix ? `?${suffix}` : ""}`);
     },
     submitGroup: (body: { name: string; url: string; city: string; note?: string }) =>
       request<{ id: string; name: string }>("/api/v1/groups", { method: "POST", body: JSON.stringify(body) }),
@@ -78,7 +78,7 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       acknowledgeConditions?: boolean;
       notes?: string;
     }) => request<PlanItemDto>("/api/v1/plan-items", { method: "POST", body: JSON.stringify(body) }),
-    patchPlanItem: (id: string, body: { revision: number; status?: "planned" | "done"; notes?: string; date?: string }) =>
+    patchPlanItem: (id: string, body: { revision: number; status?: "planned" | "done"; notes?: string; date?: string; acknowledgeConditions?: boolean }) =>
       request<PlanItemDto>(`/api/v1/plan-items/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     generateDraft: (body: { date: string; talkingPoints?: string; tone: string; groupId?: string; planItemId?: string }) =>
       request<{ id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null }>("/api/v1/drafts/generate", {

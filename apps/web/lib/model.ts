@@ -106,6 +106,8 @@ export type Edition = {
   currency: string;
   includes: string[];
   assets: AssetRecord[];
+  /** Immutable records used by every downloadable asset for this edition version. */
+  publishedGroups?: GroupListing[];
 };
 
 export type Offer = {
@@ -135,6 +137,16 @@ export type Store = {
   corrections: Correction[];
   history: HistoryEntry[];
   stripeEventIds: string[];
+  verificationLog?: Array<{
+    id: string;
+    groupId: string;
+    checkedAt: string;
+    verifierId: string;
+    sourceType: string;
+    sourceUrl: string;
+    before: GroupListing;
+    after: GroupListing;
+  }>;
   deletionRequests?: DeletionRequest[];
 };
 

@@ -26,6 +26,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <div className="btn-row no-print">
           <Link className="btn ghost" href={`/today?date=${prev}`} aria-label="Previous day">Previous</Link>
           <Link className="btn ghost" href={`/today?date=${next}`} aria-label="Next day">Next</Link>
+          <Link className="btn ghost" href={`/plan/print?date=${home.today}`}>Print this week</Link>
         </div>
       </div>
       <section className="theme-band">

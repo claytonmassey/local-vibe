@@ -35,7 +35,8 @@ export type GroupListing = {
   promotionStatus: PromotionStatus;
   ruleSummary: string;
   categories: string[];
-  audience: "business_ads" | "local_community" | "buy_sell";
+  /** Community / audience taxonomy is independent from the business categories. */
+  audience: string;
   evidenceDate: string | null;
   confidence: Confidence;
   windows: RuleWindow[];
@@ -50,6 +51,8 @@ export type GroupListing = {
   submittedBy?: string | null;
   /** Saved cover file extension, when a public page photo was stored. */
   coverFile?: string | null;
+  /** Original workbook values retained for publisher review and round-trip exports. */
+  sourceFields?: Record<string, string>;
 };
 
 export type Eligibility =

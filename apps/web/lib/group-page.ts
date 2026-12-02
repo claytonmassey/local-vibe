@@ -1,4 +1,5 @@
 import { ApiError } from "./errors";
+import { isFacebookGroupUrl } from "@marketmap/domain";
 import { safeImageUrl } from "./covers";
 import { PREVIEW_VERSION } from "./preview-version";
 
@@ -33,13 +34,15 @@ export function facebookGroupUrl(raw: string): string | null {
   } catch {
     return null;
   }
-  const host = parsed.hostname.replace(/^(www|m|mbasic)\./, "").toLowerCase();
+  const host = parsed.hostname.replace(/^(www|m|mbasic|web)\./, "").toLowerCase();
   if (host !== "facebook.com" && host !== "fb.com") return null;
+  if (parsed.username || parsed.password || parsed.port) return null;
   const parts = parsed.pathname.split("/").filter(Boolean);
   if (parts[0]?.toLowerCase() !== "groups" || !parts[1]) return null;
-  const slug = decodeURIComponent(parts[1]).replace(/\/+$/, "");
-  if (!slug || slug === "feed") return null;
-  return `https://www.facebook.com/groups/${slug}`;
+  let slug: string;
+  try { slug = decodeURIComponent(parts[1]).replace(/\/+$/, ""); } catch { return null; }
+  const canonical = `https://www.facebook.com/groups/${slug}`;
+  return isFacebookGroupUrl(canonical) ? canonical : null;
 }
 
 export function parseGroupPage(html: string): Pick<GroupPagePreview, "name" | "city" | "about" | "image"> {

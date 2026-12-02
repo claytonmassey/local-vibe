@@ -1,6 +1,6 @@
-import { assessEligibility } from "./eligibility";
+import { assessEligibility, verifiedWindows } from "./eligibility";
 import { themeForDate } from "./themes";
-import { civilWeekday, formatClock, startOfWeekMonday } from "./time";
+import { civilWeekday, formatClock, isIsoDate, startOfWeekMonday } from "./time";
 import type { GroupListing, PlanDraft, RuleWindow } from "./types";
 
 export type Opportunity = {
@@ -18,6 +18,8 @@ export type AddPlanInput = {
   date: string;
   kind: "verified" | "personal_reminder";
   acknowledgeConditions?: boolean;
+  /** Date the evidence is assessed, independent from the planned occurrence. */
+  asOf?: string;
   existing: PlanDraft[];
 };
 
@@ -25,13 +27,14 @@ export type AddPlanResult =
   | { ok: true; window: RuleWindow | null; kind: "verified" | "personal_reminder" }
   | { ok: false; code: string; message: string };
 
-export function opportunitiesForDate(groups: GroupListing[], date: string, existing: PlanDraft[]): Opportunity[] {
+export function opportunitiesForDate(groups: GroupListing[], date: string, existing: PlanDraft[], asOf = date): Opportunity[] {
+  if (!isIsoDate(date) || !isIsoDate(asOf)) return [];
   const weekday = civilWeekday(date);
   const cards: Opportunity[] = [];
   for (const group of groups) {
-    for (const window of group.windows) {
+    for (const window of verifiedWindows(group)) {
       if (!window.weekdays.includes(weekday)) continue;
-      const eligibility = assessEligibility(group, date);
+      const eligibility = assessEligibility(group, asOf);
       const capped = frequencyReached(existing, group.id, window, date);
       let blockedCode: string | undefined;
       let blockedMessage: string | undefined;
@@ -60,6 +63,9 @@ export function opportunitiesForDate(groups: GroupListing[], date: string, exist
 }
 
 export function addPlanItem(input: AddPlanInput): AddPlanResult {
+  if (!isIsoDate(input.date) || (input.asOf !== undefined && !isIsoDate(input.asOf))) {
+    return { ok: false, code: "invalid_date", message: "Choose a valid calendar date." };
+  }
   const window = input.windowId ? input.group.windows.find((item) => item.id === input.windowId) ?? null : null;
   if (input.kind === "personal_reminder") {
     const already = input.existing.some(
@@ -69,10 +75,13 @@ export function addPlanItem(input: AddPlanInput): AddPlanResult {
     return { ok: true, window, kind: "personal_reminder" };
   }
   if (!window) return { ok: false, code: "no_window", message: "Choose a verified window or save a personal reminder." };
+  if (!verifiedWindows(input.group).some((item) => item.id === window.id)) {
+    return { ok: false, code: "no_window", message: "That posting window needs verification before it can be added." };
+  }
   if (!window.weekdays.includes(civilWeekday(input.date))) {
     return { ok: false, code: "outside_window", message: "That date is outside the verified days. Save it as a personal reminder instead." };
   }
-  const eligibility = assessEligibility(input.group, input.date, { acknowledgeConditions: input.acknowledgeConditions });
+  const eligibility = assessEligibility(input.group, input.asOf ?? input.date, { acknowledgeConditions: input.acknowledgeConditions });
   if (!eligibility.ok) return eligibility;
   if (hasDuplicate(input.existing, input.group.id, window.id, input.date)) {
     return { ok: false, code: "duplicate", message: "That group, rule and date are already on the plan." };

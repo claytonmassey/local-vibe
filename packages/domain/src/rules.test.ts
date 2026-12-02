@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { composeDraft, unsupportedClaims } from "./drafts";
-import { assessEligibility } from "./eligibility";
+import { assessDirectoryQualification, assessEligibility, isFacebookGroupUrl, verifiedWindows } from "./eligibility";
 import { ZIP_77354_CENTROID, haversineMiles } from "./distance";
 import { mapPromotionCell, validateFacebookGroupRows } from "./import";
 import { addPlanItem, opportunitiesForDate } from "./planning";
 import { LOCAL_EVENTS, MONTH_GLANCE } from "./glance";
 import { themeForDate } from "./themes";
-import { addDays, civilWeekday, startOfWeekMonday, weekDates, zonedLocalToUtc } from "./time";
-import type { GroupListing, PlanDraft } from "./types";
+import { addDays, civilWeekday, isIsoDate, startOfWeekMonday, weekDates, zonedLocalToUtc } from "./time";
+import type { GroupListing, PlanDraft, RuleWindow } from "./types";
 
 function codeOf(result: { ok: boolean; code?: string }): string {
   return result.ok ? "ok" : (result.code ?? "");
@@ -57,7 +57,29 @@ function group(overrides: Partial<GroupListing> = {}): GroupListing {
   };
 }
 
+describe("Facebook group links", () => {
+  it("accepts a group's About page without accepting feeds or individual posts", () => {
+    expect(isFacebookGroupUrl("https://web.facebook.com/groups/local-parents/about")).toBe(true);
+    expect(isFacebookGroupUrl("https://www.facebook.com/groups/local-parents/about/")).toBe(true);
+    for (const url of ["https://facebook.com/groups/FEED/about", "https://facebook.com/groups/discover", "https://facebook.com/groups/local-parents/posts/123"]) {
+      expect(isFacebookGroupUrl(url)).toBe(false);
+    }
+  });
+
+  it("treats a displayed group root and its linked About page as the same destination", () => {
+    const preview = validateFacebookGroupRows([{ rowNumber: 5, name: "Synthetic group", urlText: "https://facebook.com/groups/local-parents", linkTarget: "https://www.facebook.com/groups/local-parents/about" }]);
+    expect(preview).toMatchObject({ accepted: 1, issues: [] });
+  });
+});
+
 describe("calendar dates", () => {
+  it("accepts real calendar dates and rejects rollover dates", () => {
+    expect(isIsoDate("2024-02-29")).toBe(true);
+    for (const value of ["2026-02-29", "2026-04-31", "2026-13-01", "2026-2-01", "not-a-date", ""]) {
+      expect(isIsoDate(value)).toBe(false);
+    }
+  });
+
   it("keeps Sunday as Setup Sunday and Monday as the week start", () => {
     expect(civilWeekday("2026-11-22")).toBe(0);
     expect(MONTH_GLANCE).toHaveLength(12);
@@ -84,6 +106,73 @@ describe("eligibility", () => {
 
   it("accepts a current allowed window", () => {
     expect(assessEligibility(group(), asOf).ok).toBe(true);
+    expect(assessEligibility(group({ memberCount: 1000 }), asOf).ok).toBe(true);
+  });
+
+  it.each([NaN, Infinity, -Infinity, -1, 1000.5, Number.MAX_SAFE_INTEGER + 1])("rejects an unusable member count: %s", (memberCount) => {
+    expect(codeOf(assessEligibility(group({ memberCount }), asOf))).toBe("invalid_count");
+  });
+
+  it("requires recognized count provenance without rejecting supported evidence sources", () => {
+    expect(codeOf(assessEligibility(group({ countProvenance: null }), asOf))).toBe("missing_count_provenance");
+    expect(codeOf(assessEligibility(group({ countProvenance: "unknown" as GroupListing["countProvenance"] }), asOf))).toBe("missing_count_provenance");
+    for (const countProvenance of ["live", "screenshot", "historical"] as const) {
+      expect(assessEligibility(group({ countProvenance }), asOf).ok).toBe(true);
+    }
+  });
+
+  it("rejects absent, impossible and future count dates", () => {
+    for (const countCheckedOn of [null, "", "   "]) {
+      expect(codeOf(assessEligibility(group({ countCheckedOn }), asOf))).toBe("undated_count");
+    }
+    for (const countCheckedOn of ["2026-02-30", "2026-99-01", "not-a-date"]) {
+      expect(codeOf(assessEligibility(group({ countCheckedOn }), asOf))).toBe("invalid_count_date");
+    }
+    expect(codeOf(assessEligibility(group({ countCheckedOn: "2026-11-23" }), asOf))).toBe("future_count_date");
+  });
+
+  it("requires a valid nonfuture rule check and a source summary", () => {
+    expect(codeOf(assessEligibility(group({ evidenceDate: "not-a-date" }), asOf))).toBe("invalid_evidence_date");
+    expect(codeOf(assessEligibility(group({ evidenceDate: "2026-02-30" }), asOf))).toBe("invalid_evidence_date");
+    expect(codeOf(assessEligibility(group({ evidenceDate: "2026-11-23" }), asOf))).toBe("future_evidence_date");
+    expect(codeOf(assessEligibility(group({ evidenceDate: null }), asOf))).toBe("missing_evidence");
+    expect(codeOf(assessEligibility(group({ evidenceSummary: "   " }), asOf))).toBe("missing_evidence");
+    expect(codeOf(assessEligibility(group(), "2026-02-30"))).toBe("invalid_date");
+  });
+
+  it("keeps directory qualification separate from permission to post", () => {
+    for (const promotionStatus of ["unknown", "not_allowed"] as const) {
+      const listing = group({ promotionStatus, evidenceDate: null, evidenceSummary: "", windows: [] });
+      expect(assessDirectoryQualification(listing, asOf).ok).toBe(true);
+      expect(assessEligibility(listing, asOf, { acknowledgeConditions: true }).ok).toBe(false);
+    }
+  });
+
+  it("requires a direct group URL and assessed qualifying coverage", () => {
+    for (const url of ["https://example.com/groups/test", "https://facebook.com/business-page", "https://facebook.com/groups/test/posts/123"]) {
+      expect(codeOf(assessDirectoryQualification(group({ url }), asOf))).toBe("invalid_group_url");
+    }
+    for (const overrides of [
+      { locality: "outside" }, { locality: "unknown" }, { distanceMiles: null },
+      { distanceMiles: Infinity }, { distanceMiles: -1 }, { distanceMethod: "" },
+    ] satisfies Partial<GroupListing>[]) {
+      expect(codeOf(assessDirectoryQualification(group(overrides), asOf))).toBe("unverified_coverage");
+    }
+    expect(assessDirectoryQualification(group({ locality: "edge" }), asOf).ok).toBe(true);
+  });
+
+  it("retains day-only windows and rejects malformed or unsupported schedules", () => {
+    const window = group().windows[0];
+    expect(verifiedWindows(group({ windows: [{ ...window, startLocal: null, endLocal: null }] }))).toHaveLength(1);
+    for (const overrides of [
+      { weekdays: [] }, { weekdays: [1, 7] }, { weekdays: [1.5] }, { timeZone: "Not/AZone" },
+      { startLocal: "25:00" }, { endLocal: "13:99" }, { startLocal: null, endLocal: "16:00" },
+      { startLocal: "22:00", endLocal: "02:00" }, { maxPerWeek: 0 }, { maxPerWeek: NaN },
+    ] satisfies Partial<RuleWindow>[]) {
+      const listing = group({ windows: [{ ...window, ...overrides }] });
+      expect(verifiedWindows(listing)).toHaveLength(0);
+      expect(codeOf(assessEligibility(listing, asOf))).toBe("no_window");
+    }
   });
 
   it("rejects thin, estimated, unknown, stale and undated evidence", () => {
@@ -102,6 +191,14 @@ describe("eligibility", () => {
     expect(codeOf(assessEligibility(restricted, asOf))).toBe("needs_confirmation");
     const confirmed = assessEligibility(restricted, asOf, { acknowledgeConditions: true });
     expect(confirmed.ok && confirmed.kind).toBe("restricted_confirmed");
+  });
+
+  it("cannot acknowledge missing conditions on a restricted window", () => {
+    const windows = [{ ...group().windows[0], conditions: "   " }];
+    const restricted = group({ promotionStatus: "restricted", windows });
+    expect(codeOf(assessEligibility(restricted, asOf))).toBe("missing_conditions");
+    expect(codeOf(assessEligibility(restricted, asOf, { acknowledgeConditions: true }))).toBe("missing_conditions");
+    expect(assessEligibility(group({ windows }), asOf).ok).toBe(true);
   });
 });
 
@@ -126,6 +223,38 @@ describe("planning", () => {
     const reminder = addPlanItem({ group: listing, date: "2026-11-18", kind: "personal_reminder", existing });
     expect(reminder.ok && reminder.kind).toBe("personal_reminder");
     expect(codeOf(addPlanItem({ group: listing, windowId: "win_test", date: "2026-11-18", kind: "verified", existing }))).toBe("outside_window");
+  });
+
+  it("rejects impossible dates for both verified slots and personal reminders", () => {
+    for (const kind of ["verified", "personal_reminder"] as const) {
+      expect(codeOf(addPlanItem({ group: listing, windowId: "win_test", date: "2026-02-30", kind, existing }))).toBe("invalid_date");
+    }
+    expect(opportunitiesForDate([listing], "2026-02-30", existing)).toEqual([]);
+  });
+
+  it("assesses evidence at the supplied current date rather than the requested posting date", () => {
+    const futureCheck = group({ evidenceDate: "2026-11-23" });
+    expect(opportunitiesForDate([futureCheck], "2026-11-23", existing, "2026-11-22")).toEqual([]);
+    expect(codeOf(addPlanItem({ group: futureCheck, windowId: "win_test", date: "2026-11-23", asOf: "2026-11-22", kind: "verified", existing }))).toBe("future_evidence_date");
+    expect(codeOf(addPlanItem({ group: listing, windowId: "win_test", date: "2026-11-16", asOf: "2027-03-01", kind: "verified", existing }))).toBe("stale_evidence");
+  });
+
+  it("requires acknowledgment for a restricted suggestion and keeps prohibited groups out", () => {
+    const restricted = group({ promotionStatus: "restricted" });
+    expect(opportunitiesForDate([restricted], "2026-11-16", existing)).toHaveLength(1);
+    expect(codeOf(addPlanItem({ group: restricted, windowId: "win_test", date: "2026-11-16", kind: "verified", existing }))).toBe("needs_confirmation");
+    expect(addPlanItem({ group: restricted, windowId: "win_test", date: "2026-11-16", kind: "verified", acknowledgeConditions: true, existing }).ok).toBe(true);
+    for (const promotionStatus of ["unknown", "not_allowed"] as const) {
+      expect(opportunitiesForDate([group({ promotionStatus })], "2026-11-16", existing)).toHaveLength(0);
+    }
+  });
+
+  it("cannot select a malformed window just because another window qualifies", () => {
+    const invalid = { ...listing.windows[0], id: "bad_window", timeZone: "Not/AZone" };
+    const mixed = group({ windows: [...listing.windows, invalid] });
+    expect(assessEligibility(mixed, "2026-11-16").ok).toBe(true);
+    expect(codeOf(addPlanItem({ group: mixed, windowId: invalid.id, date: "2026-11-16", kind: "verified", existing }))).toBe("no_window");
+    expect(opportunitiesForDate([mixed], "2026-11-16", existing)).toHaveLength(1);
   });
 });
 
@@ -158,6 +287,50 @@ describe("drafts", () => {
 });
 
 describe("import and distance", () => {
+  it("uses the hyperlink target when Excel displays a friendly label", () => {
+    const preview = validateFacebookGroupRows([{
+      rowNumber: 5,
+      name: "Example Group",
+      urlText: "(20+) Example Group | Facebook",
+      linkTarget: "https://www.facebook.com/groups/example/?ref=share",
+      memberCount: "1500",
+      countCheckedOn: "2026-11-01",
+      promotion: "Yes",
+    }]);
+    expect(preview.accepted).toBe(1);
+    expect(preview.issues).toEqual([]);
+  });
+
+  it("flags different groups on the same host but tolerates equivalent direct links", () => {
+    const bad = validateFacebookGroupRows([{
+      rowNumber: 5, name: "Example Group", urlText: "https://facebook.com/groups/first",
+      linkTarget: "https://www.facebook.com/groups/second",
+    }]);
+    expect(bad.accepted).toBe(0);
+    expect(bad.issues.map((issue) => issue.code)).toContain("misleading_hyperlink");
+    const good = validateFacebookGroupRows([{
+      rowNumber: 5, name: "Example Group", urlText: "https://m.facebook.com/groups/example",
+      linkTarget: "https://www.facebook.com/groups/example/?ref=share",
+    }]);
+    expect(good.accepted).toBe(1);
+    expect(good.issues).toEqual([]);
+  });
+
+  it("rejects non-group targets and stages incomplete evidence only for review", () => {
+    for (const linkTarget of ["https://example.com/groups/test", "https://facebook.com/page", "https://facebook.com/groups/discover", "not-a-url"]) {
+      expect(isFacebookGroupUrl(linkTarget)).toBe(false);
+      const preview = validateFacebookGroupRows([{ rowNumber: 5, name: "Example", urlText: "Open group", linkTarget }]);
+      expect(preview.accepted).toBe(0);
+      expect(preview.issues.map((issue) => issue.code)).toContain("invalid_group_url");
+    }
+    const incomplete = validateFacebookGroupRows([{
+      rowNumber: 5, name: "Example", linkTarget: "https://facebook.com/groups/test",
+      promotion: "Yes", memberCount: "1500", countCheckedOn: "2026-02-30",
+    }]);
+    expect(incomplete.accepted).toBe(1);
+    expect(incomplete.issues.map((issue) => issue.code)).toEqual(["insufficient_evidence"]);
+  });
+
   it("flags a misleading hyperlink and a verified row with no count date", () => {
     const preview = validateFacebookGroupRows([
       { rowNumber: 5, name: "", urlText: "" },

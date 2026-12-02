@@ -13,7 +13,9 @@ Live selling stays off until a business lead approves the offer, the Stripe acco
 - `packages/api-client` — typed fetch client used by the phone
 - `packages/db/migrations/0001_init.sql` — PostgreSQL schema for when a database is attached
 
-The local API stores data in `apps/web/data/runtime-store.json`. That file is gitignored. On Vercel the filesystem is not durable, so a preview can browse the seed and a warm instance can hold a test purchase. Connect Postgres before treating a deployment as the system of record.
+The local API stores directory records, plans, imports, editions and purchase entitlements in `apps/web/data/runtime-store.json`. That file is gitignored; `POSTLOCAL_STORE_PATH` can override its path for isolated local tests. Writes use an atomic file replacement, failed edits leave the previous data intact, and fixture version changes never reset saved records. Existing unreadable or corrupt files produce an error instead of silently being replaced.
+
+When `DATABASE_URL` is configured, accounts, sessions and business profiles use Postgres. The remaining data still uses the preview store. On Vercel a read-only filesystem falls back to memory for the warm instance; that memory is not durable or shared across instances. Complete the remaining Postgres persistence before using a deployment for real imports, customer plans or purchases.
 
 ## Local setup
 
@@ -35,6 +37,8 @@ pnpm test
 pnpm typecheck
 ```
 
+Use the repository's pinned pnpm 8.15.6 (`corepack pnpm` or `npx pnpm@8.15.6`) if your global version differs. `pnpm test` runs both the shared domain tests and the web service, export and persistence tests.
+
 ## Fixture accounts
 
 | Who | Email | What they can do |
@@ -44,6 +48,16 @@ pnpm typecheck
 | New account | any email | Starts without the edition so you can walk test checkout |
 
 Test checkout is not Stripe. The return page asks the server to confirm the order. A redirect alone does not unlock files. “Reset test access” on the library revokes that demo entitlement.
+
+## Publisher review and exports
+
+The publisher workspace accepts an `.xlsx` file of up to 5 MB with a `Facebook Groups` worksheet. It finds the template header row, reads actual hyperlink targets, and keeps business categories separate from community/audience types. Preview the selected file before importing; blocking issues must be corrected first. Reimporting an existing group keeps its current record.
+
+Imports are research records in the review queue. A workbook's “Verified” label never establishes permission to post. Open a record to enter the count date and provenance, assessed coverage, rule evidence, promotion status, and supported weekly windows. Restricted windows require explicit conditions. Only qualifying records with current evidence can become verified posting opportunities. Saving keeps a before/after verification log; concurrent edits return a conflict while preserving the publisher's unsaved form. Corrections have a separate resolution note and audit entry.
+
+Publishing freezes a versioned record snapshot. Directory PDF, directory XLSX and weekly calendar PDF are generated together from that snapshot. The weekly calendar contains verified group windows, conditions, limits, timezones and direct Facebook links. Unknown, prohibited and stale rules can remain in the qualified directory but do not become calendar opportunities. Unsupported characters in the standard PDF font appear as explicit Unicode codepoint tokens with a page note; the spreadsheet keeps the original text.
+
+Plans remain manual posting reminders. Moving a verified slot rechecks the weekday, current evidence, duplicate slots, frequency cap and entitlement; restricted moves require acknowledgment. Existing plans display a review warning if their rule evidence or saved window has changed. The printable plan uses the selected week and includes conditions, notes and group links.
 
 ## Vercel
 
