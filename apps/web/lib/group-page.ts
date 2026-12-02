@@ -189,14 +189,34 @@ function decodeEntities(value: string): string {
     .replace(/&amp;/g, "&");
 }
 
+function relayTarget(groupUrl: string): { target: string } | { note: string } {
+  let raw = process.env.FACEBOOK_FETCH_URL?.trim() ?? "";
+  if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) raw = raw.slice(1, -1).trim();
+  if (!raw) raw = process.env.SCRAPERAPI_API_KEY?.trim() || process.env.SCRAPERAPI_KEY?.trim() || "";
+  if (!raw) return { note: "relay missing" };
+  if (!raw.includes("://")) {
+    return { target: `https://api.scraperapi.com?api_key=${encodeURIComponent(raw)}&premium=true&url=${encodeURIComponent(groupUrl)}` };
+  }
+  try {
+    const endpoint = new URL(raw.replaceAll("{url}", encodeURIComponent(groupUrl)));
+    if (endpoint.hostname.endsWith("scraperapi.com") && !endpoint.searchParams.has("premium") && !endpoint.searchParams.has("ultra_premium")) {
+      endpoint.searchParams.set("premium", "true");
+    }
+    endpoint.searchParams.delete("url");
+    endpoint.searchParams.set("url", groupUrl);
+    return { target: endpoint.toString() };
+  } catch {
+    return { note: "relay unrecognized" };
+  }
+}
+
 async function fetchRelay(url: string): Promise<{ html: string; note: string }> {
-  const template = process.env.FACEBOOK_FETCH_URL?.trim();
-  if (!template) return { html: "", note: "relay missing" };
-  if (!template.includes("{url}")) return { html: "", note: "relay missing {url}" };
+  const target = relayTarget(url);
+  if ("note" in target) return { html: "", note: target.note };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const response = await fetch(template.replaceAll("{url}", encodeURIComponent(url)), {
+    const response = await fetch(target.target, {
       signal: controller.signal,
       redirect: "follow",
       cache: "no-store",

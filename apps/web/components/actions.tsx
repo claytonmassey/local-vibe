@@ -308,6 +308,16 @@ export function AddGroupForm() {
     return () => window.clearTimeout(timer);
   }, [url]);
 
+  function blockedReason(debug?: string) {
+    if (!debug || debug.includes("relay missing") || debug.includes("relay unrecognized")) {
+      return "Facebook shows this server a login page. Set FACEBOOK_FETCH_URL to the ScraperAPI request, with your API key in it.";
+    }
+    if (/relay 40[13]/.test(debug)) return "The page fetcher rejected the API key. Check the key in FACEBOOK_FETCH_URL and redeploy.";
+    if (debug.includes("relay") && debug.includes("login")) return "The page fetcher received Facebook’s login page. The request needs premium=true so it uses a residential address.";
+    if (debug.includes("relay timeout")) return "The page fetcher did not answer in time.";
+    return "Facebook shows this server a login page. The page fetcher did not return the group name.";
+  }
+
   function keepOrFill(current: string, previous: string, next: string | null) {
     if (!next) return current;
     if (current === "" || current === previous) return next;
@@ -338,7 +348,7 @@ export function AddGroupForm() {
       const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", !picked.current && page.image ? "cover photo" : ""].filter(Boolean);
       if (!page.name && !page.image) {
         const why = page.reach === "blocked"
-          ? "Facebook shows this server a login page. An app token cannot read a group. Set FACEBOOK_FETCH_URL to a residential page fetcher with {url} where the link goes, or type the name and town and add a cover photo."
+          ? blockedReason(page.debug)
           : page.reach === "rejected"
             ? "Facebook rejected the app secret. Open App settings, click Show beside App secret, and copy the full secret. It is a long string."
             : page.reach === "missing"
