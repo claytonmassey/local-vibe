@@ -126,7 +126,7 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
 }
 
 function isLoginWall(html: string): boolean {
-  return /<title[^>]*>\s*facebook\s*</i.test(html) || /log into facebook/i.test(html);
+  return /<title[^>]*>\s*facebook\s*</i.test(html) || /log into facebook|log in to facebook/i.test(html);
 }
 
 function titleText(html: string): string | null {
@@ -160,7 +160,7 @@ function metaContent(html: string, key: string): string | null {
 function cleanName(raw: string | null): string | null {
   if (!raw) return null;
   const name = raw.replace(/\s+/g, " ").replace(/\s*[|–—-]\s*Facebook\s*$/i, "").trim();
-  if (name.length < 2 || /^(facebook|error|log in|login)$/i.test(name)) return null;
+  if (name.length < 2 || /^(facebook|error|log in|login|log in to facebook|log into facebook)$/i.test(name)) return null;
   return name.slice(0, 120);
 }
 
@@ -195,68 +195,58 @@ function decodeEntities(value: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function relayTarget(groupUrl: string): { target: string } | { note: string } {
+function scraperKey(): { key: string } | { note: string } {
   let raw = process.env.FACEBOOK_FETCH_URL?.trim() ?? "";
   if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) raw = raw.slice(1, -1).trim();
   if (!raw) raw = process.env.SCRAPERAPI_API_KEY?.trim() || process.env.SCRAPERAPI_KEY?.trim() || "";
   if (!raw) return { note: "relay missing" };
-  if (!raw.includes("://")) {
-    return { target: `https://api.scraperapi.com?api_key=${encodeURIComponent(raw)}&premium=true&url=${encodeURIComponent(groupUrl)}` };
-  }
+  if (!raw.includes("://")) return { key: raw };
   try {
-    const endpoint = new URL(raw.replaceAll("{url}", encodeURIComponent(groupUrl)));
-    if (endpoint.hostname.endsWith("scraperapi.com")) endpoint.pathname = "/";
-    if (endpoint.hostname.endsWith("scraperapi.com") && !endpoint.searchParams.has("premium") && !endpoint.searchParams.has("ultra_premium")) {
-      endpoint.searchParams.set("premium", "true");
-    }
-    if (endpoint.hostname.endsWith("scraperapi.com") && !endpoint.searchParams.has("country_code")) {
-      endpoint.searchParams.set("country_code", "us");
-    }
-    const group = endpoint.searchParams.get("url") || groupUrl;
-    endpoint.searchParams.delete("url");
-    endpoint.searchParams.set("url", group);
-    return { target: endpoint.toString() };
+    const key = new URL(raw.replaceAll("{url}", "https://example.com")).searchParams.get("api_key")?.trim();
+    if (!key) return { note: "relay unrecognized" };
+    return { key };
   } catch {
     return { note: "relay unrecognized" };
   }
 }
 
 function relayConfigured(): boolean {
-  return Boolean(process.env.FACEBOOK_FETCH_URL?.trim() || process.env.SCRAPERAPI_API_KEY?.trim() || process.env.SCRAPERAPI_KEY?.trim());
+  const found = scraperKey();
+  return "key" in found;
 }
 
-function scraperTier(target: string, tier: "premium" | "ultra"): string {
-  const endpoint = new URL(target);
-  if (!endpoint.hostname.endsWith("scraperapi.com")) return target;
-  endpoint.pathname = "/";
-  endpoint.searchParams.delete("premium");
-  endpoint.searchParams.delete("ultra_premium");
-  endpoint.searchParams.set(tier === "ultra" ? "ultra_premium" : "premium", "true");
-  if (!endpoint.searchParams.has("country_code")) endpoint.searchParams.set("country_code", "us");
-  const group = endpoint.searchParams.get("url");
-  if (group) {
-    endpoint.searchParams.delete("url");
-    endpoint.searchParams.set("url", group);
-  }
+function scraperRequest(key: string, pageUrl: string, render: boolean): string {
+  const endpoint = new URL("https://api.scraperapi.com/");
+  endpoint.searchParams.set("api_key", key);
+  endpoint.searchParams.set("premium", "true");
+  endpoint.searchParams.set("country_code", "us");
+  if (render) endpoint.searchParams.set("render", "true");
+  endpoint.searchParams.set("url", pageUrl);
   return endpoint.toString();
 }
 
+function groupTargets(canonical: string): { label: string; url: string; render: boolean; timeout: number }[] {
+  const slug = new URL(canonical).pathname.split("/").filter(Boolean)[1] ?? "";
+  return [
+    { label: `mbasic /groups/${slug}`, url: `https://mbasic.facebook.com/groups/${slug}`, render: false, timeout: 12000 },
+    { label: `about /groups/${slug}/about`, url: `https://www.facebook.com/groups/${slug}/about`, render: false, timeout: 12000 },
+    { label: `render /groups/${slug}`, url: canonical, render: true, timeout: 28000 },
+  ];
+}
+
 async function fetchRelay(url: string): Promise<{ html: string; note: string }> {
-  const target = relayTarget(url);
-  if ("note" in target) return { html: "", note: target.note };
-  let scraper = false;
-  try {
-    scraper = new URL(target.target).hostname.endsWith("scraperapi.com");
-  } catch {
-    scraper = false;
+  const key = scraperKey();
+  if ("note" in key) return { html: "", note: key.note };
+  const notes: string[] = [];
+  let html = "";
+  for (const attempt of groupTargets(url)) {
+    const once = await fetchRelayOnce(scraperRequest(key.key, attempt.url, attempt.render), attempt.label, attempt.timeout);
+    notes.push(once.note);
+    if (once.html && parseGroupPage(once.html).name) return { html: once.html, note: notes.join("; ") };
+    html = once.html;
+    if (/ 401| 403/.test(once.note)) break;
   }
-  const first = await fetchRelayOnce(scraper ? scraperTier(target.target, "premium") : target.target, scraper ? "premium" : "fetch", 18000);
-  if (!scraper || (first.html && parseGroupPage(first.html).name)) return first;
-  if (/ 401| 403/.test(first.note)) return first;
-  if (!/ 404| 500| login|timeout/.test(first.note)) return first;
-  const second = await fetchRelayOnce(scraperTier(target.target, "ultra"), "ultra", 35000);
-  if (second.html && parseGroupPage(second.html).name) return { html: second.html, note: `${first.note}; ${second.note}` };
-  return { html: second.html, note: `${first.note}; ${second.note}` };
+  return { html, note: notes.join("; ") };
 }
 
 async function fetchRelayOnce(target: string, mode: string, timeoutMs: number): Promise<{ html: string; note: string }> {
@@ -273,7 +263,7 @@ async function fetchRelayOnce(target: string, mode: string, timeoutMs: number): 
     const named = cleanName(rawTitle);
     const wall = html && !named && isLoginWall(html) ? " login" : "";
     const detail = named ?? (rawTitle ? scrub(rawTitle) : scrub(html.replace(/<[^>]+>/g, " ")));
-    return { html, note: `relay ${mode} ${response.status}${wall}${detail ? ` "${detail}"` : ""}` };
+    return { html, note: `relay ${mode} ${response.status} ${html.length}b${wall}${detail ? ` "${detail}"` : ""}` };
   } catch {
     return { html: "", note: `relay ${mode} timeout` };
   } finally {
