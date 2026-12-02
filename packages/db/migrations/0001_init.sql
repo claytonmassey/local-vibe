@@ -8,7 +8,7 @@ create table users (
   email text not null unique,
   name text not null,
   password_hash text,
-  role text not null check (role in ('buyer', 'researcher', 'publisher', 'admin'))
+  role text not null check (role in ('buyer', 'researcher', 'publisher', 'admin', 'super_admin'))
 );
 
 create table sessions (

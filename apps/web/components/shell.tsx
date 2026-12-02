@@ -31,7 +31,8 @@ export function Shell({
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(true);
-  const items = role === "admin" || role === "publisher" ? [...links, { href: "/publisher", label: "Publisher", icon: IconList }] : links;
+  const staff = role === "admin" || role === "super_admin" || role === "publisher";
+  const items = staff ? [...links, { href: "/publisher", label: role === "publisher" ? "Publisher" : "Review", icon: IconList }] : links;
 
   useEffect(() => {
     if (localStorage.getItem("pl_nav") === "closed") setOpen(false);

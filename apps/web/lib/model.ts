@@ -1,6 +1,6 @@
 import type { GroupListing } from "@marketmap/domain";
 
-export type Role = "buyer" | "researcher" | "publisher" | "admin";
+export type Role = "buyer" | "researcher" | "publisher" | "admin" | "super_admin";
 
 export type User = { id: string; name: string; email: string; role: Role; passwordHash: string | null };
 

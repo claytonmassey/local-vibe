@@ -7,7 +7,7 @@ export async function currentActor(): Promise<Actor | null> {
 }
 
 export function destinationFor(actor: Actor): string {
-  if (actor.user.role === "admin" || actor.user.role === "publisher") return "/publisher";
+  if (actor.user.role === "admin" || actor.user.role === "super_admin" || actor.user.role === "publisher") return "/publisher";
   if (!actor.business) return "/onboarding";
   return "/home";
 }

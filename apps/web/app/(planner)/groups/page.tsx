@@ -20,7 +20,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
         <h1 className="display" style={{ fontSize: "clamp(36px, 5vw, 52px)" }}>Find a local Facebook group.</h1>
         <AddGroupForm />
       </div>
-      <p className="lede">Fixture groups around Greater Magnolia are listed below. A group you add stays marked not verified until the rules are checked.</p>
+      <p className="lede">Fixture groups around Greater Magnolia are listed below. A group you add stays marked not verified until an admin approves it.</p>
       {!result.entitled ? <p className="notice info">The directory below is the fixture preview. The downloadable files still unlock at checkout. <Link href="/library">Library</Link></p> : null}
       <div className="chips" style={{ marginTop: 16 }}>
         {[

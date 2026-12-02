@@ -43,10 +43,12 @@ import {
   hasDatabase,
   insertSession,
   insertUser,
+  listUsersWithRoles,
   saveBusinessRecord,
+  updateUserRole,
   userHasBusiness,
 } from "./accounts";
-import type { Business, Draft, PlanItem, Store, User } from "./model";
+import type { Business, Draft, PlanItem, Role, Store, User } from "./model";
 import { readStore, resetStore, updateStore } from "./store";
 
 export type Actor = {
@@ -56,6 +58,17 @@ export type Actor = {
 };
 
 const ZONE = "America/Chicago";
+
+function syncFileUser(user: User) {
+  const store = readStore();
+  const existing = store.users.find((item) => item.id === user.id);
+  if (existing?.role === user.role) return;
+  updateStore((next) => {
+    const row = next.users.find((item) => item.id === user.id);
+    if (!row) next.users.push({ id: user.id, name: user.name, email: user.email, role: user.role, passwordHash: null });
+    else row.role = user.role;
+  });
+}
 
 function rememberFileSession(user: User, token: string) {
   updateStore((store) => {
@@ -78,6 +91,7 @@ export async function actorFromToken(token: string | null): Promise<Actor | null
         const entitled = store.entitlements.some((item) => item.userId === account.user.id && item.status === "active");
         const business = account.business ?? store.businesses.find((item) => item.ownerId === account.user.id) ?? null;
         if (!store.sessions.some((item) => item.token === token)) rememberFileSession(account.user, token);
+        syncFileUser(account.user);
         return { user: account.user, business, entitled };
       }
     } catch {
@@ -108,10 +122,26 @@ function requireEntitled(actor: Actor) {
   if (!actor.entitled) throw new ApiError(403, "not_entitled", "The full directory is part of the founding edition.");
 }
 
+function isStaff(role: Role) {
+  return role === "publisher" || role === "admin" || role === "super_admin";
+}
+
+function isAdmin(role: Role) {
+  return role === "admin" || role === "super_admin";
+}
+
 function requirePublisher(actor: Actor) {
-  if (actor.user.role !== "publisher" && actor.user.role !== "admin") {
+  if (!isStaff(actor.user.role)) {
     throw new ApiError(403, "forbidden", "Publisher access is required.");
   }
+}
+
+function requireAdmin(actor: Actor) {
+  if (!isAdmin(actor.user.role)) throw new ApiError(403, "forbidden", "An admin has to approve groups.");
+}
+
+function requireSuperAdmin(actor: Actor) {
+  if (actor.user.role !== "super_admin") throw new ApiError(403, "forbidden", "Only a super admin can add or remove admins.");
 }
 
 function openSession(store: Store, user: User): SessionDto {
@@ -366,7 +396,7 @@ function noticesFor(store: Store, actor: Actor): HomeDto["notices"] {
 export function listGroups(actor: Actor | null, query: Record<string, string | undefined>) {
   const current = requireActor(actor);
   const store = readStore();
-  const publisher = current.user.role === "admin" || current.user.role === "publisher";
+  const publisher = isStaff(current.user.role);
   let items = store.groups.filter((group) => (publisher && query.scope === "all" ? true : group.listingStatus === "published"));
   const q = query.q?.trim().toLowerCase();
   if (q) items = items.filter((group) => `${group.name} ${group.city} ${group.ruleSummary}`.toLowerCase().includes(q));
@@ -385,7 +415,7 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   if (query.membership === "5000-15000") items = items.filter((group) => (group.memberCount ?? 0) >= 5000 && (group.memberCount ?? 0) < 15000);
   if (query.membership === "15000-plus") items = items.filter((group) => (group.memberCount ?? 0) >= 15000);
   items = [...items].sort((a, b) => (a.distanceMiles ?? 999) - (b.distanceMiles ?? 999));
-  const added = store.groups.filter((group) => group.submittedBy === current.user.id);
+  const added = store.groups.filter((group) => group.submittedBy === current.user.id && group.listingStatus !== "published");
   return {
     items: items.map((group) => toGroup(store, group, current.business?.id ?? null, false)),
     added: added.map((group) => toGroup(store, group, current.business?.id ?? null, false)),
@@ -399,7 +429,7 @@ export function getGroup(actor: Actor | null, id: string): GroupCardDto & { hist
   const store = readStore();
   const group = store.groups.find((item) => item.id === id);
   if (!group) throw new ApiError(404, "not_found", "That group is not in this edition.");
-  const publisher = current.user.role === "admin" || current.user.role === "publisher";
+  const publisher = isStaff(current.user.role);
   const owner = group.submittedBy === current.user.id;
   if (group.listingStatus !== "published" && !publisher && !owner) throw new ApiError(404, "not_found", "That group is not in this edition.");
   return {
@@ -732,9 +762,20 @@ export function adminQueue(actor: Actor | null) {
   const current = requireActor(actor);
   requirePublisher(current);
   const store = readStore();
-  const queue = store.groups.filter((group) => group.listingStatus !== "published" || group.stale || group.promotionStatus === "unknown" || group.ambiguousRecurrence);
+  const queue = store.groups.filter((group) => {
+    if (group.submittedBy && group.listingStatus === "review" && !group.fixture) return false;
+    return group.listingStatus !== "published" || group.stale || group.promotionStatus === "unknown" || group.ambiguousRecurrence;
+  });
+  const pending = store.groups.filter((group) => group.submittedBy && group.listingStatus === "review" && !group.fixture);
   return {
     edition: { name: store.edition.name, version: store.edition.version, status: store.edition.status },
+    pending: pending.map((group) => ({
+      id: group.id,
+      name: group.name,
+      city: group.city,
+      url: group.url,
+      note: group.ruleSummary,
+    })),
     queue: queue.map((group) => ({
       id: group.id,
       name: group.name,
@@ -757,6 +798,94 @@ export function adminQueue(actor: Actor | null) {
     history: store.history.filter((item) => item.groupId == null),
     preview: validateFacebookGroupRows(sampleWorkbook()),
   };
+}
+
+function memberSubmission(store: Store, groupId: string) {
+  const group = store.groups.find((item) => item.id === groupId);
+  if (!group || !group.submittedBy || group.fixture || group.listingStatus !== "review") {
+    throw new ApiError(404, "not_found", "That group is not waiting for approval.");
+  }
+  return group;
+}
+
+export function approveGroup(actor: Actor | null, groupId: string) {
+  const current = requireActor(actor);
+  requireAdmin(current);
+  return updateStore((store) => {
+    const group = memberSubmission(store, groupId);
+    group.listingStatus = "published";
+    group.evidenceSummary = "Approved by an admin. Rules have not been verified, so this is not a verified posting slot.";
+    store.history.push({
+      id: randomUUID(),
+      groupId: group.id,
+      at: civilToday(ZONE),
+      text: `Approved by ${current.user.email}. Listed in the directory. Not a verified posting slot.`,
+    });
+    return { id: group.id, name: group.name, listingStatus: group.listingStatus };
+  });
+}
+
+export function declineGroup(actor: Actor | null, groupId: string) {
+  const current = requireActor(actor);
+  requireAdmin(current);
+  return updateStore((store) => {
+    const group = memberSubmission(store, groupId);
+    store.groups = store.groups.filter((item) => item.id !== group.id);
+    store.history = store.history.filter((item) => item.groupId !== group.id);
+    store.history.push({
+      id: randomUUID(),
+      groupId: null,
+      at: civilToday(ZONE),
+      text: `${group.name} was declined by ${current.user.email}.`,
+    });
+    return { id: group.id, name: group.name };
+  });
+}
+
+export async function listStaff(actor: Actor | null) {
+  const current = requireActor(actor);
+  requireSuperAdmin(current);
+  if (hasDatabase()) {
+    const people = await listUsersWithRoles(["super_admin", "admin"]);
+    return { people };
+  }
+  const people = readStore().users
+    .filter((user) => user.role === "super_admin" || user.role === "admin")
+    .map((user) => ({ id: user.id, email: user.email, name: user.name, role: user.role }));
+  return { people };
+}
+
+export async function grantAdmin(actor: Actor | null, email: string) {
+  const current = requireActor(actor);
+  requireSuperAdmin(current);
+  const normalized = email.trim().toLowerCase();
+  if (normalized === current.user.email) throw new ApiError(409, "already_admin", "You are already the super admin.");
+  const record = hasDatabase() ? await findUserByEmail(normalized) : readStore().users.find((user) => user.email === normalized) ?? null;
+  if (!record) throw new ApiError(404, "not_found", "No account uses that email yet. Ask them to create one, then add them here.");
+  if (record.role === "admin" || record.role === "super_admin") throw new ApiError(409, "already_admin", "That person is already an admin.");
+  if (hasDatabase()) await updateUserRole(record.id, "admin");
+  updateStore((store) => {
+    const row = store.users.find((user) => user.id === record.id) ?? store.users.find((user) => user.email === normalized);
+    if (row) row.role = "admin";
+    else store.users.push({ id: record.id, name: record.name, email: record.email, role: "admin", passwordHash: null });
+  });
+  return { id: record.id, email: record.email, name: record.name, role: "admin" as const };
+}
+
+export async function revokeAdmin(actor: Actor | null, userId: string) {
+  const current = requireActor(actor);
+  requireSuperAdmin(current);
+  if (userId === current.user.id) throw new ApiError(422, "invalid_input", "Your super admin role stays on this account.");
+  const record = hasDatabase()
+    ? (await listUsersWithRoles(["admin", "super_admin"])).find((user) => user.id === userId) ?? null
+    : readStore().users.find((user) => user.id === userId) ?? null;
+  if (!record || record.role !== "admin") throw new ApiError(404, "not_found", "That person is not an admin.");
+  if (hasDatabase()) await updateUserRole(record.id, "buyer");
+  updateStore((store) => {
+    const row = store.users.find((user) => user.id === record.id);
+    if (row) row.role = "buyer";
+  });
+  return { id: record.id, email: record.email, role: "buyer" as const };
 }
 
 export function commitImport(actor: Actor | null, commit: boolean) {

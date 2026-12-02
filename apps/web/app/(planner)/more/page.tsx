@@ -16,7 +16,7 @@ export default async function MorePage() {
       <header>
         <p className="eyebrow">More</p>
         <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)" }}>{me.user.name}</h1>
-        <p className="muted">{me.user.email} · {me.user.role}</p>
+        <p className="muted">{me.user.email} · {me.user.role === "super_admin" ? "Super admin" : me.user.role === "admin" ? "Admin" : me.user.role}</p>
       </header>
       <section className="card flat">
         <h2>Edition</h2>

@@ -6,6 +6,7 @@ import {
   correctionBody,
   favoriteBody,
   generateDraftBody,
+  grantAdminBody,
   onboardingBody,
   patchDraftBody,
   patchPlanBody,
@@ -18,6 +19,11 @@ import { jsonError, ApiError } from "@/lib/errors";
 import {
   actorFromToken,
   adminQueue,
+  approveGroup,
+  declineGroup,
+  grantAdmin,
+  listStaff,
+  revokeAdmin,
   commitImport,
   createCheckout,
   createPlanItem,
@@ -129,6 +135,17 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
     return Response.json(submitCorrection(actor, body.groupId, body.message), { status: 201 });
   }
   if (key === "GET admin/queue") return Response.json(adminQueue(actor));
+  if (key === "GET admin/staff") return Response.json(await listStaff(actor));
+  if (key === "POST admin/staff") return Response.json(await grantAdmin(actor, grantAdminBody.parse(await req.json()).email), { status: 201 });
+  if (path[0] === "admin" && path[1] === "staff" && path[2] && req.method === "DELETE") {
+    return Response.json(await revokeAdmin(actor, decodeURIComponent(path[2])));
+  }
+  if (path[0] === "admin" && path[1] === "groups" && path[2] && path[3] === "approve" && req.method === "POST") {
+    return Response.json(approveGroup(actor, path[2]));
+  }
+  if (path[0] === "admin" && path[1] === "groups" && path[2] && path[3] === "decline" && req.method === "POST") {
+    return Response.json(declineGroup(actor, path[2]));
+  }
   if (key === "POST admin/imports") {
     const body = (await req.json().catch(() => ({}))) as { commit?: boolean };
     return Response.json(commitImport(actor, Boolean(body.commit)));

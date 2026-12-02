@@ -8,6 +8,10 @@ export const signUpBody = z.object({
   password: z.string().min(8, "Use at least 8 characters.").max(200),
 });
 
+export const grantAdminBody = z.object({
+  email: z.string().trim().email("Enter the person's email."),
+});
+
 export const signInBody = z.object({
   email: z.string().trim().email("Enter a valid email."),
   password: z.string().min(1, "Enter your password.").max(200),
