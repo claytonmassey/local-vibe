@@ -58,9 +58,9 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
   if (cached?.page.name && Date.now() - cached.at < 30 * 60 * 1000) return cached.page;
   let sawPage = false;
   let sawLogin = false;
-  const agents = process.env.VERCEL ? [PAGE_AGENT] : [PAGE_AGENT, CRAWLER];
+  const agents = [PAGE_AGENT, CRAWLER];
   for (const agent of agents) {
-    const html = await fetchHtml(url, agent);
+    const html = await fetchHtml(url, agent, process.env.VERCEL ? 3500 : 4500);
     if (!html) continue;
     sawPage = true;
     const parsed = parseGroupPage(html);
@@ -170,9 +170,9 @@ function decodeEntities(value: string): string {
     .replace(/&amp;/g, "&");
 }
 
-async function fetchHtml(url: string, userAgent: string): Promise<string> {
+async function fetchHtml(url: string, userAgent: string, timeoutMs = 4500): Promise<string> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       signal: controller.signal,
@@ -195,38 +195,100 @@ async function fetchHtml(url: string, userAgent: string): Promise<string> {
 
 type GraphPage = Pick<GroupPagePreview, "name" | "city" | "about" | "image">;
 
+type GraphBody = {
+  title?: string | null;
+  description?: string | null;
+  image?: unknown;
+  success?: boolean;
+  og_object?: { id?: string | null; title?: string | null; description?: string | null; image?: unknown } | null;
+  error?: { code?: number };
+};
+
 async function readGraph(url: string): Promise<{ page: GraphPage | null; error: "missing" | "rejected" | "empty" | null }> {
   const id = process.env.FACEBOOK_APP_ID?.trim();
   const secret = process.env.FACEBOOK_APP_SECRET?.trim();
   if (!id || !secret) return { page: null, error: "missing" };
+  const token = `${id}|${secret}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 9000);
   try {
-    const response = await fetch("https://graph.facebook.com/v21.0/", {
+    const posted = await graphCall("https://graph.facebook.com/v21.0/", {
       method: "POST",
-      signal: controller.signal,
-      cache: "no-store",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ id: url, scrape: "true", access_token: `${id}|${secret}` }),
-    });
-    const body = await response.json().catch(() => null) as {
-      title?: string | null;
-      description?: string | null;
-      image?: { url?: string | null } | Array<{ url?: string | null }> | null;
-      og_object?: { title?: string | null; description?: string | null } | null;
-      error?: { code?: number };
-    } | null;
-    if (!response.ok) return { page: null, error: body?.error?.code === 190 ? "rejected" : "empty" };
-    const name = cleanName(body?.title ?? body?.og_object?.title ?? null);
-    if (!name) return { page: null, error: "empty" };
-    const about = cleanAbout(body?.description ?? body?.og_object?.description ?? null);
-    const rawImage = Array.isArray(body?.image) ? body.image[0]?.url : body?.image?.url;
-    return { page: { name, about, city: cityFrom(name) ?? cityFrom(about ?? ""), image: safeImageUrl(rawImage ?? null) }, error: null };
+      body: new URLSearchParams({ id: url, scrape: "true", access_token: token }),
+    }, controller.signal);
+    if (posted.error === "rejected") return { page: null, error: "rejected" };
+    const fromPost = pageFromGraph(posted.body);
+    if (fromPost?.name) return { page: fromPost, error: null };
+
+    const lookup = new URL("https://graph.facebook.com/v21.0/");
+    lookup.searchParams.set("id", url);
+    lookup.searchParams.set("fields", "og_object{id,title,description}");
+    lookup.searchParams.set("access_token", token);
+    const read = await graphCall(lookup, { method: "GET" }, controller.signal);
+    if (read.error === "rejected") return { page: null, error: "rejected" };
+    let page = pageFromGraph(read.body);
+    const objectId = read.body?.og_object?.id;
+    if ((!page?.name || !page.image) && objectId && /^\d+$/.test(objectId)) {
+      const photo = new URL(`https://graph.facebook.com/v21.0/${objectId}`);
+      photo.searchParams.set("fields", "title,description,image");
+      photo.searchParams.set("access_token", token);
+      const extra = await graphCall(photo, { method: "GET" }, controller.signal);
+      if (extra.error !== "rejected") page = mergeGraphPage(page, pageFromGraph(extra.body));
+    }
+    if (page?.name) return { page, error: null };
+    return { page: null, error: "empty" };
   } catch {
     return { page: null, error: "empty" };
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function graphCall(target: string | URL, init: RequestInit, signal: AbortSignal): Promise<{ body: GraphBody | null; error: "rejected" | "empty" | null }> {
+  const response = await fetch(target, { ...init, signal, cache: "no-store" });
+  const body = await response.json().catch(() => null) as GraphBody | null;
+  if (body?.error?.code === 190) return { body, error: "rejected" };
+  if (!response.ok || body?.error) return { body, error: "empty" };
+  return { body, error: null };
+}
+
+function pageFromGraph(body: GraphBody | null): GraphPage | null {
+  if (!body) return null;
+  const og = body.og_object;
+  const name = cleanName(body.title ?? og?.title ?? null);
+  if (!name) return null;
+  const about = cleanAbout(body.description ?? og?.description ?? null);
+  return {
+    name,
+    about,
+    city: cityFrom(name) ?? cityFrom(about ?? ""),
+    image: safeImageUrl(firstImageUrl(body.image ?? og?.image)),
+  };
+}
+
+function mergeGraphPage(current: GraphPage | null, extra: GraphPage | null): GraphPage | null {
+  if (!current) return extra;
+  if (!extra) return current;
+  return {
+    name: current.name ?? extra.name,
+    about: current.about ?? extra.about,
+    city: current.city ?? extra.city,
+    image: current.image ?? extra.image,
+  };
+}
+
+function firstImageUrl(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = firstImageUrl(item);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (value && typeof value === "object" && "url" in value && typeof value.url === "string") return value.url;
+  return null;
 }
 
 async function readMicrolink(url: string): Promise<Pick<GroupPagePreview, "name" | "city" | "about" | "image"> | null> {
