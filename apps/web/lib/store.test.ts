@@ -127,17 +127,32 @@ describe("local store persistence", () => {
     expect(fs.readFileSync(file, "utf8")).toBe(source);
   });
 
-  it("supports a warm Vercel preview only when the filesystem actually reports read-only", () => {
-    vi.stubEnv("VERCEL", "1");
-    vi.spyOn(fs, "writeFileSync").mockImplementation(() => { throw fsError("EROFS"); });
+  it("starts a production preview without filesystem access or optional Vercel variables", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("POSTLOCAL_STORE_PATH", undefined);
+    const read = vi.spyOn(fs, "readFileSync").mockImplementation(() => { throw fsError("EACCES"); });
+    const mkdir = vi.spyOn(fs, "mkdirSync").mockImplementation(() => { throw fsError("EACCES"); });
+    const write = vi.spyOn(fs, "writeFileSync").mockImplementation(() => { throw fsError("EROFS"); });
+    const rename = vi.spyOn(fs, "renameSync").mockImplementation(() => { throw fsError("EPERM"); });
     expect(readStore().seedVersion).toBe(SEED_VERSION);
     updateStore((store) => { store.businesses[0].name = "Warm preview change"; });
     expect(readStore().businesses[0].name).toBe("Warm preview change");
-    expect(fs.existsSync(file)).toBe(false);
+    expect(() => updateStore((store) => {
+      store.businesses[0].name = "Failed preview change";
+      throw new Error("Validation failed");
+    })).toThrow("Validation failed");
+    expect(readStore().businesses[0].name).toBe("Warm preview change");
+    vi.stubEnv("VERCEL", "1");
+    expect(readStore().businesses[0].name).toBe("Warm preview change");
+    expect(read).not.toHaveBeenCalled();
+    expect(mkdir).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    expect(rename).not.toHaveBeenCalled();
   });
 
-  it.each(["EACCES", "ENOSPC", "EIO"])("does not hide %s as a read-only Vercel preview", (code) => {
+  it.each(["EROFS", "EACCES", "ENOSPC", "EIO"])("does not hide %s for an explicit production file store", (code) => {
     const before = structuredClone(readStore());
+    vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("VERCEL", "1");
     vi.spyOn(fs, "writeFileSync").mockImplementation(() => { throw fsError(code); });
     expect(() => updateStore((store) => { store.groups[0].name = "Unsaved change"; })).toThrow(code);

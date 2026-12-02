@@ -7,9 +7,16 @@ import { seedStore } from "./seed";
 const defaultFile = path.join(process.cwd(), "data", "runtime-store.json");
 const globalStore = globalThis as unknown as { __postlocalStores?: Map<string, Store> };
 
-function storeFile(): string {
+function storeFile(): string | null {
   const override = process.env.POSTLOCAL_STORE_PATH?.trim();
-  return override ? path.resolve(/*turbopackIgnore: true*/ override) : defaultFile;
+  if (override) return path.resolve(/*turbopackIgnore: true*/ override);
+  // The deployed preview has no durable filesystem. Select its memory backend
+  // before doing I/O, without depending on optional Vercel system variables.
+  return process.env.NODE_ENV === "production" ? null : defaultFile;
+}
+
+function storeKey(file: string | null): string {
+  return file ?? "memory:postlocal-production-preview";
 }
 
 function cache(): Map<string, Store> {
@@ -40,7 +47,8 @@ function validateStore(value: unknown): asserts value is Store {
   }
 }
 
-function load(file: string): Store {
+function load(file: string | null): Store {
+  if (file === null) return persist(null, structuredClone(seedStore()));
   let raw: string;
   try {
     raw = fs.readFileSync(file, "utf8");
@@ -54,9 +62,13 @@ function load(file: string): Store {
   return parsed;
 }
 
-function persist(file: string, store: Store): Store {
+function persist(file: string | null, store: Store): Store {
   validateStore(store);
   const contents = JSON.stringify(store);
+  if (file === null) {
+    cache().set(storeKey(file), store);
+    return store;
+  }
   const temporary = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${randomUUID()}.tmp`);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -68,19 +80,18 @@ function persist(file: string, store: Store): Store {
     } catch {
       // Keep the original persistence error; an unfinished temporary file is never loaded as data.
     }
-    if (process.env.VERCEL !== "1" || errorCode(error) !== "EROFS") throw error;
-    // A read-only Vercel preview retains data only for this warm instance. This is not durable storage.
+    throw error;
   }
-  cache().set(file, store);
+  cache().set(storeKey(file), store);
   return store;
 }
 
 export function readStore(): Store {
   const file = storeFile();
-  const existing = cache().get(file);
+  const existing = cache().get(storeKey(file));
   if (existing) return existing;
   const store = load(file);
-  cache().set(file, store);
+  cache().set(storeKey(file), store);
   return store;
 }
 
