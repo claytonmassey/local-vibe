@@ -1,5 +1,6 @@
 import { ApiError } from "./errors";
 import { safeImageUrl } from "./covers";
+import { PREVIEW_VERSION } from "./preview-version";
 
 export type GroupPagePreview = {
   url: string;
@@ -7,6 +8,8 @@ export type GroupPagePreview = {
   city: string | null;
   about: string | null;
   image: string | null;
+  version: string;
+  reach: "group" | "login" | "unreachable";
 };
 
 const PAGE_AGENT = "PostLocal/1.0";
@@ -38,7 +41,7 @@ export function facebookGroupUrl(raw: string): string | null {
   return `https://www.facebook.com/groups/${slug}`;
 }
 
-export function parseGroupPage(html: string): Omit<GroupPagePreview, "url"> {
+export function parseGroupPage(html: string): Pick<GroupPagePreview, "name" | "city" | "about" | "image"> {
   const name = cleanName(metaContent(html, "og:title") ?? titleText(html));
   const about = cleanAbout(metaContent(html, "og:description") ?? metaContent(html, "description"));
   const city = cityFrom(name ?? "") ?? cityFrom(about ?? "");
@@ -53,20 +56,40 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
   if (!url) throw new ApiError(422, "invalid_input", "Paste a facebook.com/groups link.");
   const cached = pageCache.get(url);
   if (cached?.page.name && Date.now() - cached.at < 30 * 60 * 1000) return cached.page;
+  let sawPage = false;
+  let sawLogin = false;
   for (const agent of [PAGE_AGENT, CRAWLER]) {
-    const parsed = parseGroupPage(await fetchHtml(url, agent));
-    if (!parsed.name) continue;
-    const page = { url, ...parsed };
+    const html = await fetchHtml(url, agent);
+    if (!html) continue;
+    sawPage = true;
+    const parsed = parseGroupPage(html);
+    if (!parsed.name) {
+      if (isLoginWall(html)) sawLogin = true;
+      continue;
+    }
+    const page = { url, ...parsed, version: PREVIEW_VERSION, reach: "group" as const };
     pageCache.set(url, { at: Date.now(), page });
     return page;
   }
   const fallback = await readMicrolink(url);
   if (fallback?.name) {
-    const page = { url, ...fallback };
+    const page = { url, ...fallback, version: PREVIEW_VERSION, reach: "group" as const };
     pageCache.set(url, { at: Date.now(), page });
     return page;
   }
-  return { url, name: null, city: null, about: null, image: null };
+  return {
+    url,
+    name: null,
+    city: null,
+    about: null,
+    image: null,
+    version: PREVIEW_VERSION,
+    reach: sawPage && sawLogin ? "login" : "unreachable",
+  };
+}
+
+function isLoginWall(html: string): boolean {
+  return /<title[^>]*>\s*facebook\s*</i.test(html) || /log into facebook/i.test(html);
 }
 
 function titleText(html: string): string | null {
@@ -158,7 +181,7 @@ async function fetchHtml(url: string, userAgent: string): Promise<string> {
   }
 }
 
-async function readMicrolink(url: string): Promise<Omit<GroupPagePreview, "url"> | null> {
+async function readMicrolink(url: string): Promise<Pick<GroupPagePreview, "name" | "city" | "about" | "image"> | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {

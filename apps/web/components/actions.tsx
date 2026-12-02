@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { PREVIEW_VERSION } from "@/lib/preview-version";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 async function send(path: string, init?: RequestInit) {
@@ -320,7 +321,7 @@ export function AddGroupForm() {
       const page = await send("/api/v1/groups/preview", {
         method: "POST",
         body: JSON.stringify({ url: value }),
-      }) as { name: string | null; city: string | null; about: string | null; image: string | null };
+      }) as { name: string | null; city: string | null; about: string | null; image: string | null; version?: string; reach?: "group" | "login" | "unreachable" };
       if (ticket !== request.current) return;
       const previous = filled.current;
       setName((current) => keepOrFill(current, previous.name, page.name));
@@ -332,12 +333,18 @@ export function AddGroupForm() {
         city: page.city ?? previous.city,
         note: page.about ?? previous.note,
       };
+      const stamp = page.version === PREVIEW_VERSION ? `Preview v${PREVIEW_VERSION}.` : `Page is Preview v${PREVIEW_VERSION}. Server said ${page.version ?? "no version"}.`;
       const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", !picked.current && page.image ? "cover photo" : ""].filter(Boolean);
+      if (!page.name && !page.image) {
+        const why = page.reach === "login"
+          ? "The request reached Facebook. Facebook sent a login page, so the name and cover were not in it."
+          : "The request did not get the group page back.";
+        setHint(`${why} Add the name, town, and a cover photo. ${stamp}`);
+        return;
+      }
       const missing = page.name ? "" : " Add the name and town yourself.";
-      const photo = picked.current || page.image ? "" : " Facebook did not share a cover photo, so add one below.";
-      setHint(parts.length
-        ? `Filled the ${parts.join(", ")} from the public Facebook page.${missing}${photo} Change anything before you add it.`
-        : `Facebook did not share a public name for that link.${photo}`);
+      const photo = picked.current || page.image ? "" : " Add a cover photo below.";
+      setHint(`Filled the ${parts.join(", ")}.${missing}${photo} ${stamp}`);
     } catch (err) {
       if (ticket !== request.current) return;
       setHint(err instanceof Error ? err.message : "Could not read that link. You can still fill the form.");
@@ -415,7 +422,7 @@ export function AddGroupForm() {
             <h2 id="add-group-title" className="serif" style={{ fontSize: 28, margin: 0 }}>Add a Facebook group</h2>
             <button type="button" className="nav-toggle" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
           </div>
-          <p className="meta">Paste the group link. The public name and about fill in when Facebook shares them. Add a cover photo when it does not.</p>
+          <p className="meta">Paste the group link. Preview v{PREVIEW_VERSION}. The public name and about fill in when Facebook shares them. Add a cover photo when it does not.</p>
           <label className="field">
             <span>Facebook link</span>
             <input

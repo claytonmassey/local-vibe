@@ -5,6 +5,7 @@ import { GroupCard } from "@/components/group-card";
 import { members } from "@/components/ui";
 import { currentActor } from "@/lib/current";
 import { listGroups } from "@/lib/services";
+import { PREVIEW_VERSION } from "@/lib/preview-version";
 
 export const metadata = { title: "Groups" };
 
@@ -21,7 +22,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
         <h1 className="display" style={{ fontSize: "clamp(36px, 5vw, 52px)" }}>Find a local Facebook group.</h1>
         <AddGroupForm />
       </div>
-      <p className="lede">Fixture groups around Greater Magnolia are listed below. A group you add stays marked not verified until it is approved.</p>
+      <p className="lede">Fixture groups around Greater Magnolia are listed below. A group you add stays marked not verified until it is approved. Preview v{PREVIEW_VERSION}.</p>
       {!result.entitled ? <p className="notice info">The directory below is the fixture preview. The downloadable files still unlock at checkout. <Link href="/library">Library</Link></p> : null}
       <div className="chips" style={{ marginTop: 16 }}>
         {[
