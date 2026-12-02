@@ -4,10 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SignOutButton } from "./actions";
-import { IconBook, IconCalendar, IconDots, IconHome, IconLeave, IconList, IconMenu, IconPen, IconPin, IconSun, IconUsers } from "./icons";
+import { IconBook, IconCalendar, IconCheck, IconDots, IconHome, IconLeave, IconMenu, IconPen, IconPin, IconSun, IconUsers } from "./icons";
 import { Logo } from "./logo";
 
-const links: { href: string; label: string; icon: typeof IconHome }[] = [
+const links: { href: string; label: string; icon: typeof IconHome; count?: number }[] = [
   { href: "/home", label: "Home", icon: IconHome },
   { href: "/calendar", label: "Calendar", icon: IconCalendar },
   { href: "/events", label: "Events", icon: IconPin },
@@ -23,16 +23,19 @@ export function Shell({
   name,
   business,
   role,
+  pending = 0,
 }: {
   children: React.ReactNode;
   name: string;
   business: string;
   role: string;
+  pending?: number;
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(true);
   const staff = role === "admin" || role === "super_admin" || role === "publisher";
-  const items = staff ? [...links, { href: "/publisher", label: role === "publisher" ? "Publisher" : "Review", icon: IconList }] : links;
+  const approvals = { href: "/publisher", label: role === "publisher" ? "Publisher" : "Approvals", icon: IconCheck, count: pending };
+  const items = staff ? [...links.slice(0, 5), approvals, ...links.slice(5)] : links;
 
   useEffect(() => {
     if (localStorage.getItem("pl_nav") === "closed") setOpen(false);
@@ -59,10 +62,12 @@ export function Shell({
           {items.map((item) => {
             const Icon = item.icon;
             const current = path === item.href || (item.href !== "/home" && path.startsWith(item.href));
+            const count = item.count ?? 0;
             return (
               <Link key={item.href} href={item.href} prefetch={false} aria-current={current ? "page" : undefined} title={item.label}>
                 <Icon size={20} />
                 <span>{item.label}</span>
+                {count ? <span className="nav-count">{count}</span> : null}
               </Link>
             );
           })}

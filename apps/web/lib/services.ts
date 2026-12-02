@@ -130,6 +130,18 @@ function isAdmin(role: Role) {
   return role === "admin" || role === "super_admin";
 }
 
+function memberWaiting(store: Store) {
+  return store.groups.filter((group) => group.submittedBy && group.listingStatus === "review" && !group.fixture);
+}
+
+function waitingCard(group: GroupListing) {
+  return { id: group.id, name: group.name, city: group.city, url: group.url, note: group.ruleSummary };
+}
+
+export function approvalCount() {
+  return memberWaiting(readStore()).length;
+}
+
 function requirePublisher(actor: Actor) {
   if (!isStaff(actor.user.role)) {
     throw new ApiError(403, "forbidden", "Publisher access is required.");
@@ -416,11 +428,14 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   if (query.membership === "15000-plus") items = items.filter((group) => (group.memberCount ?? 0) >= 15000);
   items = [...items].sort((a, b) => (a.distanceMiles ?? 999) - (b.distanceMiles ?? 999));
   const added = store.groups.filter((group) => group.submittedBy === current.user.id && group.listingStatus !== "published");
+  const waiting = isAdmin(current.user.role) ? memberWaiting(store).map(waitingCard) : [];
   return {
     items: items.map((group) => toGroup(store, group, current.business?.id ?? null, false)),
     added: added.map((group) => toGroup(store, group, current.business?.id ?? null, false)),
+    waiting,
     total: items.length,
     entitled: current.entitled || publisher,
+    canApprove: isAdmin(current.user.role),
   };
 }
 
@@ -766,16 +781,10 @@ export function adminQueue(actor: Actor | null) {
     if (group.submittedBy && group.listingStatus === "review" && !group.fixture) return false;
     return group.listingStatus !== "published" || group.stale || group.promotionStatus === "unknown" || group.ambiguousRecurrence;
   });
-  const pending = store.groups.filter((group) => group.submittedBy && group.listingStatus === "review" && !group.fixture);
+  const pending = memberWaiting(store);
   return {
     edition: { name: store.edition.name, version: store.edition.version, status: store.edition.status },
-    pending: pending.map((group) => ({
-      id: group.id,
-      name: group.name,
-      city: group.city,
-      url: group.url,
-      note: group.ruleSummary,
-    })),
+    pending: pending.map(waitingCard),
     queue: queue.map((group) => ({
       id: group.id,
       name: group.name,

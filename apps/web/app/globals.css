@@ -125,9 +125,24 @@ dialog.modal::backdrop { background: rgba(27, 42, 34, 0.45); }
   border-radius: 12px;
   padding: 0 12px;
   color: var(--muted);
+  position: relative;
 }
 .nav a svg { flex: none; }
 .nav a[aria-current="page"] { background: var(--forest); color: white; }
+.nav-count {
+  margin-left: auto;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--clay);
+  color: #f7f3ea;
+  font-size: 12px;
+  font-weight: 680;
+  display: grid;
+  place-items: center;
+}
+.nav a[aria-current="page"] .nav-count { background: #f7f3ea; color: var(--forest); }
 .main { margin-left: 240px; padding: 28px 20px 72px; min-width: 0; transition: margin-left 160ms ease; }
 .who { display: grid; gap: 6px; justify-items: start; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 .who strong { display: block; }
@@ -141,6 +156,17 @@ dialog.modal::backdrop { background: rgba(27, 42, 34, 0.45); }
 .shell.nav-collapsed .nav a span,
 .shell.nav-collapsed .who-name,
 .shell.nav-collapsed .nav-signout span { display: none; }
+.shell.nav-collapsed .nav a span.nav-count {
+  display: grid;
+  position: absolute;
+  top: 2px;
+  right: 0;
+  margin: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0;
+  font-size: 10px;
+}
 .shell.nav-collapsed .nav a,
 .shell.nav-collapsed .nav-signout { justify-content: center; width: 44px; padding-inline: 0; }
 .shell.nav-collapsed .who { justify-items: center; }
@@ -272,6 +298,10 @@ dialog.modal::backdrop { background: rgba(27, 42, 34, 0.45); }
 .notice a { font-weight: 650; }
 
 .stack { display: grid; gap: 12px; }
+.approve-block { margin: 22px 0 8px; }
+.quiet-tools { border-top: 1px solid var(--line); padding-top: 14px; }
+.quiet-tools summary { cursor: pointer; color: var(--muted); font-weight: 650; }
+.quiet-tools .stack { margin-top: 14px; }
 .item { display: grid; gap: 8px; }
 .item header, .split-line { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
 .meta { color: var(--muted); font-size: 14px; margin: 0; }
