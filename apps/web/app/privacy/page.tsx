@@ -38,7 +38,8 @@ export default function PrivacyPage() {
 
       <section className="stack" id="deletion">
         <h2 className="serif">Deletion and questions</h2>
-        <p>Email {edition.supportEmail} to ask for a copy of your account data or to delete the account. Deleting the account removes the business, sessions, plans, and drafts tied to it. Group listings you submitted may remain in the directory if they were approved, without your account attached.</p>
+        <p>Email {edition.supportEmail} from the address on the account to ask for a copy of your data or to delete the account. Deleting the account removes the business, sessions, plans, and drafts tied to it. Group listings you submitted may remain in the directory if they were approved, without your account attached.</p>
+        <p>If you remove PostLocal from Facebook, Facebook can send a deletion request to <span className="meta">/api/facebook/deletion</span>. The status of that request is shown at <Link href="/deletion">/deletion</Link>.</p>
         <p>The <Link href="/terms">terms</Link> describe how the planner is meant to be used.</p>
       </section>
     </LegalPage>

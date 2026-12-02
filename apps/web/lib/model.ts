@@ -135,6 +135,14 @@ export type Store = {
   corrections: Correction[];
   history: HistoryEntry[];
   stripeEventIds: string[];
+  deletionRequests?: DeletionRequest[];
+};
+
+export type DeletionRequest = {
+  code: string;
+  facebookUserId: string;
+  status: "removed" | "no_account";
+  createdAt: string;
 };
 
 export const SEED_VERSION = 5;
