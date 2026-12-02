@@ -321,7 +321,7 @@ export function AddGroupForm() {
       const page = await send("/api/v1/groups/preview", {
         method: "POST",
         body: JSON.stringify({ url: value }),
-      }) as { name: string | null; city: string | null; about: string | null; image: string | null; version?: string; reach?: "group" | "login" | "unreachable" };
+      }) as { name: string | null; city: string | null; about: string | null; image: string | null; version?: string; reach?: "group" | "login" | "unreachable" | "missing" | "rejected" };
       if (ticket !== request.current) return;
       const previous = filled.current;
       setName((current) => keepOrFill(current, previous.name, page.name));
@@ -336,9 +336,13 @@ export function AddGroupForm() {
       const stamp = page.version === PREVIEW_VERSION ? `Preview v${PREVIEW_VERSION}.` : `Page is Preview v${PREVIEW_VERSION}. Server said ${page.version ?? "no version"}.`;
       const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", !picked.current && page.image ? "cover photo" : ""].filter(Boolean);
       if (!page.name && !page.image) {
-        const why = page.reach === "login"
-          ? "The request reached Facebook. This server received the login page, so the name and cover were not in it. A Facebook app id and secret on the server let Vercel read the public page."
-          : "The request did not get the group page back.";
+        const why = page.reach === "rejected"
+          ? "Facebook rejected the app secret. Open App settings, click Show beside App secret, and copy the full secret. It is a long string."
+          : page.reach === "missing"
+            ? "This server does not have the Facebook app id and secret. Add both on Vercel and redeploy."
+            : page.reach === "login"
+              ? "Facebook sent this server the login page, and its reader did not return the group."
+              : "The request did not get the group page back.";
         setHint(`${why} Add the name, town, and a cover photo. ${stamp}`);
         return;
       }

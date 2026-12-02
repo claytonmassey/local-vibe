@@ -9,7 +9,7 @@ export type GroupPagePreview = {
   about: string | null;
   image: string | null;
   version: string;
-  reach: "group" | "login" | "unreachable";
+  reach: "group" | "login" | "unreachable" | "missing" | "rejected";
 };
 
 const PAGE_AGENT = "PostLocal/1.0";
@@ -72,13 +72,23 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
     pageCache.set(url, { at: Date.now(), page });
     return page;
   }
-  for (const extra of [readGraph, readMicrolink]) {
-    const fallback = await extra(url);
-    if (!fallback?.name) continue;
+  const graph = await readGraph(url);
+  if (graph.page?.name) {
+    const page = { url, ...graph.page, version: PREVIEW_VERSION, reach: "group" as const };
+    pageCache.set(url, { at: Date.now(), page });
+    return page;
+  }
+  const fallback = await readMicrolink(url);
+  if (fallback?.name) {
     const page = { url, ...fallback, version: PREVIEW_VERSION, reach: "group" as const };
     pageCache.set(url, { at: Date.now(), page });
     return page;
   }
+  const reach = graph.error === "missing" || graph.error === "rejected"
+    ? graph.error
+    : sawPage && sawLogin
+      ? "login"
+      : "unreachable";
   return {
     url,
     name: null,
@@ -86,7 +96,7 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
     about: null,
     image: null,
     version: PREVIEW_VERSION,
-    reach: sawPage && sawLogin ? "login" : "unreachable",
+    reach,
   };
 }
 
@@ -183,33 +193,37 @@ async function fetchHtml(url: string, userAgent: string): Promise<string> {
   }
 }
 
-async function readGraph(url: string): Promise<Pick<GroupPagePreview, "name" | "city" | "about" | "image"> | null> {
+type GraphPage = Pick<GroupPagePreview, "name" | "city" | "about" | "image">;
+
+async function readGraph(url: string): Promise<{ page: GraphPage | null; error: "missing" | "rejected" | "empty" | null }> {
   const id = process.env.FACEBOOK_APP_ID?.trim();
   const secret = process.env.FACEBOOK_APP_SECRET?.trim();
-  if (!id || !secret) return null;
+  if (!id || !secret) return { page: null, error: "missing" };
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const endpoint = new URL("https://graph.facebook.com/v21.0/");
-    endpoint.searchParams.set("id", url);
-    endpoint.searchParams.set("scrape", "true");
-    endpoint.searchParams.set("fields", "title,description,image");
-    endpoint.searchParams.set("access_token", `${id}|${secret}`);
-    const response = await fetch(endpoint, { method: "POST", signal: controller.signal, cache: "no-store" });
-    if (!response.ok) return null;
-    const body = await response.json() as {
+    const response = await fetch("https://graph.facebook.com/v21.0/", {
+      method: "POST",
+      signal: controller.signal,
+      cache: "no-store",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ id: url, scrape: "true", access_token: `${id}|${secret}` }),
+    });
+    const body = await response.json().catch(() => null) as {
       title?: string | null;
       description?: string | null;
       image?: { url?: string | null } | Array<{ url?: string | null }> | null;
       og_object?: { title?: string | null; description?: string | null } | null;
-    };
-    const name = cleanName(body.title ?? body.og_object?.title ?? null);
-    if (!name) return null;
-    const about = cleanAbout(body.description ?? body.og_object?.description ?? null);
-    const rawImage = Array.isArray(body.image) ? body.image[0]?.url : body.image?.url;
-    return { name, about, city: cityFrom(name) ?? cityFrom(about ?? ""), image: safeImageUrl(rawImage ?? null) };
+      error?: { code?: number };
+    } | null;
+    if (!response.ok) return { page: null, error: body?.error?.code === 190 ? "rejected" : "empty" };
+    const name = cleanName(body?.title ?? body?.og_object?.title ?? null);
+    if (!name) return { page: null, error: "empty" };
+    const about = cleanAbout(body?.description ?? body?.og_object?.description ?? null);
+    const rawImage = Array.isArray(body?.image) ? body.image[0]?.url : body?.image?.url;
+    return { page: { name, about, city: cityFrom(name) ?? cityFrom(about ?? ""), image: safeImageUrl(rawImage ?? null) }, error: null };
   } catch {
-    return null;
+    return { page: null, error: "empty" };
   } finally {
     clearTimeout(timer);
   }
