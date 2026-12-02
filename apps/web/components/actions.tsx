@@ -314,7 +314,8 @@ export function AddGroupForm() {
       return "Facebook shows this server a login page. Set FACEBOOK_FETCH_URL to the ScraperAPI request, with your API key in it.";
     }
     if (/ 401/.test(relay)) return "The page fetcher rejected the API key. Check the key in FACEBOOK_FETCH_URL and redeploy.";
-    if (/ 403/.test(relay)) return "The page fetcher refused the request. The ScraperAPI plan needs credits, and the higher tier needs a paid plan.";
+    if (/not allowed|does not allow facebook/i.test(relay)) return "ScraperAPI does not allow Facebook links, so that key cannot read the group name.";
+    if (/ 403/.test(relay)) return "The page fetcher refused the request.";
     if (/ 404/.test(relay)) return "The page fetcher says Facebook returned 404 for that group, so the name was not in the response.";
     if (relay.includes("login")) return "The page fetcher received Facebook’s login page.";
     if (relay.includes("timeout")) return "The page fetcher did not answer in time.";

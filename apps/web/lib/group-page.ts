@@ -251,6 +251,7 @@ function groupTargets(canonical: string): { label: string; url: string; render: 
 async function fetchRelay(url: string): Promise<{ html: string; note: string }> {
   const key = scraperKey();
   if ("note" in key) return { html: "", note: key.note };
+  if (/facebook\.com$/i.test(new URL(url).hostname)) return { html: "", note: "relay skipped: ScraperAPI does not allow Facebook links" };
   const notes: string[] = [];
   let html = "";
   for (const attempt of groupTargets(url)) {
