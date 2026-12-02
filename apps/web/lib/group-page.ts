@@ -10,6 +10,7 @@ export type GroupPagePreview = {
   image: string | null;
   version: string;
   reach: "group" | "login" | "unreachable" | "missing" | "rejected";
+  debug: string;
 };
 
 const PAGE_AGENT = "PostLocal/1.0";
@@ -58,29 +59,33 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
   if (cached?.page.name && Date.now() - cached.at < 30 * 60 * 1000) return cached.page;
   let sawPage = false;
   let sawLogin = false;
+  const notes: string[] = [];
   const agents = [PAGE_AGENT, CRAWLER];
   for (const agent of agents) {
-    const html = await fetchHtml(url, agent, process.env.VERCEL ? 3500 : 4500);
-    if (!html) continue;
+    const loaded = await fetchHtml(url, agent, process.env.VERCEL ? 3500 : 4500);
+    notes.push(loaded.note);
+    if (!loaded.html) continue;
     sawPage = true;
-    const parsed = parseGroupPage(html);
+    const parsed = parseGroupPage(loaded.html);
     if (!parsed.name) {
-      if (isLoginWall(html)) sawLogin = true;
+      if (isLoginWall(loaded.html)) sawLogin = true;
       continue;
     }
-    const page = { url, ...parsed, version: PREVIEW_VERSION, reach: "group" as const };
+    const page = { url, ...parsed, version: PREVIEW_VERSION, reach: "group" as const, debug: notes.join(" | ") };
     pageCache.set(url, { at: Date.now(), page });
     return page;
   }
   const graph = await readGraph(url);
+  notes.push(graph.note);
   if (graph.page?.name) {
-    const page = { url, ...graph.page, version: PREVIEW_VERSION, reach: "group" as const };
+    const page = { url, ...graph.page, version: PREVIEW_VERSION, reach: "group" as const, debug: notes.join(" | ") };
     pageCache.set(url, { at: Date.now(), page });
     return page;
   }
   const fallback = await readMicrolink(url);
-  if (fallback?.name) {
-    const page = { url, ...fallback, version: PREVIEW_VERSION, reach: "group" as const };
+  notes.push(fallback.note);
+  if (fallback.page?.name) {
+    const page = { url, ...fallback.page, version: PREVIEW_VERSION, reach: "group" as const, debug: notes.join(" | ") };
     pageCache.set(url, { at: Date.now(), page });
     return page;
   }
@@ -97,6 +102,7 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
     image: null,
     version: PREVIEW_VERSION,
     reach,
+    debug: notes.join(" | "),
   };
 }
 
@@ -170,7 +176,8 @@ function decodeEntities(value: string): string {
     .replace(/&amp;/g, "&");
 }
 
-async function fetchHtml(url: string, userAgent: string, timeoutMs = 4500): Promise<string> {
+async function fetchHtml(url: string, userAgent: string, timeoutMs = 4500): Promise<{ html: string; note: string }> {
+  const label = userAgent.startsWith("facebookexternalhit") ? "crawler" : "postlocal";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -184,10 +191,14 @@ async function fetchHtml(url: string, userAgent: string, timeoutMs = 4500): Prom
         "accept-language": "en-US,en;q=0.9",
       },
     });
-    if (!response.ok) return "";
-    return (await response.text()).slice(0, 500_000);
+    const html = response.ok ? (await response.text()).slice(0, 500_000) : "";
+    const rawTitle = html ? titleText(html) : null;
+    const named = cleanName(rawTitle);
+    const wall = html && !named && isLoginWall(html) ? " login" : "";
+    const title = named ?? (rawTitle ? scrub(rawTitle) : "");
+    return { html, note: `${label} ${response.status}${wall}${title ? ` "${title}"` : ""}` };
   } catch {
-    return "";
+    return { html: "", note: `${label} timeout` };
   } finally {
     clearTimeout(timer);
   }
@@ -201,56 +212,96 @@ type GraphBody = {
   image?: unknown;
   success?: boolean;
   og_object?: { id?: string | null; title?: string | null; description?: string | null; image?: unknown } | null;
-  error?: { code?: number };
+  error?: { code?: number; error_subcode?: number; type?: string; message?: string };
 };
 
-async function readGraph(url: string): Promise<{ page: GraphPage | null; error: "missing" | "rejected" | "empty" | null }> {
+function credentialNote(): string {
+  const id = process.env.FACEBOOK_APP_ID?.trim() ?? "";
+  const secret = process.env.FACEBOOK_APP_SECRET?.trim() ?? "";
+  if (!id && !secret) return "reader missing";
+  if (!id || !secret) return `reader app ${id.length} secret ${secret.length}`;
+  const hex = /^[0-9a-f]+$/i.test(secret);
+  return `reader app ${id.length} secret ${secret.length} ${hex ? "hex" : "other"}`;
+}
+
+async function readGraph(url: string): Promise<{ page: GraphPage | null; error: "missing" | "rejected" | "empty" | null; note: string }> {
   const id = process.env.FACEBOOK_APP_ID?.trim();
   const secret = process.env.FACEBOOK_APP_SECRET?.trim();
-  if (!id || !secret) return { page: null, error: "missing" };
+  const shape = credentialNote();
+  if (!id || !secret) return { page: null, error: "missing", note: shape };
   const token = `${id}|${secret}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 9000);
+  const steps: string[] = [shape];
   try {
-    const posted = await graphCall("https://graph.facebook.com/v21.0/", {
+    const posted = await graphCall("scrape", "https://graph.facebook.com/v21.0/", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ id: url, scrape: "true", access_token: token }),
     }, controller.signal);
-    if (posted.error === "rejected") return { page: null, error: "rejected" };
+    steps.push(posted.summary);
+    if (posted.error === "rejected") return { page: null, error: "rejected", note: steps.join("; ") };
     const fromPost = pageFromGraph(posted.body);
-    if (fromPost?.name) return { page: fromPost, error: null };
+    if (fromPost?.name) return { page: fromPost, error: null, note: steps.join("; ") };
 
     const lookup = new URL("https://graph.facebook.com/v21.0/");
     lookup.searchParams.set("id", url);
     lookup.searchParams.set("fields", "og_object{id,title,description}");
     lookup.searchParams.set("access_token", token);
-    const read = await graphCall(lookup, { method: "GET" }, controller.signal);
-    if (read.error === "rejected") return { page: null, error: "rejected" };
+    const read = await graphCall("lookup", lookup, { method: "GET" }, controller.signal);
+    steps.push(read.summary);
+    if (read.error === "rejected") return { page: null, error: "rejected", note: steps.join("; ") };
     let page = pageFromGraph(read.body);
     const objectId = read.body?.og_object?.id;
     if ((!page?.name || !page.image) && objectId && /^\d+$/.test(objectId)) {
       const photo = new URL(`https://graph.facebook.com/v21.0/${objectId}`);
       photo.searchParams.set("fields", "title,description,image");
       photo.searchParams.set("access_token", token);
-      const extra = await graphCall(photo, { method: "GET" }, controller.signal);
+      const extra = await graphCall("object", photo, { method: "GET" }, controller.signal);
+      steps.push(extra.summary);
       if (extra.error !== "rejected") page = mergeGraphPage(page, pageFromGraph(extra.body));
+    } else {
+      steps.push("object skipped");
     }
-    if (page?.name) return { page, error: null };
-    return { page: null, error: "empty" };
+    if (page?.name) return { page, error: null, note: steps.join("; ") };
+    return { page: null, error: "empty", note: steps.join("; ") };
   } catch {
-    return { page: null, error: "empty" };
+    steps.push("reader timeout");
+    return { page: null, error: "empty", note: steps.join("; ") };
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function graphCall(target: string | URL, init: RequestInit, signal: AbortSignal): Promise<{ body: GraphBody | null; error: "rejected" | "empty" | null }> {
+async function graphCall(label: string, target: string | URL, init: RequestInit, signal: AbortSignal): Promise<{ body: GraphBody | null; error: "rejected" | "empty" | null; summary: string }> {
   const response = await fetch(target, { ...init, signal, cache: "no-store" });
   const body = await response.json().catch(() => null) as GraphBody | null;
-  if (body?.error?.code === 190) return { body, error: "rejected" };
-  if (!response.ok || body?.error) return { body, error: "empty" };
-  return { body, error: null };
+  const error = body?.error?.code === 190 ? "rejected" : !response.ok || body?.error ? "empty" : null;
+  return { body, error, summary: graphSummary(label, response.status, body) };
+}
+
+function graphSummary(label: string, status: number, body: GraphBody | null): string {
+  if (!body) return `${label} ${status} not-json`;
+  if (body.error) {
+    const code = body.error.code ?? "?";
+    const sub = body.error.error_subcode ? `/${body.error.error_subcode}` : "";
+    const message = scrub(body.error.message ?? body.error.type ?? "");
+    return `${label} ${status} code ${code}${sub}${message ? ` ${message}` : ""}`;
+  }
+  const title = scrub(body.title ?? body.og_object?.title ?? "");
+  const keys = Object.keys(body).filter((key) => key !== "access_token").slice(0, 6).join(",");
+  const image = firstImageUrl(body.image ?? body.og_object?.image) ? "image" : "no-image";
+  return `${label} ${status}${body.success ? " success" : ""}${title ? ` title "${title}"` : " no-title"} ${image}${body.og_object?.id ? " og-id" : ""}${keys ? ` keys ${keys}` : ""}`;
+}
+
+function scrub(value: string): string {
+  return value
+    .replace(/access_token=[^&\s]+/gi, "access_token=redacted")
+    .replace(/\b\d{6,}\|[A-Za-z0-9_\-|]+/g, "token")
+    .replace(/[A-Fa-f0-9]{24,}/g, "hex")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
 }
 
 function pageFromGraph(body: GraphBody | null): GraphPage | null {
@@ -291,7 +342,7 @@ function firstImageUrl(value: unknown): string | null {
   return null;
 }
 
-async function readMicrolink(url: string): Promise<Pick<GroupPagePreview, "name" | "city" | "about" | "image"> | null> {
+async function readMicrolink(url: string): Promise<{ page: Pick<GroupPagePreview, "name" | "city" | "about" | "image"> | null; note: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
@@ -303,17 +354,16 @@ async function readMicrolink(url: string): Promise<Pick<GroupPagePreview, "name"
       cache: "no-store",
       headers: { accept: "application/json", "user-agent": PAGE_AGENT },
     });
-    if (!response.ok) return null;
-    const body = await response.json() as { data?: { title?: string | null; description?: string | null; image?: string | { url?: string | null } | null } };
+    const body = await response.json().catch(() => null) as { status?: string; data?: { title?: string | null; description?: string | null; image?: string | { url?: string | null } | null } } | null;
+    if (!response.ok || !body?.data) return { page: null, note: `microlink ${response.status} ${scrub(body?.status ?? "")}`.trim() };
     const data = body.data;
-    if (!data) return null;
     const name = cleanName(data.title ?? null);
-    if (!name) return null;
+    if (!name) return { page: null, note: `microlink ${response.status} title "${scrub(data.title ?? "")}"` };
     const about = cleanAbout(data.description ?? null);
     const rawImage = typeof data.image === "string" ? data.image : data.image?.url;
-    return { name, about, city: cityFrom(name) ?? cityFrom(about ?? ""), image: safeImageUrl(rawImage ?? null) };
+    return { page: { name, about, city: cityFrom(name) ?? cityFrom(about ?? ""), image: safeImageUrl(rawImage ?? null) }, note: `microlink ${response.status}` };
   } catch {
-    return null;
+    return { page: null, note: "microlink timeout" };
   } finally {
     clearTimeout(timer);
   }

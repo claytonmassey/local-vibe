@@ -321,7 +321,7 @@ export function AddGroupForm() {
       const page = await send("/api/v1/groups/preview", {
         method: "POST",
         body: JSON.stringify({ url: value }),
-      }) as { name: string | null; city: string | null; about: string | null; image: string | null; version?: string; reach?: "group" | "login" | "unreachable" | "missing" | "rejected" };
+      }) as { name: string | null; city: string | null; about: string | null; image: string | null; version?: string; reach?: "group" | "login" | "unreachable" | "missing" | "rejected"; debug?: string };
       if (ticket !== request.current) return;
       const previous = filled.current;
       setName((current) => keepOrFill(current, previous.name, page.name));
@@ -334,6 +334,7 @@ export function AddGroupForm() {
         note: page.about ?? previous.note,
       };
       const stamp = page.version === PREVIEW_VERSION ? `Preview v${PREVIEW_VERSION}.` : `Page is Preview v${PREVIEW_VERSION}. Server said ${page.version ?? "no version"}.`;
+      const trace = page.debug ? ` Debug: ${page.debug}` : "";
       const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", !picked.current && page.image ? "cover photo" : ""].filter(Boolean);
       if (!page.name && !page.image) {
         const why = page.reach === "rejected"
@@ -343,12 +344,12 @@ export function AddGroupForm() {
             : page.reach === "login"
               ? "Facebook sent this server the login page, and its reader did not return the group."
               : "The request did not get the group page back.";
-        setHint(`${why} Add the name, town, and a cover photo. ${stamp}`);
+        setHint(`${why} Add the name, town, and a cover photo. ${stamp}${trace}`);
         return;
       }
       const missing = page.name ? "" : " Add the name and town yourself.";
       const photo = picked.current || page.image ? "" : " Add a cover photo below.";
-      setHint(`Filled the ${parts.join(", ")}.${missing}${photo} ${stamp}`);
+      setHint(`Filled the ${parts.join(", ")}.${missing}${photo} ${stamp}${trace}`);
     } catch (err) {
       if (ticket !== request.current) return;
       setHint(err instanceof Error ? err.message : "Could not read that link. You can still fill the form.");
