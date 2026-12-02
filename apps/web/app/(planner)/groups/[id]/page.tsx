@@ -31,6 +31,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   return (
     <div className="stack" style={{ gap: 18 }}>
       <p className="meta"><Link href="/groups">Facebook groups</Link> · {source.submittedBy && source.listingStatus !== "published" ? (source.submittedBy === actor.user.id ? "Submitted by you · waiting for approval" : "Member submission · waiting for approval") : source.submittedBy ? "Approved · rules not verified" : group.fixture ? "Fixture listing" : "Listing"}</p>
+      <img className="group-hero" src={group.image} alt="" />
       <div className="split-line">
         <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)", maxWidth: "16ch" }}>{group.name}</h1>
         <Pill status={group.promotionStatus}>{group.statusLabel}</Pill>

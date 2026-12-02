@@ -33,6 +33,7 @@ import type {
   WindowDto,
 } from "@marketmap/contracts";
 import { ApiError } from "./errors";
+import { removeGroupCover, saveGroupCover } from "./covers";
 import { facebookGroupUrl, readGroupPage } from "./group-page";
 import { isAgentAuthError, writePost } from "./writer";
 import { distanceLabel, money, statusLabel, timeLabel } from "./labels";
@@ -713,15 +714,18 @@ export async function previewGroup(actor: Actor | null, rawUrl: string) {
   return readGroupPage(rawUrl);
 }
 
-export function submitGroup(actor: Actor | null, input: { name: string; url: string; city: string; note: string }) {
+export async function submitGroup(actor: Actor | null, input: { name: string; url: string; city: string; note: string; image: string }) {
   const current = requireActor(actor);
   const url = facebookGroupUrl(input.url);
   if (!url) throw new ApiError(422, "invalid_input", "Paste a facebook.com/groups link.");
-  return updateStore((store) => {
+  const id = `grp_${randomUUID()}`;
+  const coverFile = input.image ? await saveGroupCover(id, input.image) : null;
+  try {
+    return updateStore((store) => {
     const duplicate = store.groups.find((group) => facebookGroupUrl(group.url) === url);
     if (duplicate) throw new ApiError(409, "already_listed", duplicate.listingStatus === "published" ? "That group is already in the directory." : "That group is already waiting for review.");
     const group: GroupListing = {
-      id: `grp_${randomUUID()}`,
+      id,
       name: input.name.trim(),
       url,
       city: input.city.trim(),
@@ -750,11 +754,16 @@ export function submitGroup(actor: Actor | null, input: { name: string; url: str
       ambiguousRecurrence: null,
       fixture: false,
       submittedBy: current.user.id,
+      coverFile,
     };
     store.groups.push(group);
     store.history.push({ id: randomUUID(), groupId: group.id, at: civilToday(ZONE), text: "Submitted by a member. Not verified." });
     return { id: group.id, name: group.name };
-  });
+    });
+  } catch (error) {
+    if (coverFile) await removeGroupCover(id, coverFile);
+    throw error;
+  }
 }
 
 export function submitCorrection(actor: Actor | null, groupId: string, message: string) {
@@ -833,6 +842,7 @@ export function declineGroup(actor: Actor | null, groupId: string) {
   requireAdmin(current);
   return updateStore((store) => {
     const group = memberSubmission(store, groupId);
+    if (group.coverFile) void removeGroupCover(group.id, group.coverFile);
     store.groups = store.groups.filter((item) => item.id !== group.id);
     store.history = store.history.filter((item) => item.groupId !== group.id);
     store.history.push({
@@ -982,6 +992,7 @@ function toGroup(store: Store, group: GroupListing, businessId: string | null, s
     favorite,
     sample,
     fixture: group.fixture,
+    image: `/group-covers/${group.id}`,
   };
 }
 

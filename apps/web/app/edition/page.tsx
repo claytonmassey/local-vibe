@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { AccountNav } from "@/components/account-nav";
+import { GroupCard } from "@/components/group-card";
 import { Logo } from "@/components/logo";
-import { Pill, members } from "@/components/ui";
+import { members } from "@/components/ui";
 import { currentActor, destinationFor } from "@/lib/current";
 import { catalog, matchQuery } from "@/lib/services";
 
@@ -56,16 +57,9 @@ export default async function EditionPage({ searchParams }: { searchParams: Prom
         </div>
         <section style={{ marginTop: 28 }}>
           <h2 className="serif" style={{ fontSize: 32 }}>A safe sample</h2>
-          <div className="stack">
+          <div className="group-grid">
             {sample.map((group) => (
-              <article key={group.id} className="card flat">
-                <div className="split-line">
-                  <h3>{group.name}</h3>
-                  <Pill status={group.promotionStatus}>{group.statusLabel}</Pill>
-                </div>
-                <p className="meta">{group.city} · {group.distanceLabel} · {members(group.memberCount)}</p>
-                <p>{group.ruleSummary}</p>
-              </article>
+              <GroupCard key={group.id} id={group.id} name={group.name} meta={`${group.city} · ${group.distanceLabel} · ${members(group.memberCount)}`} summary={group.ruleSummary} status={group.promotionStatus} statusLabel={group.statusLabel} href={actor ? `/groups/${group.id}` : undefined} />
             ))}
           </div>
         </section>

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { currentActor } from "@/lib/current";
 import { adminQueue, listStaff } from "@/lib/services";
+import { GroupCard } from "@/components/group-card";
 import { AdminManager, GroupDecision, PublisherActions } from "@/components/publisher";
 
 export const metadata = { title: "Approvals" };
@@ -26,20 +27,15 @@ export default async function PublisherPage() {
               <h2>No groups are waiting</h2>
               <p>When someone adds a Facebook group, it shows up here with Approve and Decline.</p>
             </div>
-          ) : queue.pending.map((item) => (
-            <article key={item.id} className="card flat stack">
-              <div className="split-line">
-                <div>
-                  <h2 style={{ fontSize: 32 }}>{item.name}</h2>
-                  <p className="meta">{item.city}</p>
-                </div>
-                <span className="pill unknown">Not verified</span>
-              </div>
-              <p>{item.note}</p>
-              {item.url ? <p><a href={item.url}>Open on Facebook</a></p> : null}
-              <GroupDecision id={item.id} />
-            </article>
-          ))}
+          ) : (
+            <div className="group-grid">
+              {queue.pending.map((item) => (
+                <GroupCard key={item.id} id={item.id} name={item.name} meta={item.city} summary={item.note} status="unknown" statusLabel="Not verified" href={`/groups/${item.id}`} external={item.url}>
+                  <GroupDecision id={item.id} />
+                </GroupCard>
+              ))}
+            </div>
+          )}
         </section>
       ) : null}
       {staff ? (

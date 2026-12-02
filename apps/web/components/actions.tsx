@@ -290,6 +290,7 @@ export function AddGroupForm() {
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
   const [note, setNote] = useState("");
+  const [image, setImage] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -318,18 +319,19 @@ export function AddGroupForm() {
       const page = await send("/api/v1/groups/preview", {
         method: "POST",
         body: JSON.stringify({ url: value }),
-      }) as { name: string | null; city: string | null; about: string | null };
+      }) as { name: string | null; city: string | null; about: string | null; image: string | null };
       if (ticket !== request.current) return;
       const previous = filled.current;
       setName((current) => keepOrFill(current, previous.name, page.name));
       setCity((current) => keepOrFill(current, previous.city, page.city));
       setNote((current) => keepOrFill(current, previous.note, page.about));
+      setImage(page.image);
       filled.current = {
         name: page.name ?? previous.name,
         city: page.city ?? previous.city,
         note: page.about ?? previous.note,
       };
-      const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : ""].filter(Boolean);
+      const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", page.image ? "cover photo" : ""].filter(Boolean);
       setHint(parts.length
         ? `Filled the ${parts.join(", ")} from the public Facebook page. Change anything before you add it.`
         : "Facebook did not share a public name for that link. Add the name and town yourself.");
@@ -348,6 +350,7 @@ export function AddGroupForm() {
     setName("");
     setCity("");
     setNote("");
+    setImage(null);
     setHint(null);
     setReading(false);
     setError(null);
@@ -366,7 +369,7 @@ export function AddGroupForm() {
             try {
               await send("/api/v1/groups", {
                 method: "POST",
-                body: JSON.stringify({ name, url, city, note }),
+                body: JSON.stringify({ name, url, city, note, image: image ?? "" }),
               });
               clearForm();
               dialog.current?.close();
@@ -382,7 +385,7 @@ export function AddGroupForm() {
             <h2 id="add-group-title" className="serif" style={{ fontSize: 28, margin: 0 }}>Add a Facebook group</h2>
             <button type="button" className="nav-toggle" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
           </div>
-          <p className="meta">Paste the group link and the public name and about will fill in. It stays not verified until an admin approves it.</p>
+          <p className="meta">Paste the group link. The public name, about, and cover photo fill in when Facebook shares them.</p>
           <label className="field">
             <span>Facebook link</span>
             <input
@@ -397,6 +400,7 @@ export function AddGroupForm() {
             />
           </label>
           {reading ? <p className="meta">Reading the Facebook page…</p> : null}
+          {image ? <img className="preview-cover" src={image} alt="" /> : null}
           {hint ? <p className="meta">{hint}</p> : null}
           <label className="field"><span>Group name</span><input name="name" required minLength={2} value={name} placeholder="Magnolia Makers" onChange={(event) => setName(event.target.value)} /></label>
           <label className="field"><span>Town</span><input name="city" required minLength={2} value={city} placeholder="Magnolia" onChange={(event) => setCity(event.target.value)} /></label>

@@ -48,6 +48,8 @@ export type GroupListing = {
   fixture: boolean;
   /** Set when a member added the group. It stays unverified until a publisher checks it. */
   submittedBy?: string | null;
+  /** Saved cover file extension, when a public page photo was stored. */
+  coverFile?: string | null;
 };
 
 export type Eligibility =

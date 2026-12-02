@@ -1,10 +1,12 @@
 import { ApiError } from "./errors";
+import { safeImageUrl } from "./covers";
 
 export type GroupPagePreview = {
   url: string;
   name: string | null;
   city: string | null;
   about: string | null;
+  image: string | null;
 };
 
 const CRAWLER = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
@@ -39,7 +41,8 @@ export function parseGroupPage(html: string): Omit<GroupPagePreview, "url"> {
   const name = cleanName(metaContent(html, "og:title") ?? titleText(html));
   const about = cleanAbout(metaContent(html, "og:description") ?? metaContent(html, "description"));
   const city = cityFrom(name ?? "") ?? cityFrom(about ?? "");
-  return { name, city, about };
+  const image = safeImageUrl(metaContent(html, "og:image") ?? metaContent(html, "og:image:secure_url"));
+  return { name, city, about, image };
 }
 
 const pageCache = new Map<string, { at: number; page: GroupPagePreview }>();

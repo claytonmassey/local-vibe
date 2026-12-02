@@ -71,6 +71,7 @@ export const submitGroupBody = z.object({
   url: z.string().trim().min(12, "Paste the Facebook group link.").max(400),
   city: z.string().trim().min(2, "Enter the town.").max(80),
   note: z.string().trim().max(500).optional().default(""),
+  image: z.string().trim().max(4000).optional().default(""),
 });
 
 export const checkoutBody = z.object({
@@ -117,6 +118,7 @@ export type GroupCardDto = {
   favorite: boolean;
   sample: boolean;
   fixture: boolean;
+  image: string;
 };
 
 export type PlanItemDto = {

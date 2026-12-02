@@ -9,6 +9,7 @@ coverage
 .env.*
 !.env.example
 apps/web/data/runtime-store.json
+apps/web/data/group-covers/
 .vercel
 playwright-report
 test-results

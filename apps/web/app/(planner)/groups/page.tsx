@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AddGroupForm } from "@/components/actions";
+import { GroupCard } from "@/components/group-card";
 import { GroupDecision } from "@/components/publisher";
-import { Pill, members } from "@/components/ui";
+import { members } from "@/components/ui";
 import { currentActor } from "@/lib/current";
 import { listGroups } from "@/lib/services";
 
@@ -25,20 +26,15 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
       {result.canApprove ? (
         <section className="stack approve-block">
           <h2 className="serif">Waiting for approval</h2>
-          {result.waiting.length === 0 ? <p className="muted">No new groups yet. When someone adds one, Approve and Decline show up in this spot.</p> : result.waiting.map((group) => (
-            <article key={group.id} className="card flat stack">
-              <div className="split-line">
-                <div>
-                  <h2 style={{ fontSize: 28 }}>{group.name}</h2>
-                  <p className="meta">{group.city}</p>
-                </div>
-                <Pill status="unknown">Not verified</Pill>
-              </div>
-              <p>{group.note}</p>
-              {group.url ? <p><a href={group.url}>Open on Facebook</a></p> : null}
-              <GroupDecision id={group.id} />
-            </article>
-          ))}
+          {result.waiting.length === 0 ? <p className="muted">No new groups yet. When someone adds one, Approve and Decline show up in this spot.</p> : (
+            <div className="group-grid">
+              {result.waiting.map((group) => (
+                <GroupCard key={group.id} id={group.id} name={group.name} meta={group.city} summary={group.note} status="unknown" statusLabel="Not verified" href={`/groups/${group.id}`} external={group.url}>
+                  <GroupDecision id={group.id} />
+                </GroupCard>
+              ))}
+            </div>
+          )}
         </section>
       ) : null}
       {!result.entitled ? <p className="notice info">The directory below is the fixture preview. The downloadable files still unlock at checkout. <Link href="/library">Library</Link></p> : null}
@@ -89,36 +85,28 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
         <button className="btn primary">Apply</button>
       </form>
       <p className="meta">{result.total} {result.total === 1 ? "group" : "groups"}</p>
-      <div className="stack">
-        {result.items.length === 0 && result.added.length === 0 ? <div className="empty"><h2>No groups match</h2><p>Clear a filter or search a town in the edition.</p></div> : null}
-        {result.added.map((group) => (
-          <article key={group.id} className="card flat">
-            <div className="split-line">
-              <div>
-                <h2 style={{ fontSize: 28 }}><Link href={`/groups/${group.id}`}>{group.name}</Link></h2>
-                <p className="meta">{group.city} · Not verified · waiting for approval</p>
-              </div>
-              <Pill status="unknown">Not verified</Pill>
-            </div>
-            <p>{group.ruleSummary}</p>
-            {group.url ? <p><a href={group.url}>Open on Facebook</a></p> : null}
-          </article>
-        ))}
-        {result.items.map((group) => (
-          <article key={group.id} className="card flat">
-            <div className="split-line">
-              <div>
-                <h2 style={{ fontSize: 28 }}><Link href={`/groups/${group.id}`}>{group.name}</Link></h2>
-                <p className="meta">{group.city} · {group.distanceLabel} · {members(group.memberCount)}{group.countCheckedOn ? ` · checked ${group.countCheckedOn}` : ""}</p>
-              </div>
-              <Pill status={group.promotionStatus}>{group.statusLabel}</Pill>
-            </div>
-            <p>{group.ruleSummary}</p>
-            <p className="meta">{group.windows.map((window) => window.timeLabel).join(" · ") || "No verified window"}{group.favorite ? " · Favorited" : ""}</p>
-            {group.url ? <p><a href={group.url}>Open on Facebook</a></p> : null}
-          </article>
-        ))}
-      </div>
+      {result.items.length === 0 && result.added.length === 0 ? <div className="empty"><h2>No groups match</h2><p>Clear a filter or search a town in the edition.</p></div> : (
+        <div className="group-grid">
+          {result.added.map((group) => (
+            <GroupCard key={group.id} id={group.id} name={group.name} meta={`${group.city} · Waiting for approval`} summary={group.ruleSummary} status="unknown" statusLabel="Not verified" href={`/groups/${group.id}`} external={group.url} />
+          ))}
+          {result.items.map((group) => (
+            <GroupCard
+              key={group.id}
+              id={group.id}
+              name={group.name}
+              meta={`${group.city} · ${group.distanceLabel} · ${members(group.memberCount)}${group.favorite ? " · Favorited" : ""}`}
+              summary={group.ruleSummary}
+              status={group.promotionStatus}
+              statusLabel={group.statusLabel}
+              href={`/groups/${group.id}`}
+              external={group.url}
+            >
+              <p className="meta">{group.windows.map((window) => window.timeLabel).join(" · ") || "No verified window"}</p>
+            </GroupCard>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

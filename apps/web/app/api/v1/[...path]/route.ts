@@ -132,7 +132,7 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (path[0] === "orders" && path[2] === "reconcile" && req.method === "POST") return Response.json(reconcileOrder(actor, path[1]));
   if (path[0] === "orders" && path[2] === "refund" && req.method === "POST") return Response.json(refundOrder(actor, path[1]));
   if (key === "POST groups/preview") return Response.json(await previewGroup(actor, previewGroupBody.parse(await req.json()).url));
-  if (key === "POST groups") return Response.json(submitGroup(actor, submitGroupBody.parse(await req.json())), { status: 201 });
+  if (key === "POST groups") return Response.json(await submitGroup(actor, submitGroupBody.parse(await req.json())), { status: 201 });
   if (key === "POST corrections") {
     const body = correctionBody.parse(await req.json());
     return Response.json(submitCorrection(actor, body.groupId, body.message), { status: 201 });
