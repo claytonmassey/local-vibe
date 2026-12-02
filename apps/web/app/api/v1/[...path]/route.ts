@@ -59,7 +59,7 @@ import { ZodError } from "zod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 20;
 
 type Ctx = { params: Promise<{ path: string[] }> };
 

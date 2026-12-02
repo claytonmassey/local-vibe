@@ -32,7 +32,7 @@ export default function PrivacyPage() {
 
       <section className="stack">
         <h2 className="serif">Who else handles it</h2>
-        <p>The site is hosted on Vercel. Accounts and sessions are stored in a Neon Postgres database. Facebook receives the group link you paste when we request the public preview. If a page fetcher is configured for that preview, the fetcher receives the link too. Stripe receives payment details only after live selling is turned on.</p>
+        <p>The site is hosted on Vercel. Accounts and sessions are stored in a Neon Postgres database. Facebook receives the group link you paste when we request the public preview. Stripe receives payment details only after live selling is turned on.</p>
         <p>We do not sell your personal information.</p>
       </section>
 

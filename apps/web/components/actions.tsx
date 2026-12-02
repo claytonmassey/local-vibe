@@ -308,20 +308,6 @@ export function AddGroupForm() {
     return () => window.clearTimeout(timer);
   }, [url]);
 
-  function blockedReason(debug?: string) {
-    const relay = debug?.split("|").map((part) => part.trim()).filter((part) => part.startsWith("relay")).pop() ?? "";
-    if (!relay || relay.includes("missing") || relay.includes("unrecognized")) {
-      return "Facebook shows this server a login page. Set FACEBOOK_FETCH_URL to the ScraperAPI request, with your API key in it.";
-    }
-    if (/ 401/.test(relay)) return "The page fetcher rejected the API key. Check the key in FACEBOOK_FETCH_URL and redeploy.";
-    if (/not allowed|does not allow facebook/i.test(relay)) return "ScraperAPI does not allow Facebook links, so that key cannot read the group name.";
-    if (/ 403/.test(relay)) return "The page fetcher refused the request.";
-    if (/ 404/.test(relay)) return "The page fetcher says Facebook returned 404 for that group, so the name was not in the response.";
-    if (relay.includes("login")) return "The page fetcher received Facebook’s login page.";
-    if (relay.includes("timeout")) return "The page fetcher did not answer in time.";
-    return "The page fetcher did not return the group name.";
-  }
-
   function keepOrFill(current: string, previous: string, next: string | null) {
     if (!next) return current;
     if (current === "" || current === previous) return next;
@@ -348,24 +334,17 @@ export function AddGroupForm() {
         note: page.about ?? previous.note,
       };
       const stamp = page.version === PREVIEW_VERSION ? `Preview v${PREVIEW_VERSION}.` : `Page is Preview v${PREVIEW_VERSION}. Server said ${page.version ?? "no version"}.`;
-      const trace = page.debug ? ` Debug: ${page.debug}` : "";
       const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", !picked.current && page.image ? "cover photo" : ""].filter(Boolean);
       if (!page.name && !page.image) {
-        const why = page.reach === "blocked"
-          ? blockedReason(page.debug)
-          : page.reach === "rejected"
-            ? "Facebook rejected the app secret. Open App settings, click Show beside App secret, and copy the full secret. It is a long string."
-            : page.reach === "missing"
-              ? "This server does not have the Facebook app id and secret. Add both on Vercel and redeploy."
-              : page.reach === "login"
-                ? "Facebook sent this server the login page, and its reader did not return the group."
-                : "The request did not get the group page back.";
-        setHint(`${why} Add the name, town, and a cover photo. ${stamp}${trace}`);
+        const why = page.reach === "blocked" || page.reach === "login"
+          ? "Facebook shows this server a login page."
+          : "The request did not get the group page back.";
+        setHint(`${why} Type the name and town, and add a cover photo. ${stamp}`);
         return;
       }
       const missing = page.name ? "" : " Add the name and town yourself.";
       const photo = picked.current || page.image ? "" : " Add a cover photo below.";
-      setHint(`Filled the ${parts.join(", ")}.${missing}${photo} ${stamp}${trace}`);
+      setHint(`Filled the ${parts.join(", ")}.${missing}${photo} ${stamp}`);
     } catch (err) {
       if (ticket !== request.current) return;
       setHint(err instanceof Error ? err.message : "Could not read that link. You can still fill the form.");
