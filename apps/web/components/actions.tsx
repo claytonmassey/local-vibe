@@ -309,13 +309,16 @@ export function AddGroupForm() {
   }, [url]);
 
   function blockedReason(debug?: string) {
-    if (!debug || debug.includes("relay missing") || debug.includes("relay unrecognized")) {
+    const relay = debug?.split("|").map((part) => part.trim()).filter((part) => part.startsWith("relay")).pop() ?? "";
+    if (!relay || relay.includes("missing") || relay.includes("unrecognized")) {
       return "Facebook shows this server a login page. Set FACEBOOK_FETCH_URL to the ScraperAPI request, with your API key in it.";
     }
-    if (/relay 40[13]/.test(debug)) return "The page fetcher rejected the API key. Check the key in FACEBOOK_FETCH_URL and redeploy.";
-    if (debug.includes("relay") && debug.includes("login")) return "The page fetcher received Facebook’s login page. The request needs premium=true so it uses a residential address.";
-    if (debug.includes("relay timeout")) return "The page fetcher did not answer in time.";
-    return "Facebook shows this server a login page. The page fetcher did not return the group name.";
+    if (/ 401/.test(relay)) return "The page fetcher rejected the API key. Check the key in FACEBOOK_FETCH_URL and redeploy.";
+    if (/ 403/.test(relay)) return "The page fetcher refused the request. The ScraperAPI plan needs credits, and the higher tier needs a paid plan.";
+    if (/ 404/.test(relay)) return "The page fetcher says Facebook returned 404 for that group, so the name was not in the response.";
+    if (relay.includes("login")) return "The page fetcher received Facebook’s login page.";
+    if (relay.includes("timeout")) return "The page fetcher did not answer in time.";
+    return "The page fetcher did not return the group name.";
   }
 
   function keepOrFill(current: string, previous: string, next: string | null) {

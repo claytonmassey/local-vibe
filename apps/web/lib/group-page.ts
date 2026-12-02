@@ -60,7 +60,13 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
   let sawPage = false;
   let sawLogin = false;
   const notes: string[] = [];
-  const agents = [PAGE_AGENT, CRAWLER];
+  const skipDirect = Boolean(process.env.VERCEL && relayConfigured());
+  const agents = skipDirect ? [] : [PAGE_AGENT, CRAWLER];
+  if (skipDirect) {
+    notes.push("direct skipped");
+    sawPage = true;
+    sawLogin = true;
+  }
   for (const agent of agents) {
     const loaded = await fetchHtml(url, agent, process.env.VERCEL ? 3500 : 4500);
     notes.push(loaded.note);
@@ -199,36 +205,77 @@ function relayTarget(groupUrl: string): { target: string } | { note: string } {
   }
   try {
     const endpoint = new URL(raw.replaceAll("{url}", encodeURIComponent(groupUrl)));
+    if (endpoint.hostname.endsWith("scraperapi.com")) endpoint.pathname = "/";
     if (endpoint.hostname.endsWith("scraperapi.com") && !endpoint.searchParams.has("premium") && !endpoint.searchParams.has("ultra_premium")) {
       endpoint.searchParams.set("premium", "true");
     }
+    if (endpoint.hostname.endsWith("scraperapi.com") && !endpoint.searchParams.has("country_code")) {
+      endpoint.searchParams.set("country_code", "us");
+    }
+    const group = endpoint.searchParams.get("url") || groupUrl;
     endpoint.searchParams.delete("url");
-    endpoint.searchParams.set("url", groupUrl);
+    endpoint.searchParams.set("url", group);
     return { target: endpoint.toString() };
   } catch {
     return { note: "relay unrecognized" };
   }
 }
 
+function relayConfigured(): boolean {
+  return Boolean(process.env.FACEBOOK_FETCH_URL?.trim() || process.env.SCRAPERAPI_API_KEY?.trim() || process.env.SCRAPERAPI_KEY?.trim());
+}
+
+function scraperTier(target: string, tier: "premium" | "ultra"): string {
+  const endpoint = new URL(target);
+  if (!endpoint.hostname.endsWith("scraperapi.com")) return target;
+  endpoint.pathname = "/";
+  endpoint.searchParams.delete("premium");
+  endpoint.searchParams.delete("ultra_premium");
+  endpoint.searchParams.set(tier === "ultra" ? "ultra_premium" : "premium", "true");
+  if (!endpoint.searchParams.has("country_code")) endpoint.searchParams.set("country_code", "us");
+  const group = endpoint.searchParams.get("url");
+  if (group) {
+    endpoint.searchParams.delete("url");
+    endpoint.searchParams.set("url", group);
+  }
+  return endpoint.toString();
+}
+
 async function fetchRelay(url: string): Promise<{ html: string; note: string }> {
   const target = relayTarget(url);
   if ("note" in target) return { html: "", note: target.note };
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
+  let scraper = false;
   try {
-    const response = await fetch(target.target, {
+    scraper = new URL(target.target).hostname.endsWith("scraperapi.com");
+  } catch {
+    scraper = false;
+  }
+  const first = await fetchRelayOnce(scraper ? scraperTier(target.target, "premium") : target.target, scraper ? "premium" : "fetch", 18000);
+  if (!scraper || (first.html && parseGroupPage(first.html).name)) return first;
+  if (/ 401| 403/.test(first.note)) return first;
+  if (!/ 404| 500| login|timeout/.test(first.note)) return first;
+  const second = await fetchRelayOnce(scraperTier(target.target, "ultra"), "ultra", 35000);
+  if (second.html && parseGroupPage(second.html).name) return { html: second.html, note: `${first.note}; ${second.note}` };
+  return { html: second.html, note: `${first.note}; ${second.note}` };
+}
+
+async function fetchRelayOnce(target: string, mode: string, timeoutMs: number): Promise<{ html: string; note: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(target, {
       signal: controller.signal,
       redirect: "follow",
       cache: "no-store",
     });
-    const html = response.ok ? (await response.text()).slice(0, 500_000) : "";
+    const html = (await response.text()).slice(0, 500_000);
     const rawTitle = html ? titleText(html) : null;
     const named = cleanName(rawTitle);
     const wall = html && !named && isLoginWall(html) ? " login" : "";
-    const title = named ?? (rawTitle ? scrub(rawTitle) : "");
-    return { html, note: `relay ${response.status}${wall}${title ? ` "${title}"` : ""}` };
+    const detail = named ?? (rawTitle ? scrub(rawTitle) : scrub(html.replace(/<[^>]+>/g, " ")));
+    return { html, note: `relay ${mode} ${response.status}${wall}${detail ? ` "${detail}"` : ""}` };
   } catch {
-    return { html: "", note: "relay timeout" };
+    return { html: "", note: `relay ${mode} timeout` };
   } finally {
     clearTimeout(timer);
   }
@@ -264,6 +311,7 @@ async function fetchHtml(url: string, userAgent: string, timeoutMs = 4500): Prom
 
 function scrub(value: string): string {
   return value
+    .replace(/api_key=[^&\s]+/gi, "api_key=redacted")
     .replace(/access_token=[^&\s]+/gi, "access_token=redacted")
     .replace(/\b\d{6,}\|[A-Za-z0-9_\-|]+/g, "token")
     .replace(/[A-Fa-f0-9]{24,}/g, "hex")
