@@ -197,16 +197,30 @@ function decodeEntities(value: string): string {
 
 function scraperKey(): { key: string } | { note: string } {
   let raw = process.env.FACEBOOK_FETCH_URL?.trim() ?? "";
-  if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) raw = raw.slice(1, -1).trim();
+  raw = raw.replace(/^\uFEFF/, "").replace(/^curl\s+/i, "").trim();
+  if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith("`") && raw.endsWith("`"))) raw = raw.slice(1, -1).trim();
   if (!raw) raw = process.env.SCRAPERAPI_API_KEY?.trim() || process.env.SCRAPERAPI_KEY?.trim() || "";
   if (!raw) return { note: "relay missing" };
+  const named = raw.match(/(?:^|[?&\s])api[_-]?key=([^&#\s"'<>]+)/i);
+  if (named?.[1]) return { key: decodeKey(named[1]) };
+  const proxy = raw.match(/scraperapi:([^@\s]+)@/i);
+  if (proxy?.[1]) return { key: decodeKey(proxy[1]) };
   if (!raw.includes("://")) return { key: raw };
   try {
-    const key = new URL(raw.replaceAll("{url}", "https://example.com")).searchParams.get("api_key")?.trim();
-    if (!key) return { note: "relay unrecognized" };
-    return { key };
+    const endpoint = new URL(raw.replaceAll("{url}", "https://example.com"));
+    if (endpoint.password) return { key: decodeKey(endpoint.password) };
+    const names = [...endpoint.searchParams.keys()].slice(0, 6).join(",") || "none";
+    return { note: `relay unrecognized host ${endpoint.hostname} params ${names}` };
   } catch {
-    return { note: "relay unrecognized" };
+    return { note: `relay unrecognized len ${raw.length}` };
+  }
+}
+
+function decodeKey(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
   }
 }
 
