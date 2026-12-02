@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AddGroupForm } from "@/components/actions";
 import { GroupCard } from "@/components/group-card";
-import { GroupDecision } from "@/components/publisher";
 import { members } from "@/components/ui";
 import { currentActor } from "@/lib/current";
 import { listGroups } from "@/lib/services";
@@ -22,21 +21,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
         <h1 className="display" style={{ fontSize: "clamp(36px, 5vw, 52px)" }}>Find a local Facebook group.</h1>
         <AddGroupForm />
       </div>
-      <p className="lede">{result.canApprove ? "Fixture groups around Greater Magnolia are listed below. A group someone adds waits here until you approve it." : "Fixture groups around Greater Magnolia are listed below. A group you add stays marked not verified until an admin approves it."}</p>
-      {result.canApprove ? (
-        <section className="stack approve-block">
-          <h2 className="serif">Waiting for approval</h2>
-          {result.waiting.length === 0 ? <p className="muted">No new groups yet. When someone adds one, Approve and Decline show up in this spot.</p> : (
-            <div className="group-grid">
-              {result.waiting.map((group) => (
-                <GroupCard key={group.id} id={group.id} name={group.name} meta={group.city} summary={group.note} status="unknown" statusLabel="Not verified" href={`/groups/${group.id}`} external={group.url}>
-                  <GroupDecision id={group.id} />
-                </GroupCard>
-              ))}
-            </div>
-          )}
-        </section>
-      ) : null}
+      <p className="lede">Fixture groups around Greater Magnolia are listed below. A group you add stays marked not verified until it is approved.</p>
       {!result.entitled ? <p className="notice info">The directory below is the fixture preview. The downloadable files still unlock at checkout. <Link href="/library">Library</Link></p> : null}
       <div className="chips" style={{ marginTop: 16 }}>
         {[

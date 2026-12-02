@@ -432,14 +432,11 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   if (query.membership === "15000-plus") items = items.filter((group) => (group.memberCount ?? 0) >= 15000);
   items = [...items].sort((a, b) => (a.distanceMiles ?? 999) - (b.distanceMiles ?? 999));
   const added = store.groups.filter((group) => group.submittedBy === current.user.id && group.listingStatus !== "published");
-  const waiting = isAdmin(current.user.role) ? memberWaiting(store).map(waitingCard) : [];
   return {
     items: items.map((group) => toGroup(store, group, current.business?.id ?? null, false)),
     added: added.map((group) => toGroup(store, group, current.business?.id ?? null, false)),
-    waiting,
     total: items.length,
     entitled: current.entitled || publisher,
-    canApprove: isAdmin(current.user.role),
   };
 }
 

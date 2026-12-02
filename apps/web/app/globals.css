@@ -332,7 +332,6 @@ dialog.modal::backdrop { background: rgba(27, 42, 34, 0.45); }
 .notice a { font-weight: 650; }
 
 .stack { display: grid; gap: 12px; }
-.approve-block { margin: 22px 0 8px; }
 .quiet-tools { border-top: 1px solid var(--line); padding-top: 14px; }
 .quiet-tools summary { cursor: pointer; color: var(--muted); font-weight: 650; }
 .quiet-tools .stack { margin-top: 14px; }

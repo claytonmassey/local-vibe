@@ -6,7 +6,7 @@ const MAX_IMAGE_BYTES = 1_500_000;
 const CRAWLER = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
 
 export function coverPath(id: string, ext: string | null | undefined): string | null {
-  if (!/^[\w-]+$/.test(id) || !ext || !/^(jpg|png|webp|gif)$/.test(ext)) return null;
+  if (!/^[\w-]+$/.test(id) || !ext || !/^(jpg|png|webp|gif|avif)$/.test(ext)) return null;
   const root = path.resolve(COVERS);
   const file = path.resolve(root, `${id}.${ext}`);
   if (!file.startsWith(`${root}${path.sep}`)) return null;
@@ -23,14 +23,17 @@ export function safeImageUrl(raw: string | null): string | null {
   }
   if (parsed.protocol !== "https:") return null;
   const host = parsed.hostname.toLowerCase();
-  const allowed = host === "facebook.com" || host === "fb.com" || host.endsWith(".facebook.com") || host.endsWith(".fbcdn.net") || host === "fbcdn.net";
+  const allowed = host === "facebook.com" || host === "fb.com" || host.endsWith(".facebook.com") || host.endsWith(".fbcdn.net") || host === "fbcdn.net" || host.endsWith(".fbsbx.com") || host === "fbsbx.com";
   if (!allowed) return null;
+  if (host.endsWith(".fbcdn.net") && (host.startsWith("static.") || parsed.pathname.includes("/rsrc.php/"))) return null;
   return parsed.toString();
 }
 
 export async function saveGroupCover(id: string, imageUrl: string): Promise<string | null> {
+  if (!/^[\w-]+$/.test(id)) return null;
+  if (imageUrl.startsWith("data:image/")) return saveDataCover(id, imageUrl);
   const safe = safeImageUrl(imageUrl);
-  if (!safe || !/^[\w-]+$/.test(id)) return null;
+  if (!safe) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
@@ -55,13 +58,7 @@ export async function saveGroupCover(id: string, imageUrl: string): Promise<stri
       if (total > MAX_IMAGE_BYTES) return null;
       chunks.push(step.value);
     }
-    const bytes = Buffer.concat(chunks);
-    const ext = sniffImage(bytes);
-    const file = coverPath(id, ext);
-    if (!ext || !file) return null;
-    await mkdir(COVERS, { recursive: true });
-    await writeFile(file, bytes);
-    return ext;
+    return writeCover(id, Buffer.concat(chunks));
   } catch {
     return null;
   } finally {
@@ -75,10 +72,31 @@ export async function removeGroupCover(id: string, ext: string | null | undefine
   await unlink(file).catch(() => undefined);
 }
 
-function sniffImage(bytes: Buffer): "jpg" | "png" | "webp" | "gif" | null {
+async function saveDataCover(id: string, dataUrl: string): Promise<string | null> {
+  const match = /^data:image\/(?:jpeg|jpg|png|webp|gif|avif);base64,([a-z0-9+/=\s]+)$/i.exec(dataUrl);
+  if (!match) return null;
+  const bytes = Buffer.from(match[1].replace(/\s/g, ""), "base64");
+  if (bytes.length < 32 || bytes.length > MAX_IMAGE_BYTES) return null;
+  return writeCover(id, bytes);
+}
+
+async function writeCover(id: string, bytes: Buffer): Promise<string | null> {
+  const ext = sniffImage(bytes);
+  const file = coverPath(id, ext);
+  if (!ext || !file) return null;
+  await mkdir(COVERS, { recursive: true });
+  await writeFile(file, bytes);
+  return ext;
+}
+
+function sniffImage(bytes: Buffer): "jpg" | "png" | "webp" | "gif" | "avif" | null {
   if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8) return "jpg";
   if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
   if (bytes.length > 6 && bytes.toString("ascii", 0, 4) === "GIF8") return "gif";
   if (bytes.length > 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") return "webp";
+  if (bytes.length > 12 && bytes.toString("ascii", 4, 8) === "ftyp") {
+    const brand = bytes.toString("ascii", 8, 12);
+    if (brand === "avif" || brand === "avis") return "avif";
+  }
   return null;
 }

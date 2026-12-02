@@ -9,7 +9,7 @@ export type GroupPagePreview = {
   image: string | null;
 };
 
-const CRAWLER = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
+const PAGE_AGENT = "PostLocal/1.0";
 
 const STATES = [
   "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DC", "DE", "FL", "GA", "HI", "IA", "ID", "IL", "IN", "KS", "KY", "LA", "MA", "MD", "ME", "MI", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NH", "NJ", "NM", "NV", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VA", "VT", "WA", "WI", "WV", "WY",
@@ -41,7 +41,7 @@ export function parseGroupPage(html: string): Omit<GroupPagePreview, "url"> {
   const name = cleanName(metaContent(html, "og:title") ?? titleText(html));
   const about = cleanAbout(metaContent(html, "og:description") ?? metaContent(html, "description"));
   const city = cityFrom(name ?? "") ?? cityFrom(about ?? "");
-  const image = safeImageUrl(metaContent(html, "og:image") ?? metaContent(html, "og:image:secure_url"));
+  const image = coverImage(html);
   return { name, city, about, image };
 }
 
@@ -61,6 +61,14 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
 function titleText(html: string): string | null {
   const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   return match ? decodeEntities(match[1]) : null;
+}
+
+function coverImage(html: string): string | null {
+  const tagged = safeImageUrl(metaContent(html, "og:image") ?? metaContent(html, "og:image:secure_url"));
+  if (tagged) return tagged;
+  const found = html.match(/https?:\\?\/\\?\/(?:[\w.-]+\.)?(?:scontent[\w.-]*\.fbcdn\.net|lookaside\.fbsbx\.com)\/[^"'\\\s<>]+/i);
+  if (!found) return null;
+  return safeImageUrl(decodeEntities(found[0].replace(/\\\//g, "/")));
 }
 
 function metaContent(html: string, key: string): string | null {
@@ -125,7 +133,7 @@ async function fetchHtml(url: string): Promise<string> {
       redirect: "follow",
       cache: "no-store",
       headers: {
-        "user-agent": CRAWLER,
+        "user-agent": PAGE_AGENT,
         accept: "text/html,application/xhtml+xml",
         "accept-language": "en-US,en;q=0.9",
       },

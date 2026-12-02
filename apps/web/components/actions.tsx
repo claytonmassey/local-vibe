@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 async function send(path: string, init?: RequestInit) {
   const response = await fetch(path, {
@@ -286,6 +286,7 @@ export function AddGroupForm() {
   const dialog = useRef<HTMLDialogElement>(null);
   const filled = useRef({ name: "", city: "", note: "" });
   const request = useRef(0);
+  const picked = useRef(false);
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
@@ -325,16 +326,18 @@ export function AddGroupForm() {
       setName((current) => keepOrFill(current, previous.name, page.name));
       setCity((current) => keepOrFill(current, previous.city, page.city));
       setNote((current) => keepOrFill(current, previous.note, page.about));
-      setImage(page.image);
+      if (!picked.current) setImage(page.image);
       filled.current = {
         name: page.name ?? previous.name,
         city: page.city ?? previous.city,
         note: page.about ?? previous.note,
       };
-      const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", page.image ? "cover photo" : ""].filter(Boolean);
+      const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", !picked.current && page.image ? "cover photo" : ""].filter(Boolean);
+      const missing = page.name ? "" : " Add the name and town yourself.";
+      const photo = picked.current || page.image ? "" : " Facebook did not share a cover photo, so add one below.";
       setHint(parts.length
-        ? `Filled the ${parts.join(", ")} from the public Facebook page. Change anything before you add it.`
-        : "Facebook did not share a public name for that link. Add the name and town yourself.");
+        ? `Filled the ${parts.join(", ")} from the public Facebook page.${missing}${photo} Change anything before you add it.`
+        : `Facebook did not share a public name for that link.${photo}`);
     } catch (err) {
       if (ticket !== request.current) return;
       setHint(err instanceof Error ? err.message : "Could not read that link. You can still fill the form.");
@@ -343,8 +346,35 @@ export function AddGroupForm() {
     }
   }
 
+  function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setHint("Use a JPEG, PNG, or WebP photo.");
+      return;
+    }
+    if (file.size > 1_200_000) {
+      setHint("That photo is too large. Use one under 1.2 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      if (!result.startsWith("data:image/")) {
+        setHint("Use a JPEG, PNG, or WebP photo.");
+        return;
+      }
+      picked.current = true;
+      setImage(result);
+      setHint("Using the photo you chose.");
+    };
+    reader.readAsDataURL(file);
+  }
+
   function clearForm() {
     request.current += 1;
+    picked.current = false;
     filled.current = { name: "", city: "", note: "" };
     setUrl("");
     setName("");
@@ -385,7 +415,7 @@ export function AddGroupForm() {
             <h2 id="add-group-title" className="serif" style={{ fontSize: 28, margin: 0 }}>Add a Facebook group</h2>
             <button type="button" className="nav-toggle" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
           </div>
-          <p className="meta">Paste the group link. The public name, about, and cover photo fill in when Facebook shares them.</p>
+          <p className="meta">Paste the group link. The public name and about fill in when Facebook shares them. Add a cover photo when it does not.</p>
           <label className="field">
             <span>Facebook link</span>
             <input
@@ -400,6 +430,10 @@ export function AddGroupForm() {
             />
           </label>
           {reading ? <p className="meta">Reading the Facebook page…</p> : null}
+          <label className="field">
+            <span>Cover photo</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={choosePhoto} />
+          </label>
           {image ? <img className="preview-cover" src={image} alt="" /> : null}
           {hint ? <p className="meta">{hint}</p> : null}
           <label className="field"><span>Group name</span><input name="name" required minLength={2} value={name} placeholder="Magnolia Makers" onChange={(event) => setName(event.target.value)} /></label>
