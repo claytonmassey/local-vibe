@@ -338,7 +338,7 @@ export function AddGroupForm() {
       const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", !picked.current && page.image ? "cover photo" : ""].filter(Boolean);
       if (!page.name && !page.image) {
         const why = page.reach === "blocked"
-          ? "Facebook shows this server a login page, and it does not let an app read a facebook.com group link."
+          ? "Facebook shows this server a login page. An app token cannot read a group. Set FACEBOOK_FETCH_URL to a residential page fetcher with {url} where the link goes, or type the name and town and add a cover photo."
           : page.reach === "rejected"
             ? "Facebook rejected the app secret. Open App settings, click Show beside App secret, and copy the full secret. It is a long string."
             : page.reach === "missing"

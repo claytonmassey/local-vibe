@@ -75,8 +75,19 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
     pageCache.set(url, { at: Date.now(), page });
     return page;
   }
+  const relay = await fetchRelay(url);
+  notes.push(relay.note);
+  if (relay.html) {
+    sawPage = true;
+    const parsed = parseGroupPage(relay.html);
+    if (parsed.name) {
+      const page = { url, ...parsed, version: PREVIEW_VERSION, reach: "group" as const, debug: notes.join(" | ") };
+      pageCache.set(url, { at: Date.now(), page });
+      return page;
+    }
+    if (isLoginWall(relay.html)) sawLogin = true;
+  }
   if (sawPage && sawLogin) {
-    notes.push("reader skipped: Facebook URLs cannot be crawled");
     return {
       url,
       name: null,
@@ -176,6 +187,31 @@ function decodeEntities(value: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&");
+}
+
+async function fetchRelay(url: string): Promise<{ html: string; note: string }> {
+  const template = process.env.FACEBOOK_FETCH_URL?.trim();
+  if (!template) return { html: "", note: "relay missing" };
+  if (!template.includes("{url}")) return { html: "", note: "relay missing {url}" };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(template.replaceAll("{url}", encodeURIComponent(url)), {
+      signal: controller.signal,
+      redirect: "follow",
+      cache: "no-store",
+    });
+    const html = response.ok ? (await response.text()).slice(0, 500_000) : "";
+    const rawTitle = html ? titleText(html) : null;
+    const named = cleanName(rawTitle);
+    const wall = html && !named && isLoginWall(html) ? " login" : "";
+    const title = named ?? (rawTitle ? scrub(rawTitle) : "");
+    return { html, note: `relay ${response.status}${wall}${title ? ` "${title}"` : ""}` };
+  } catch {
+    return { html: "", note: "relay timeout" };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function fetchHtml(url: string, userAgent: string, timeoutMs = 4500): Promise<{ html: string; note: string }> {
