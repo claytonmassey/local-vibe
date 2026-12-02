@@ -15,7 +15,9 @@ Live selling stays off until a business lead approves the offer, the Stripe acco
 
 The local API stores directory records, plans, imports, editions and purchase entitlements in `apps/web/data/runtime-store.json`. That file is gitignored; `POSTLOCAL_STORE_PATH` can override its path for isolated local tests. Writes use an atomic file replacement, failed edits leave the previous data intact, and fixture version changes never reset saved records. Existing unreadable or corrupt files produce an error instead of silently being replaced.
 
-When `DATABASE_URL` is configured, accounts, sessions and business profiles use Postgres. The remaining data still uses the preview store. On Vercel a read-only filesystem falls back to memory for the warm instance; that memory is not durable or shared across instances. Complete the remaining Postgres persistence before using a deployment for real imports, customer plans or purchases.
+When `DATABASE_URL` is configured, accounts, sessions and business profiles use Postgres. The remaining data still uses the preview store. Production builds default to memory for the warm instance and never try to write into the deployment directory. This works even when Vercel system environment variables are not exposed. That memory is not durable or shared across instances. Complete the remaining Postgres persistence before using a deployment for real imports, customer plans or purchases.
+
+For a local or self-hosted production server that needs the file backend, set `POSTLOCAL_STORE_PATH` explicitly to its existing data file. Existing production file-backed installs must set this variable to keep using their saved records. Explicit file paths always use strict atomic persistence; permission errors, disk failures and corrupt files are never treated as an empty preview.
 
 ## Local setup
 
