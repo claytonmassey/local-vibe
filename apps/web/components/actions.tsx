@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { PlanItemDto } from "@marketmap/contracts";
 import { PREVIEW_VERSION } from "@/lib/preview-version";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
@@ -145,36 +146,122 @@ export function OnboardingForm({ initial }: { initial?: { businessName: string; 
 export function PlanButtons({
   item,
 }: {
-  item: { id: string; revision: number; status: "planned" | "done"; groupId: string; date: string };
+  item: PlanItemDto;
 }) {
   const router = useRouter();
+  const [saved, setSaved] = useState(item);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  async function patch(status: "planned" | "done") {
+  const pendingRequest = useRef(false);
+  const [editing, setEditing] = useState(false);
+  const [date, setDate] = useState(item.date);
+  const [notes, setNotes] = useState(item.notes);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [conflict, setConflict] = useState(false);
+
+  useEffect(() => {
+    if (item.revision < saved.revision) return;
+    if (item.revision === saved.revision) {
+      if (item.conditions !== saved.conditions || item.promotionStatus !== saved.promotionStatus) setAcknowledged(false);
+      setSaved(item);
+      return;
+    }
+    if (editing) {
+      setConflict(true);
+      setError("This plan changed while you were editing. Your entered notes are still here. Reload the saved values before editing again.");
+    } else {
+      setSaved(item);
+    }
+  }, [item, saved.revision, editing]);
+
+  const needsConfirmation = editing && date !== saved.date && saved.kind === "verified" && saved.promotionStatus === "restricted";
+  const changed = date !== saved.date || notes !== saved.notes;
+
+  async function patch(update: { status?: "planned" | "done"; date?: string; notes?: string; acknowledgeConditions?: boolean }) {
+    if (pendingRequest.current) return;
+    pendingRequest.current = true;
     setPending(true);
     setError(null);
     try {
-      await send(`/api/v1/plan-items/${item.id}`, { method: "PATCH", body: JSON.stringify({ revision: item.revision, status }) });
+      const response = await fetch(`/api/v1/plan-items/${saved.id}`, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ revision: saved.revision, ...update }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 409) setConflict(true);
+        throw new Error(data.error?.message || "The plan could not be saved. Your entered notes are still here.");
+      }
+      const updated = data as PlanItemDto;
+      setSaved(updated);
+      setDate(updated.date);
+      setNotes(updated.notes);
+      setEditing(false);
+      setAcknowledged(false);
+      setConflict(false);
+      if (updated.date !== saved.date) router.push(`/today?date=${updated.date}`);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Try again.");
+      setError(err instanceof Error ? err.message : "The plan could not be saved. Your entered notes are still here.");
     } finally {
+      pendingRequest.current = false;
       setPending(false);
     }
   }
+
+  function reloadSavedValues() {
+    setEditing(false);
+    setConflict(false);
+    setError(null);
+    setAcknowledged(false);
+    router.refresh();
+  }
+
   return (
-    <div>
+    <div className="stack" style={{ width: "100%", gap: 12 }}>
       <div className="btn-row">
-        {item.status === "planned" ? (
-          <button className="btn primary" disabled={pending} onClick={() => patch("done")}>{pending ? "Saving…" : "Mark posted"}</button>
+        {saved.status === "planned" ? (
+          <button className="btn primary" disabled={pending || editing || conflict} onClick={() => patch({ status: "done" })}>{pending ? "Saving…" : "Mark posted"}</button>
         ) : (
-          <button className="btn ghost" disabled={pending} onClick={() => patch("planned")}>Mark not done</button>
+          <button className="btn ghost" disabled={pending || editing || conflict} onClick={() => patch({ status: "planned" })}>Mark not done</button>
         )}
-        <a className="btn ghost" href={`/studio?date=${item.date}&group=${item.groupId}&plan=${item.id}`}>Draft</a>
+        <a className="btn ghost" href={`/studio?date=${saved.date}&group=${saved.groupId}&plan=${saved.id}`}>Draft</a>
+        <button className="btn ghost" disabled={pending || conflict} aria-expanded={editing} onClick={() => {
+          setDate(saved.date);
+          setNotes(saved.notes);
+          setAcknowledged(false);
+          setError(null);
+          setEditing((current) => !current);
+        }}>{editing ? "Cancel edit" : "Edit date and notes"}</button>
       </div>
+      {editing ? (
+        <form className="stack" style={{ gap: 10 }} onSubmit={(event) => {
+          event.preventDefault();
+          if (!changed || conflict || (needsConfirmation && !acknowledged)) return;
+          void patch({ date, notes, acknowledgeConditions: acknowledged });
+        }}>
+          <label className="field"><span>Posting date</span><input type="date" value={date} onChange={(event) => { setDate(event.target.value); setAcknowledged(false); }} required disabled={pending} /></label>
+          <label className="field"><span>Your notes</span><textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={2000} disabled={pending} /></label>
+          {saved.kind === "verified" ? <p className="meta">The new date must match this group’s verified posting window and frequency limits.</p> : null}
+          {needsConfirmation ? (
+            <div className="stack" style={{ gap: 8 }}>
+              <p>{saved.conditions}</p>
+              <label className="check"><input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} required disabled={pending} /><span>I understand the conditions for this posting opportunity. I will post manually.</span></label>
+            </div>
+          ) : null}
+          <button className="btn primary" disabled={pending || !changed || conflict || (needsConfirmation && !acknowledged)}>{pending ? "Saving…" : "Save plan changes"}</button>
+        </form>
+      ) : null}
       {error ? <p className="error" role="alert">{error}</p> : null}
+      {conflict ? <button className="btn ghost" disabled={pending} onClick={reloadSavedValues}>Reload saved values</button> : null}
     </div>
   );
+}
+
+export function PrintPlanButton() {
+  return <button className="btn primary no-print" onClick={() => window.print()}>Print or save PDF</button>;
 }
 
 export function AddSlot({

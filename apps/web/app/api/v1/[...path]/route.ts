@@ -7,6 +7,7 @@ import {
   favoriteBody,
   generateDraftBody,
   grantAdminBody,
+  isoDate,
   onboardingBody,
   patchDraftBody,
   patchPlanBody,
@@ -16,6 +17,8 @@ import {
   submitGroupBody,
 } from "@marketmap/contracts";
 import { downloadAsset } from "@/lib/exports";
+import { MAX_WORKBOOK_BYTES } from "@/lib/workbook-import";
+import { groupVerificationBody, resolveCorrectionBody } from "@/lib/verification";
 import { jsonError, ApiError } from "@/lib/errors";
 import {
   actorFromToken,
@@ -33,6 +36,9 @@ import {
   generateDraft,
   getCalendar,
   getGroup,
+  getPublisherGroup,
+  savePublisherGroup,
+  resolveCorrection,
   getHome,
   getMe,
   getOpportunities,
@@ -103,14 +109,18 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (key === "GET me") return Response.json(getMe(actor));
   if (key === "POST onboarding") return Response.json(await saveBusiness(actor, onboardingBody.parse(await req.json())));
   if (key === "GET editions") return Response.json({ ...catalog(), match: query.q ? matchQuery(query.q) : null });
-  if (key === "GET home") return Response.json(getHome(actor, query.date));
+  if (key === "GET home") return Response.json(getHome(actor, query.date ? isoDate.parse(query.date) : undefined));
   if (key === "GET editions/founding/groups" || (path[0] === "editions" && path[2] === "groups" && req.method === "GET")) {
     return Response.json(listGroups(actor, query));
   }
   if (path[0] === "groups" && path[1] && req.method === "GET") return Response.json(getGroup(actor, path[1]));
-  if (key === "GET calendar") return Response.json(getCalendar(actor, query.from, query.to));
-  if (key === "GET opportunities") return Response.json(getOpportunities(actor, query.date));
-  if (key === "GET plans") return Response.json(getPlan(actor, query.from, query.to));
+  if (key === "GET calendar" || key === "GET plans") {
+    const from = isoDate.parse(query.from);
+    const to = isoDate.parse(query.to);
+    if (from > to) throw new ApiError(422, "invalid_range", "The end date must follow the start date.");
+    return Response.json(key === "GET calendar" ? getCalendar(actor, from, to) : getPlan(actor, from, to));
+  }
+  if (key === "GET opportunities") return Response.json(getOpportunities(actor, isoDate.parse(query.date)));
   if (key === "POST plan-items") return Response.json(createPlanItem(actor, addPlanBody.parse(await req.json())), { status: 201 });
   if (path[0] === "plan-items" && path[1] && req.method === "PATCH") {
     return Response.json(patchPlanItem(actor, path[1], patchPlanBody.parse(await req.json())));
@@ -139,6 +149,13 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
     return Response.json(submitCorrection(actor, body.groupId, body.message), { status: 201 });
   }
   if (key === "GET admin/queue") return Response.json(adminQueue(actor));
+  if (path[0] === "admin" && path[1] === "groups" && path[2] && path[3] === "verification") {
+    if (req.method === "GET") return Response.json(getPublisherGroup(actor, path[2]));
+    if (req.method === "POST") return Response.json(savePublisherGroup(actor, path[2], groupVerificationBody.parse(await req.json())));
+  }
+  if (path[0] === "admin" && path[1] === "corrections" && path[2] && path[3] === "resolve" && req.method === "POST") {
+    return Response.json(resolveCorrection(actor, path[2], resolveCorrectionBody.parse(await req.json()).note));
+  }
   if (key === "GET admin/staff") return Response.json(await listStaff(actor));
   if (key === "POST admin/staff") return Response.json(await grantAdmin(actor, grantAdminBody.parse(await req.json()).userIds), { status: 201 });
   if (path[0] === "admin" && path[1] === "staff" && path[2] && req.method === "DELETE") {
@@ -151,8 +168,18 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
     return Response.json(declineGroup(actor, path[2]));
   }
   if (key === "POST admin/imports") {
-    const body = (await req.json().catch(() => ({}))) as { commit?: boolean };
-    return Response.json(commitImport(actor, Boolean(body.commit)));
+    if (!actor || !["publisher", "admin", "super_admin"].includes(actor.user.role)) {
+      throw new ApiError(403, "forbidden", "Publisher access is required.");
+    }
+    if (!req.headers.get("content-type")?.includes("multipart/form-data")) {
+      throw new ApiError(422, "workbook_required", "Choose an XLSX workbook to preview.");
+    }
+    const body = await req.formData();
+    const file = body.get("file");
+    if (!(file instanceof File) || file.size > MAX_WORKBOOK_BYTES || !file.name.toLowerCase().endsWith(".xlsx")) {
+      throw new ApiError(422, "invalid_workbook", "Choose an XLSX workbook no larger than 5 MB.");
+    }
+    return Response.json(await commitImport(actor, { bytes: new Uint8Array(await file.arrayBuffer()), filename: file.name, commit: body.get("commit") === "true", previewHash: String(body.get("previewHash") ?? "") }));
   }
   if (path[0] === "admin" && path[1] === "editions" && path[3] === "publish" && req.method === "POST") {
     return Response.json(publishEdition(actor));

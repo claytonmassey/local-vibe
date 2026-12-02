@@ -472,6 +472,7 @@ textarea { min-height: 120px; resize: vertical; }
   .steps { grid-template-columns: repeat(4, 1fr); }
   .form-grid.two { grid-template-columns: 1fr 1fr; }
   .filters { grid-template-columns: 1.4fr repeat(4, 1fr) auto; align-items: end; }
+  .filters.directory-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .week-board { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .year-grid { grid-template-columns: repeat(4, 1fr); }
   .studio { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 18px; align-items: start; }
@@ -489,4 +490,5 @@ textarea { min-height: 120px; resize: vertical; }
   .shell { display: block; }
   .main { margin-left: 0; max-width: none; padding: 0; }
   .card { box-shadow: none; }
+  .print-plan-item { break-inside: avoid; }
 }

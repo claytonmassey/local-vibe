@@ -1,0 +1,234 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import ExcelJS from "exceljs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { GroupListing } from "@marketmap/domain";
+import { isoDate } from "@marketmap/contracts";
+import {
+  commitImport, createPlanItem, getHome, getOpportunities, getPlan,
+  getPublisherGroup, listGroups, patchPlanItem, resolveCorrection,
+  savePublisherGroup, submitCorrection, type Actor,
+} from "./services";
+import { parseGroupWorkbook } from "./workbook-import";
+import { groupVerificationBody, type GroupVerificationInput } from "./verification";
+import { readStore, updateStore } from "./store";
+
+let directory: string;
+let buyer: Actor;
+let publisher: Actor;
+
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), "postlocal-services-"));
+  vi.stubEnv("POSTLOCAL_STORE_PATH", join(directory, "store.json"));
+  vi.stubEnv("DATABASE_URL", "");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-02T18:00:00Z"));
+  updateStore((store) => { store.planItems = []; store.corrections = []; });
+  const store = readStore();
+  buyer = { user: store.users[0], business: store.businesses[0], entitled: true };
+  publisher = { user: store.users[1], business: null, entitled: false };
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+async function workbook(overrides: Record<string, ExcelJS.CellValue> = {}) {
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet("Facebook Groups");
+  sheet.addRow(["PostLocal — Facebook Groups Master Directory"]);
+  sheet.addRow(["Business Category and Community / Audience Type are separate."]);
+  sheet.addRow([]);
+  const values: Record<string, ExcelJS.CellValue> = {
+    "Group ID": "research-1", "Group Name": "Synthetic Magnolia Parents",
+    "Facebook Group URL": { text: "(20+) Synthetic Magnolia Parents | Facebook", hyperlink: "https://www.facebook.com/groups/postlocal-synthetic-parents" },
+    City: "Magnolia", County: "Montgomery", "ZIP Code(s) Served": "77354; 77355",
+    "Member Count": 6300, "Member Count Checked On": "",
+    "Business Category": "Photography; Home services", "Community / Audience Type": "Moms / Parents",
+    "Promotion Allowed?": "Conditional", "Allowed Posting Days": "First Tuesday of the month",
+    "Posting Frequency": "Monthly", "Rules Summary": "Use the designated local business thread.",
+    "Group Privacy": "Private", "Last Verified Date": "", "Verification Status": "Verified",
+    "Research Source / Notes": "Unverified source note for publisher review.",
+    ...overrides,
+  };
+  sheet.addRow(Object.keys(values));
+  sheet.addRow(Object.values(values));
+  return new Uint8Array(await book.xlsx.writeBuffer());
+}
+
+function verifiedInput(id = "grp_magnolia"): GroupVerificationInput {
+  const record = getPublisherGroup(publisher, id);
+  return groupVerificationBody.parse({
+    ...record,
+    sourceType: "group_rules",
+    sourceUrl: "https://www.facebook.com/groups/marketmap.fixture.magnolia/about",
+  });
+}
+
+describe("publisher workbook import", () => {
+  it("reads the template's real hyperlink and separate taxonomy, retaining incomplete records for review", async () => {
+    const bytes = await workbook();
+    const parsed = await parseGroupWorkbook(bytes);
+    expect(parsed.preview).toMatchObject({ accepted: 1, blockingIssues: 0, reviewRequired: 1 });
+    expect(parsed.preview.issues).toContainEqual(expect.objectContaining({ code: "insufficient_evidence" }));
+    expect(parsed.groups[0]).toMatchObject({
+      url: "https://www.facebook.com/groups/postlocal-synthetic-parents", memberCount: 6300,
+      categories: ["Photography", "Home services"], audience: "Moms / Parents", zips: ["77354", "77355"],
+      locality: "unknown", countCheckedOn: null, countProvenance: null,
+      listingStatus: "review", fixture: false, windows: [], promotionStatus: "restricted",
+      ambiguousRecurrence: "First Tuesday of the month",
+    });
+    expect(parsed.groups[0].sourceFields?.["verification status"]).toBe("Verified");
+    expect(parsed.groups[0].sourceFields?.["posting frequency"]).toBe("Monthly");
+  });
+
+  it("requires the exact preview before committing, leaves previews unchanged, and safely handles a repeated import", async () => {
+    const bytes = await workbook();
+    const before = readStore().groups.length;
+    const preview = await commitImport(publisher, { bytes, filename: "test.xlsx", commit: false });
+    expect(readStore().groups).toHaveLength(before);
+    await expect(commitImport(publisher, { bytes, filename: "test.xlsx", commit: true, previewHash: "wrong" })).rejects.toMatchObject({ code: "preview_required", status: 409 });
+    const first = await commitImport(publisher, { bytes, filename: "test.xlsx", commit: true, previewHash: preview.previewHash });
+    const second = await commitImport(publisher, { bytes, filename: "test.xlsx", commit: true, previewHash: preview.previewHash });
+    expect(first).toMatchObject({ committed: true, inserted: 1, existing: 0 });
+    expect(second).toMatchObject({ committed: true, inserted: 0, existing: 1 });
+    expect(readStore().groups).toHaveLength(before + 1);
+    expect(listGroups(buyer, {}).items.some((item) => item.name === "Synthetic Magnolia Parents")).toBe(false);
+    const persisted = JSON.parse(readFileSync(join(directory, "store.json"), "utf8"));
+    expect(persisted.groups.at(-1).listingStatus).toBe("review");
+    updateStore((store) => { store.groups.at(-1)!.url = "https://www.facebook.com/groups/renamed-synthetic-parents"; });
+    const afterUrlEdit = await commitImport(publisher, { bytes, filename: "test.xlsx", commit: true, previewHash: preview.previewHash });
+    expect(afterUrlEdit).toMatchObject({ inserted: 1 });
+    expect(new Set(readStore().groups.map((group) => group.id)).size).toBe(readStore().groups.length);
+  });
+
+  it("blocks misleading hyperlinks and rejects nonpublishers before parsing files", async () => {
+    const bytes = await workbook({ "Facebook Group URL": { text: "https://www.facebook.com/groups/different", hyperlink: "https://www.facebook.com/groups/postlocal-synthetic-parents" } });
+    const preview = await commitImport(publisher, { bytes, filename: "bad.xlsx", commit: false });
+    expect(preview.preview.blockingIssues).toBeGreaterThan(0);
+    const result = await commitImport(publisher, { bytes, filename: "bad.xlsx", commit: true, previewHash: preview.previewHash });
+    expect(result.committed).toBe(false);
+    await expect(commitImport(buyer, { bytes: new Uint8Array(), filename: "bad.xlsx", commit: true })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("preserves actual Excel dates instead of treating date cells as display text", async () => {
+    const bytes = await workbook({ "Member Count Checked On": new Date("2026-11-30T00:00:00Z") });
+    const parsed = await parseGroupWorkbook(bytes);
+    expect(parsed.groups[0].countCheckedOn).toBe("2026-11-30");
+    expect(parsed.preview.issues).not.toContainEqual(expect.objectContaining({ code: "insufficient_evidence" }));
+  });
+
+  it("normalizes a supported Facebook host without silently dropping its row", async () => {
+    const bytes = await workbook({ "Facebook Group URL": "https://web.facebook.com/groups/postlocal-synthetic-parents" });
+    const parsed = await parseGroupWorkbook(bytes);
+    expect(parsed.preview).toMatchObject({ accepted: 1, blockingIssues: 0 });
+    expect(parsed.groups[0].url).toBe("https://www.facebook.com/groups/postlocal-synthetic-parents");
+  });
+
+  it("reads rich-text hyperlink labels and group about links from the real template format", async () => {
+    const label = "(20+) Synthetic Magnolia Parents | Facebook";
+    const richLink = {
+      text: { richText: [{ font: { underline: true }, text: label }] },
+      hyperlink: "https://www.facebook.com/groups/postlocal-synthetic-parents/about",
+    } as unknown as ExcelJS.CellHyperlinkValue;
+    const parsed = await parseGroupWorkbook(await workbook({ "Facebook Group URL": richLink }));
+    expect(parsed.preview).toMatchObject({ accepted: 1, blockingIssues: 0 });
+    expect(parsed.groups[0].url).toBe("https://www.facebook.com/groups/postlocal-synthetic-parents");
+    expect(parsed.groups[0].sourceFields?.["facebook group url"]).toBe(label);
+  });
+});
+
+describe("manual posting plan integrity", () => {
+  it("revalidates moved dates, duplicate windows and weekly limits without partially saving failed edits", () => {
+    const item = createPlanItem(buyer, { groupId: "grp_magnolia", windowId: "win_magnolia", date: "2026-12-01", kind: "verified", notes: "Keep this note" });
+    const other = createPlanItem(buyer, { groupId: "grp_magnolia", windowId: "win_magnolia", date: "2026-12-03", kind: "verified" });
+    expect(() => patchPlanItem(buyer, item.id, { revision: 1, date: "2026-12-02", notes: "Should not save" })).toThrowError(expect.objectContaining({ code: "outside_window" }));
+    expect(() => patchPlanItem(buyer, item.id, { revision: 1, date: other.date })).toThrowError(expect.objectContaining({ code: "duplicate" }));
+    expect(readStore().planItems.find((entry) => entry.id === item.id)).toMatchObject({ revision: 1, date: "2026-12-01", notes: "Keep this note" });
+
+    updateStore((store) => { store.groups.find((group) => group.id === "grp_magnolia")!.windows[0].maxPerWeek = 1; });
+    const previousWeek = createPlanItem(buyer, { groupId: "grp_magnolia", windowId: "win_magnolia", date: "2026-11-26", kind: "verified" });
+    expect(() => patchPlanItem(buyer, previousWeek.id, { revision: 1, date: "2026-12-03" })).toThrowError(expect.objectContaining({ code: "duplicate" }));
+    const next = patchPlanItem(buyer, item.id, { revision: 1, date: "2026-12-08", notes: "Next week" });
+    expect(next).toMatchObject({ revision: 2, date: "2026-12-08", notes: "Next week", timeZone: "America/Chicago" });
+    expect(() => patchPlanItem(buyer, previousWeek.id, { revision: 1, date: "2026-12-01" })).toThrowError(expect.objectContaining({ code: "frequency_limit" }));
+    expect(() => patchPlanItem(buyer, item.id, { revision: 1, notes: "Stale write" })).toThrowError(expect.objectContaining({ status: 409 }));
+  });
+
+  it("requires renewed restricted acknowledgment for rescheduling, respects entitlement, and prevents another business editing", () => {
+    updateStore((store) => { store.groups.find((group) => group.id === "grp_magnolia")!.promotionStatus = "restricted"; });
+    const item = createPlanItem(buyer, { groupId: "grp_magnolia", windowId: "win_magnolia", date: "2026-12-01", kind: "verified", acknowledgeConditions: true });
+    expect(() => patchPlanItem(buyer, item.id, { revision: 1, date: "2026-12-03" })).toThrowError(expect.objectContaining({ code: "needs_confirmation" }));
+    expect(() => patchPlanItem({ ...buyer, entitled: false }, item.id, { revision: 1, date: "2026-12-03", acknowledgeConditions: true })).toThrowError(expect.objectContaining({ status: 403 }));
+    const someoneElse = { ...buyer, business: { ...buyer.business!, id: "another-business" } };
+    expect(() => patchPlanItem(someoneElse, item.id, { revision: 1, notes: "Not mine" })).toThrowError(expect.objectContaining({ status: 404 }));
+    expect(patchPlanItem(buyer, item.id, { revision: 1, date: "2026-12-03", acknowledgeConditions: true })).toMatchObject({ revision: 2, date: "2026-12-03" });
+  });
+
+  it("uses today's evidence for future opportunities and flags plans when their rules change", () => {
+    expect(getOpportunities(buyer, "2027-03-02").items.some((item) => item.groupId === "grp_magnolia")).toBe(true);
+    expect(getHome(buyer, "2027-03-02").suggestions.some((item) => item.groupId === "grp_magnolia")).toBe(true);
+    const item = createPlanItem(buyer, { groupId: "grp_magnolia", windowId: "win_magnolia", date: "2026-12-03", kind: "verified" });
+    updateStore((store) => { store.groups.find((group) => group.id === "grp_magnolia")!.stale = true; });
+    expect(getPlan(buyer, item.date, item.date).items[0]).toMatchObject({ kindLabel: "Needs rule review", statusLabel: "Review required" });
+    expect(() => patchPlanItem(buyer, item.id, { revision: 1, date: "2026-12-08" })).toThrowError(expect.objectContaining({ code: "stale_evidence" }));
+    expect(isoDate.safeParse("2026-02-30").success).toBe(false);
+  });
+});
+
+describe("publisher evidence and correction history", () => {
+  it("requires evidence to publish and preserves both versions while rejecting a stale form", () => {
+    const input = verifiedInput();
+    input.sourceUrl = "";
+    expect(() => savePublisherGroup(publisher, "grp_magnolia", input)).toThrowError(expect.objectContaining({ code: "missing_evidence" }));
+    input.sourceUrl = "https://www.facebook.com/groups/marketmap.fixture.magnolia/about";
+    input.group.ruleSummary = "Reviewed current weekday rule.";
+    const saved = savePublisherGroup(publisher, "grp_magnolia", input);
+    expect(saved.fingerprint).not.toBe(input.fingerprint);
+    expect(saved.group.fixture).toBe(true);
+    expect(readStore().verificationLog?.at(-1)).toMatchObject({ sourceType: "group_rules", verifierId: publisher.user.id, after: { ruleSummary: "Reviewed current weekday rule." } });
+    expect(readStore().verificationLog?.at(-1)?.before.ruleSummary).not.toBe(saved.group.ruleSummary);
+    expect(() => savePublisherGroup(publisher, "grp_magnolia", input)).toThrowError(expect.objectContaining({ status: 409 }));
+    expect(() => getPublisherGroup(buyer, "grp_magnolia")).toThrowError(expect.objectContaining({ status: 403 }));
+  });
+
+  it("allows incomplete research saves but never promotes an unqualified record", () => {
+    const input = verifiedInput();
+    input.sourceType = "";
+    input.sourceUrl = "";
+    input.group.listingStatus = "review";
+    input.group.memberCount = null;
+    input.group.countCheckedOn = null;
+    const saved = savePublisherGroup(publisher, "grp_magnolia", input);
+    const publish = { ...input, fingerprint: saved.fingerprint, group: { ...input.group, listingStatus: "published" as const } };
+    expect(() => savePublisherGroup(publisher, "grp_magnolia", publish)).toThrowError(expect.objectContaining({ code: "undated_count" }));
+    expect(readStore().groups.find((group) => group.id === "grp_magnolia")?.listingStatus).toBe("review");
+  });
+
+  it("records correction resolution without duplicating it on retry", () => {
+    const correction = submitCorrection(buyer, "grp_magnolia", "Please check the current Tuesday posting window.");
+    const before = readStore().history.length;
+    resolveCorrection(publisher, correction.id, "Checked the rules and updated the posting window.");
+    resolveCorrection(publisher, correction.id, "Repeated request");
+    expect(readStore().corrections.find((item) => item.id === correction.id)?.status).toBe("reviewed");
+    expect(readStore().history).toHaveLength(before + 1);
+    expect(readStore().history.at(-1)?.text).toContain("Checked the rules");
+  });
+
+  it("filters business type independently from community type and keeps all-business listings available", () => {
+    updateStore((store) => {
+      const template = store.groups[0];
+      store.groups = [
+        { ...template, id: "parents", categories: ["Photography"], audience: "Moms / Parents" },
+        { ...template, id: "all", categories: ["All businesses"], audience: "General community" },
+        { ...template, id: "retail", categories: ["Retail"], audience: "Moms / Parents" },
+      ] as GroupListing[];
+    });
+    expect(listGroups(buyer, { category: "Photography" }).items.map((group) => group.id).sort()).toEqual(["all", "parents"]);
+    expect(listGroups(buyer, { category: "Photography", audience: "Moms / Parents" }).items.map((group) => group.id)).toEqual(["parents"]);
+    expect(listGroups(buyer, { category: "Photography" }).filterOptions.audiences).toContain("Moms / Parents");
+  });
+});

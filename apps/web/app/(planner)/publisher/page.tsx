@@ -1,8 +1,9 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentActor } from "@/lib/current";
 import { adminQueue, listStaff } from "@/lib/services";
 import { GroupCard } from "@/components/group-card";
-import { AdminManager, GroupDecision, PublisherActions } from "@/components/publisher";
+import { AdminManager, GroupDecision, PublisherActions, ResolveCorrection } from "@/components/publisher";
 
 export const metadata = { title: "Approvals" };
 
@@ -18,7 +19,7 @@ export default async function PublisherPage() {
       <header>
         <p className="eyebrow">{actor.user.role === "super_admin" ? "Super admin" : canApprove ? "Admin" : "Publisher"}</p>
         <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)" }}>Approvals</h1>
-        <p className="lede">New Facebook groups land here. Approve adds the group to the directory. It stays unverified until the rules are checked.</p>
+        <p className="lede">Review submitted groups, import research, and verify the evidence behind each listing. Approving a submission adds it to the directory with its rules still unverified.</p>
       </header>
       {canApprove ? (
         <section className="stack">
@@ -30,7 +31,7 @@ export default async function PublisherPage() {
           ) : (
             <div className="group-grid">
               {queue.pending.map((item) => (
-                <GroupCard key={item.id} id={item.id} name={item.name} meta={item.city} summary={item.note} status="unknown" statusLabel="Not verified" href={`/groups/${item.id}`} external={item.url}>
+                <GroupCard key={item.id} id={item.id} name={item.name} meta={item.city} summary={item.note} status="unknown" statusLabel="Not verified" href={`/publisher/groups/${item.id}`} external={item.url}>
                   <GroupDecision id={item.id} />
                 </GroupCard>
               ))}
@@ -45,7 +46,7 @@ export default async function PublisherPage() {
           <AdminManager people={staff.people} />
         </section>
       ) : null}
-      <details className="quiet-tools">
+      <details className="quiet-tools" open>
         <summary>Research tools</summary>
         <div className="stack">
           <PublisherActions />
@@ -54,28 +55,34 @@ export default async function PublisherPage() {
             {queue.queue.length === 0 ? <p className="muted">Nothing else is waiting.</p> : queue.queue.map((item) => (
               <article key={item.id} className="card flat split-line">
                 <div>
-                  <strong>{item.name}</strong>
+                  <strong><Link href={`/publisher/groups/${item.id}`}>{item.name}</Link></strong>
                   <p className="meta">{item.city}</p>
                 </div>
                 <span className="pill unknown">{item.reason}</span>
               </article>
             ))}
           </section>
-          <section className="card flat">
-            <h2>Workbook preview</h2>
-            <p>{queue.preview.accepted} rows could be staged. {queue.preview.skipped} blank rows skipped. Nothing publishes from a failed preview.</p>
-            {queue.preview.issues.length ? (
-              <ul>
-                {queue.preview.issues.map((issue) => <li key={`${issue.row}${issue.code}`}>Row {issue.row} · {issue.field} · {issue.message}</li>)}
-              </ul>
-            ) : null}
-          </section>
-          <section>
+          <section className="stack">
             <h2 className="serif">Open corrections</h2>
             {queue.corrections.length === 0 ? <p className="muted">No buyer corrections waiting.</p> : queue.corrections.map((item) => (
-              <p key={item.id}>{item.message}</p>
+              <article key={item.id} className="card flat stack">
+                <h3><Link href={`/publisher/groups/${item.groupId}`}>{item.groupName}</Link></h3>
+                <p>{item.message}</p>
+                <ResolveCorrection id={item.id} />
+              </article>
             ))}
           </section>
+          <details className="quiet-tools">
+            <summary>All group records ({queue.records.length})</summary>
+            <div className="stack">
+              {queue.records.length === 0 ? <p className="muted">Import a workbook or review a submission to add a group record.</p> : queue.records.map((item) => (
+                <article key={item.id} className="card flat split-line">
+                  <div><strong><Link href={`/publisher/groups/${item.id}`}>{item.name}</Link></strong><p className="meta">{item.city}</p></div>
+                  <Link className="btn ghost small" href={`/publisher/groups/${item.id}`}>Review record</Link>
+                </article>
+              ))}
+            </div>
+          </details>
           <section>
             <h2 className="serif">Edition log</h2>
             <ul>{queue.history.map((item) => <li key={item.id}>{item.at} — {item.text}</li>)}</ul>

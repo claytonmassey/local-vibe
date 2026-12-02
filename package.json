@@ -6,7 +6,7 @@
     "dev": "pnpm --filter @marketmap/web dev",
     "dev:mobile": "pnpm --filter @marketmap/mobile start",
     "build": "pnpm --filter @marketmap/web build",
-    "test": "pnpm --filter @marketmap/domain test",
+    "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "pnpm -r --if-present lint"
   }

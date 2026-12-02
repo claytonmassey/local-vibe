@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const isoDate = z.string().date("Enter a valid calendar date (YYYY-MM-DD).");
 
 export const signUpBody = z.object({
   name: z.string().trim().min(1, "Enter your name.").max(80),
@@ -40,6 +40,7 @@ export const patchPlanBody = z.object({
   status: z.enum(["planned", "done"]).optional(),
   notes: z.string().max(2000).optional(),
   date: isoDate.optional(),
+  acknowledgeConditions: z.boolean().optional(),
 });
 
 export const generateDraftBody = z.object({
@@ -87,6 +88,7 @@ export type WindowDto = {
   weekdays: number[];
   startLocal: string | null;
   endLocal: string | null;
+  timeZone: string;
   timeLabel: string;
   conditions: string;
   maxPerWeek: number;
@@ -126,6 +128,7 @@ export type PlanItemDto = {
   revision: number;
   date: string;
   timeLabel: string;
+  timeZone: string;
   kind: "verified" | "personal_reminder";
   kindLabel: string;
   status: "planned" | "done";

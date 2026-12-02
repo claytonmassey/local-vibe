@@ -3,6 +3,8 @@ import {
   addDays,
   addPlanItem,
   assessEligibility,
+  assessDirectoryQualification,
+  verifiedWindows,
   civilToday,
   civilWeekday,
   composeDraft,
@@ -13,13 +15,11 @@ import {
   opportunitiesForDate,
   startOfWeekMonday,
   themeForDate,
-  validateFacebookGroupRows,
   weekDates,
   weekdayShort,
   dayNumber,
   type GroupListing,
   type PlanDraft,
-  type WorkbookRow,
 } from "@marketmap/domain";
 import type {
   AssetDto,
@@ -54,6 +54,8 @@ import {
 } from "./accounts";
 import type { Business, Draft, PlanItem, Role, Store, User } from "./model";
 import { readStore, resetStore, updateStore } from "./store";
+import { parseGroupWorkbook } from "./workbook-import";
+import type { GroupVerificationInput } from "./verification";
 
 export type Actor = {
   user: User;
@@ -362,7 +364,7 @@ export function getHome(actor: Actor | null, date?: string): HomeDto {
   const week = weekDates(today);
   const drafts = current.business ? store.drafts.filter((item) => item.businessId === current.business!.id) : [];
   const todayItems = mine.filter((item) => item.date === today);
-  const suggestions = current.entitled ? opportunitiesForDate(published(store), today, mine.map(toPlanDraft)).map(toOpportunity) : [];
+  const suggestions = current.entitled ? opportunitiesForDate(published(store), today, mine.map(toPlanDraft), civilToday(ZONE)).map(toOpportunity) : [];
   const notices = noticesFor(store, current);
   return {
     greeting: greetingFor(zone),
@@ -414,6 +416,12 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   const store = readStore();
   const publisher = isStaff(current.user.role);
   let items = store.groups.filter((group) => (publisher && query.scope === "all" ? true : group.listingStatus === "published"));
+  const choices = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const filterOptions = {
+    cities: choices(items.map((group) => group.city)),
+    categories: choices(items.flatMap((group) => group.categories)),
+    audiences: choices(items.map((group) => group.audience)),
+  };
   const q = query.q?.trim().toLowerCase();
   if (q) items = items.filter((group) => `${group.name} ${group.city} ${group.ruleSummary}`.toLowerCase().includes(q));
   if (query.chip === "business_ads") items = items.filter((group) => group.audience === "business_ads");
@@ -425,9 +433,11 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   if (query.privacy) items = items.filter((group) => group.privacy === query.privacy);
   if (query.status) items = items.filter((group) => group.promotionStatus === query.status);
   if (query.locality) items = items.filter((group) => group.locality === query.locality);
-  if (query.category) items = items.filter((group) => group.categories.includes(query.category!));
+  if (query.category) items = items.filter((group) => group.categories.includes(query.category!) || group.categories.includes("All businesses"));
+  if (query.city) items = items.filter((group) => group.city === query.city);
+  if (query.audience) items = items.filter((group) => group.audience === query.audience);
   if (query.day) items = items.filter((group) => group.windows.some((window) => window.weekdays.includes(Number(query.day))));
-  if (query.membership === "under-5000") items = items.filter((group) => (group.memberCount ?? 0) < 5000);
+  if (query.membership === "under-5000") items = items.filter((group) => group.memberCount != null && group.memberCount < 5000);
   if (query.membership === "5000-15000") items = items.filter((group) => (group.memberCount ?? 0) >= 5000 && (group.memberCount ?? 0) < 15000);
   if (query.membership === "15000-plus") items = items.filter((group) => (group.memberCount ?? 0) >= 15000);
   items = [...items].sort((a, b) => (a.distanceMiles ?? 999) - (b.distanceMiles ?? 999));
@@ -436,6 +446,7 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
     items: items.map((group) => toGroup(store, group, current.business?.id ?? null, false)),
     added: added.map((group) => toGroup(store, group, current.business?.id ?? null, false)),
     total: items.length,
+    filterOptions,
     entitled: current.entitled || publisher,
   };
 }
@@ -470,7 +481,7 @@ export function getOpportunities(actor: Actor | null, date: string) {
   const business = requireBusiness(current);
   const store = readStore();
   const existing = store.planItems.filter((item) => item.businessId === business.id);
-  return { items: opportunitiesForDate(published(store), date, existing.map(toPlanDraft)).map(toOpportunity), theme: themeForDate(date) };
+  return { items: opportunitiesForDate(published(store), date, existing.map(toPlanDraft), civilToday(ZONE)).map(toOpportunity), theme: themeForDate(date) };
 }
 
 export function getCalendar(actor: Actor | null, from: string, to: string) {
@@ -506,6 +517,7 @@ export function createPlanItem(actor: Actor | null, input: {
       group,
       windowId: input.windowId,
       date: input.date,
+      asOf: civilToday(ZONE),
       kind: input.kind,
       acknowledgeConditions: input.acknowledgeConditions,
       existing: existing.map(toPlanDraft),
@@ -520,7 +532,7 @@ export function createPlanItem(actor: Actor | null, input: {
       date: input.date,
       startLocal: result.window?.startLocal ?? null,
       endLocal: result.window?.endLocal ?? null,
-      timeZone: business.timeZone,
+      timeZone: result.window?.timeZone ?? business.timeZone,
       kind: result.kind,
       status: "planned",
       notes: input.notes?.trim() ?? "",
@@ -531,23 +543,32 @@ export function createPlanItem(actor: Actor | null, input: {
   });
 }
 
-export function patchPlanItem(actor: Actor | null, id: string, input: { revision: number; status?: "planned" | "done"; notes?: string; date?: string }): PlanItemDto & { warning: string | null } {
+export function patchPlanItem(actor: Actor | null, id: string, input: { revision: number; status?: "planned" | "done"; notes?: string; date?: string; acknowledgeConditions?: boolean }): PlanItemDto & { warning: string | null } {
   const current = requireActor(actor);
   const business = requireBusiness(current);
   return updateStore((store) => {
     const item = store.planItems.find((entry) => entry.id === id && entry.businessId === business.id);
     if (!item) throw new ApiError(404, "not_found", "That plan item is no longer on your week.");
     if (item.revision !== input.revision) throw new ApiError(409, "stale_write", "This plan changed in another session. Reload it, then save again. Your other notes were kept.");
-    let warning: string | null = null;
+    const warning: string | null = null;
     if (input.date && input.date !== item.date) {
       const group = store.groups.find((entry) => entry.id === item.groupId);
-      const window = group?.windows.find((entry) => entry.id === item.windowId);
-      const stillVerified = window?.weekdays.includes(civilWeekday(input.date));
+      if (!group) throw new ApiError(404, "not_found", "That group is no longer available.");
+      if (item.kind === "verified") requireEntitled(current);
+      const result = addPlanItem({
+        group,
+        windowId: item.windowId,
+        date: input.date,
+        asOf: civilToday(ZONE),
+        kind: item.kind,
+        acknowledgeConditions: input.acknowledgeConditions,
+        existing: store.planItems.filter((entry) => entry.businessId === business.id && entry.id !== item.id).map(toPlanDraft),
+      });
+      if (!result.ok) throw new ApiError(422, result.code, result.message);
       item.date = input.date;
-      if (item.kind === "verified" && !stillVerified) {
-        item.kind = "personal_reminder";
-        warning = "That date is outside the verified window, so this became a personal reminder. Your notes are unchanged.";
-      }
+      item.startLocal = result.window?.startLocal ?? null;
+      item.endLocal = result.window?.endLocal ?? null;
+      item.timeZone = result.window?.timeZone ?? business.timeZone;
     }
     if (input.status) item.status = input.status;
     if (input.notes != null) item.notes = input.notes;
@@ -803,10 +824,85 @@ export function adminQueue(actor: Actor | null) {
                 ? "Promotion status unknown"
                 : group.listingStatus,
     })),
-    corrections: store.corrections.filter((item) => item.status === "open"),
+    records: store.groups.map((group) => ({ id: group.id, name: group.name, city: group.city })),
+    corrections: store.corrections.filter((item) => item.status === "open").map((item) => ({ ...item, groupName: store.groups.find((group) => group.id === item.groupId)?.name ?? "Saved group" })),
     history: store.history.filter((item) => item.groupId == null),
-    preview: validateFacebookGroupRows(sampleWorkbook()),
   };
+}
+
+export function getPublisherGroup(actor: Actor | null, id: string) {
+  const current = requireActor(actor);
+  requirePublisher(current);
+  const group = readStore().groups.find((item) => item.id === id);
+  if (!group) throw new ApiError(404, "not_found", "That group no longer exists.");
+  return { group, fingerprint: sha256(Buffer.from(JSON.stringify(group))) };
+}
+
+export function savePublisherGroup(actor: Actor | null, id: string, input: GroupVerificationInput) {
+  const current = requireActor(actor);
+  requirePublisher(current);
+  return updateStore((store) => {
+    const index = store.groups.findIndex((item) => item.id === id);
+    const previous = store.groups[index];
+    if (!previous) throw new ApiError(404, "not_found", "That group no longer exists.");
+    if (sha256(Buffer.from(JSON.stringify(previous))) !== input.fingerprint) {
+      throw new ApiError(409, "stale_write", "Another publisher changed this group. Reload the current record before saving.");
+    }
+    const url = facebookGroupUrl(input.group.url);
+    if (!url) throw new ApiError(422, "invalid_group_url", "Use the group's direct Facebook link.");
+    if (store.groups.some((item) => item.id !== id && item.url.toLowerCase().replace(/\/$/, "") === url.toLowerCase().replace(/\/$/, ""))) {
+      throw new ApiError(422, "duplicate_group", "That Facebook group already has a directory record.");
+    }
+    const today = civilToday(ZONE);
+    if ((input.group.countCheckedOn && input.group.countCheckedOn > today) || (input.group.evidenceDate && input.group.evidenceDate > today)) {
+      throw new ApiError(422, "future_evidence", "Verification dates cannot be in the future.");
+    }
+    const group: GroupListing = {
+      ...previous,
+      ...input.group,
+      url,
+      categories: [...new Set(input.group.categories)],
+      windows: input.group.windows.map((window) => ({ ...window, weekdays: [...new Set(window.weekdays)] })),
+      stale: false,
+      ambiguousRecurrence: null,
+      sourceFields: { ...previous.sourceFields, "evidence source type": input.sourceType, "evidence source url": input.sourceUrl },
+    };
+    if (new Set(group.windows.map((window) => window.id)).size !== group.windows.length || verifiedWindows(group).length !== group.windows.length) {
+      throw new ApiError(422, "invalid_windows", "Check each posting window's days, time range, timezone and frequency.");
+    }
+    if (group.listingStatus === "published") {
+      const qualification = assessDirectoryQualification(group, today);
+      if (!qualification.ok) throw new ApiError(422, qualification.code, qualification.message);
+      if (group.promotionStatus !== "unknown") {
+        if (!group.evidenceDate || !group.evidenceSummary.trim() || !input.sourceType || (!input.sourceUrl && input.sourceType !== "screenshot")) {
+          throw new ApiError(422, "missing_evidence", "Record the rule evidence, date checked, and its source before publishing this promotion status.");
+        }
+      }
+      if (group.promotionStatus === "confirmed_allowed" || group.promotionStatus === "restricted") {
+        const eligibility = assessEligibility(group, today, { acknowledgeConditions: true });
+        if (!eligibility.ok) throw new ApiError(422, eligibility.code, eligibility.message);
+      }
+    }
+    const before = structuredClone(previous);
+    store.groups[index] = group;
+    store.verificationLog ??= [];
+    store.verificationLog.push({ id: randomUUID(), groupId: id, checkedAt: new Date().toISOString(), verifierId: current.user.id, sourceType: input.sourceType, sourceUrl: input.sourceUrl, before, after: structuredClone(group) });
+    store.history.push({ id: randomUUID(), groupId: id, at: today, text: "Reviewed by " + current.user.email + ": " + group.promotionStatus + "; " + group.listingStatus + ". " + group.evidenceSummary });
+    return { group, fingerprint: sha256(Buffer.from(JSON.stringify(group))) };
+  });
+}
+
+export function resolveCorrection(actor: Actor | null, id: string, note: string) {
+  const current = requireActor(actor);
+  requirePublisher(current);
+  return updateStore((store) => {
+    const correction = store.corrections.find((item) => item.id === id);
+    if (!correction) throw new ApiError(404, "not_found", "That correction no longer exists.");
+    if (correction.status === "reviewed") return { id, status: correction.status };
+    correction.status = "reviewed";
+    store.history.push({ id: randomUUID(), groupId: correction.groupId, at: civilToday(ZONE), text: "Correction reviewed by " + current.user.email + ": " + note.trim() });
+    return { id, status: correction.status };
+  });
 }
 
 function memberSubmission(store: Store, groupId: string) {
@@ -904,18 +1000,32 @@ export async function revokeAdmin(actor: Actor | null, userId: string) {
   return { id: record.id, email: record.email, role: "buyer" as const };
 }
 
-export function commitImport(actor: Actor | null, commit: boolean) {
+export async function commitImport(actor: Actor | null, input: { bytes: Uint8Array; filename: string; commit: boolean; previewHash?: string }) {
   const current = requireActor(actor);
   requirePublisher(current);
-  const preview = validateFacebookGroupRows(sampleWorkbook());
-  if (!commit) return { preview, committed: false };
-  if (preview.issues.length) {
-    return updateStore((store) => {
-      store.history.push({ id: randomUUID(), groupId: null, at: civilToday(ZONE), text: "Import preview kept the batch in review because rows failed validation." });
-      return { preview, committed: false };
-    });
+  const { groups, preview } = await parseGroupWorkbook(input.bytes);
+  const previewHash = sha256(input.bytes);
+  if (!input.commit) return { preview, previewHash, committed: false };
+  if (input.previewHash !== previewHash) {
+    throw new ApiError(409, "preview_required", "Preview this exact workbook before importing it.");
   }
-  return { preview, committed: false };
+  if (preview.blockingIssues) return { preview, previewHash, committed: false };
+  return updateStore((store) => {
+    let inserted = 0;
+    let existing = 0;
+    for (const group of groups) {
+      if (store.groups.some((item) => item.url.toLowerCase().replace(/\/$/, "") === group.url.toLowerCase().replace(/\/$/, ""))) {
+        existing += 1;
+        continue;
+      }
+      if (store.groups.some((item) => item.id === group.id)) group.id = "import_" + randomUUID();
+      store.groups.push(group);
+      store.history.push({ id: randomUUID(), groupId: group.id, at: civilToday(ZONE), text: "Imported from " + input.filename + " by " + current.user.email + " for verification. No posting permission has been certified." });
+      inserted += 1;
+    }
+    store.history.push({ id: randomUUID(), groupId: null, at: civilToday(ZONE), text: "Imported " + inserted + " research records from " + input.filename + "; " + existing + " existing groups retained." });
+    return { preview, previewHash, committed: true, inserted, existing };
+  });
 }
 
 export function publishEdition(actor: Actor | null) {
@@ -923,9 +1033,11 @@ export function publishEdition(actor: Actor | null) {
   requirePublisher(current);
   return updateStore((store) => {
     store.edition.assets = [];
+    store.edition.publishedGroups = structuredClone(published(store));
     store.edition.status = "published";
-    const stamp = civilToday(ZONE).replace(/-/g, ".");
-    store.edition.version = `${stamp}-fixture`;
+    store.edition.publishedOn = civilToday(ZONE);
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    store.edition.version = `${stamp}-${randomUUID().slice(0, 8)}`;
     store.history.push({ id: randomUUID(), groupId: null, at: civilToday(ZONE), text: `Edition ${store.edition.version} marked ready. Files regenerate together on download.` });
     return { version: store.edition.version, status: store.edition.status };
   });
@@ -955,6 +1067,7 @@ function toWindow(window: GroupListing["windows"][number]): WindowDto {
     weekdays: window.weekdays,
     startLocal: window.startLocal,
     endLocal: window.endLocal,
+    timeZone: window.timeZone,
     timeLabel: timeLabel(window.startLocal, window.endLocal),
     conditions: window.conditions,
     maxPerWeek: window.maxPerWeek,
@@ -984,7 +1097,7 @@ function toGroup(store: Store, group: GroupListing, businessId: string | null, s
     evidenceDate: group.evidenceDate,
     evidenceSummary: group.evidenceSummary,
     confidence: group.confidence,
-    windows: group.windows.map(toWindow),
+    windows: verifiedWindows(group).map(toWindow),
     correction: group.correction,
     favorite,
     sample,
@@ -996,25 +1109,34 @@ function toGroup(store: Store, group: GroupListing, businessId: string | null, s
 function toPlanItem(store: Store, item: PlanItem): PlanItemDto {
   const group = store.groups.find((entry) => entry.id === item.groupId);
   const draft = store.drafts.filter((entry) => entry.planItemId === item.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-  const eligibility = group ? assessEligibility(group, item.date) : null;
+  const eligibility = group ? assessEligibility(group, civilToday(ZONE)) : null;
   const window = group?.windows.find((entry) => entry.id === item.windowId);
+  const currentWindow = group ? verifiedWindows(group).find((entry) => entry.id === item.windowId) : undefined;
   let conditions = window?.conditions || "";
-  if (item.kind === "verified" && eligibility && !eligibility.ok && eligibility.code !== "needs_confirmation") {
-    conditions = eligibility.message;
+  let reviewReason: string | null = null;
+  if (item.kind === "verified") {
+    if (!group) reviewReason = "This group is no longer in the directory. Check its current rules before posting.";
+    else if (eligibility && !eligibility.ok && eligibility.code !== "needs_confirmation") reviewReason = eligibility.message;
+    else if (!currentWindow || !currentWindow.weekdays.includes(civilWeekday(item.date))
+      || currentWindow.startLocal !== item.startLocal || currentWindow.endLocal !== item.endLocal || currentWindow.timeZone !== item.timeZone) {
+      reviewReason = "This posting window has changed. Review the group and reschedule before posting.";
+    }
+    if (reviewReason) conditions = [reviewReason, conditions].filter(Boolean).join(" ");
   }
   return {
     id: item.id,
     revision: item.revision,
     date: item.date,
+    timeZone: item.timeZone,
     timeLabel: timeLabel(item.startLocal, item.endLocal),
     kind: item.kind,
-    kindLabel: item.kind === "verified" ? "Verified slot" : "Personal reminder",
+    kindLabel: item.kind === "verified" ? reviewReason ? "Needs rule review" : "Verified slot" : "Personal reminder",
     status: item.status,
     groupId: item.groupId,
     groupName: group?.name ?? "Saved group",
     groupUrl: group?.url ?? "",
     promotionStatus: group?.promotionStatus ?? "unknown",
-    statusLabel: item.kind === "personal_reminder" ? "Personal reminder" : statusLabel(group?.promotionStatus ?? "unknown"),
+    statusLabel: item.kind === "personal_reminder" ? "Personal reminder" : reviewReason ? "Review required" : statusLabel(group?.promotionStatus ?? "unknown"),
     conditions,
     notes: item.notes,
     draftId: draft?.id ?? null,
@@ -1080,30 +1202,6 @@ function nthWeekday(year: number, month: number, weekday: number, nth: number): 
     cursor = addDays(cursor, 1);
   }
   return cursor;
-}
-
-function sampleWorkbook(): WorkbookRow[] {
-  return [
-    { rowNumber: 5, name: "", urlText: "" },
-    {
-      rowNumber: 6,
-      name: "Magnolia Community Businesses",
-      urlText: "https://facebook.com/groups/example",
-      linkTarget: "https://example.com/not-facebook",
-      promotion: "Yes",
-      memberCount: "15400",
-      zip: "77354",
-    },
-    {
-      rowNumber: 7,
-      name: "Klein Makers",
-      urlText: "https://facebook.com/groups/klein",
-      linkTarget: "https://facebook.com/groups/klein",
-      promotion: "Yes",
-      memberCount: "640",
-      zip: "77379",
-    },
-  ];
 }
 
 export function monthGrid(month: string) {

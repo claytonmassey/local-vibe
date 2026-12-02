@@ -1,3 +1,6 @@
+import { isFacebookGroupUrl } from "./eligibility";
+import { isIsoDate } from "./time";
+
 export type WorkbookRow = {
   rowNumber: number;
   name?: string;
@@ -33,12 +36,16 @@ export function validateFacebookGroupRows(rows: WorkbookRow[]): ImportPreview {
     if (!name) issues.push({ row: row.rowNumber, field: "name", code: "missing_name", message: "Group name is required." });
     const href = target || urlText;
     if (!href) issues.push({ row: row.rowNumber, field: "url", code: "missing_url", message: "A direct group link is required." });
-    if (target && urlText && hostOf(target) !== hostOf(urlText)) {
+    else if (!isFacebookGroupUrl(href)) {
+      issues.push({ row: row.rowNumber, field: "url", code: "invalid_group_url", message: "The hyperlink target must be a direct Facebook group link." });
+    }
+    const displayedUrl = parsedWebUrl(urlText);
+    if (target && displayedUrl && !sameDestination(displayedUrl, parsedWebUrl(target))) {
       issues.push({
         row: row.rowNumber,
         field: "url",
         code: "misleading_hyperlink",
-        message: "The visible link text and the hyperlink target point at different hosts.",
+        message: "The visible URL and the hyperlink target point at different destinations.",
       });
     }
     if (row.promotion && !["yes", "conditional", "no", ""].includes(row.promotion.trim().toLowerCase())) {
@@ -50,16 +57,16 @@ export function validateFacebookGroupRows(rows: WorkbookRow[]): ImportPreview {
       });
     }
     const count = row.memberCount?.trim();
-    if (count && !/^\d+$/.test(count)) {
+    if (count && (!/^\d+$/.test(count) || !Number.isSafeInteger(Number(count)))) {
       issues.push({ row: row.rowNumber, field: "memberCount", code: "bad_count", message: "Member count must be a whole number." });
     }
     const promotion = row.promotion?.trim().toLowerCase();
-    if ((promotion === "yes" || promotion === "conditional") && !row.countCheckedOn?.trim()) {
+    if ((promotion === "yes" || promotion === "conditional") && !isIsoDate(row.countCheckedOn?.trim() ?? "")) {
       issues.push({
         row: row.rowNumber,
         field: "countCheckedOn",
         code: "insufficient_evidence",
-        message: "A verified cell without a count date cannot be published.",
+        message: "A verified cell without a valid count date cannot be published.",
       });
     }
     if (row.zip && !/^\d{5}$/.test(row.zip.trim())) {
@@ -71,12 +78,20 @@ export function validateFacebookGroupRows(rows: WorkbookRow[]): ImportPreview {
   return { issues, accepted, skipped };
 }
 
-function hostOf(value: string): string {
+function parsedWebUrl(value: string): URL | null {
   try {
-    return new URL(value).host.replace(/^www\./, "");
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url : null;
   } catch {
-    return value;
+    return null;
   }
+}
+
+function sameDestination(displayed: URL, target: URL | null): boolean {
+  if (!target) return false;
+  const host = (url: URL) => url.hostname.replace(/^(www|m|mbasic|web)\./, "");
+  const path = (url: URL) => url.pathname.replace(/\/+$/, "").replace(/\/about$/i, "").toLowerCase();
+  return host(displayed) === host(target) && path(displayed) === path(target) && displayed.port === target.port;
 }
 
 export function mapPromotionCell(value: string): "confirmed_allowed" | "restricted" | "not_allowed" | "unknown" {

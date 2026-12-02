@@ -22,7 +22,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
         <h1 className="display" style={{ fontSize: "clamp(36px, 5vw, 52px)" }}>Find a local Facebook group.</h1>
         <AddGroupForm />
       </div>
-      <p className="lede">Fixture groups around Greater Magnolia are listed below. A group you add stays marked not verified until it is approved. Preview v{PREVIEW_VERSION}.</p>
+      <p className="lede">Browse local groups and their posting rules. A group you add stays marked not verified until its rules are checked. Preview v{PREVIEW_VERSION}.</p>
       {!result.entitled ? <p className="notice info">The directory below is the fixture preview. The downloadable files still unlock at checkout. <Link href="/library">Library</Link></p> : null}
       <div className="chips" style={{ marginTop: 16 }}>
         {[
@@ -34,8 +34,26 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           <Link key={value} href={hrefWith(query, { chip: value === "all" ? undefined : value })} aria-current={chip === value ? "page" : undefined}>{label}</Link>
         ))}
       </div>
-      <form className="filters" action="/groups">
+      <form className="filters directory-filters" action="/groups">
         <label className="field"><span>Search</span><input name="q" defaultValue={query.q} placeholder="Name, city or keyword" /></label>
+        <label className="field"><span>Location</span>
+          <select name="city" defaultValue={query.city || ""}>
+            <option value="">Any location</option>
+            {result.filterOptions.cities.map((city) => <option key={city} value={city}>{city}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Business category</span>
+          <select name="category" defaultValue={query.category || ""}>
+            <option value="">Any business category</option>
+            {result.filterOptions.categories.map((category) => <option key={category} value={category}>{category}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Community / audience type</span>
+          <select name="audience" defaultValue={query.audience || ""}>
+            <option value="">Any community type</option>
+            {result.filterOptions.audiences.map((audience) => <option key={audience} value={audience}>{audienceLabel(audience)}</option>)}
+          </select>
+        </label>
         <label className="field"><span>Status</span>
           <select name="status" defaultValue={query.status || ""}>
             <option value="">Any status</option>
@@ -68,8 +86,12 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           </select>
         </label>
         {query.chip ? <input type="hidden" name="chip" value={query.chip} /> : null}
-        <button className="btn primary">Apply</button>
+        <div className="btn-row">
+          <button className="btn primary">Apply filters</button>
+          <Link className="btn ghost" href="/groups">Clear filters</Link>
+        </div>
       </form>
+      <p className="meta">Business category describes who may promote. Community type describes the group’s audience; check its rules for eligibility.</p>
       <p className="meta">{result.total} {result.total === 1 ? "group" : "groups"}</p>
       {result.items.length === 0 && result.added.length === 0 ? <div className="empty"><h2>No groups match</h2><p>Clear a filter or search a town in the edition.</p></div> : (
         <div className="group-grid">
@@ -88,13 +110,20 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
               href={`/groups/${group.id}`}
               external={group.url}
             >
-              <p className="meta">{group.windows.map((window) => window.timeLabel).join(" · ") || "No verified window"}</p>
+              {group.fixture ? <p className="meta"><strong>Fixture listing · demonstration data</strong></p> : null}
+              <p className="meta"><strong>Business categories:</strong> {group.categories.join(", ") || "Unknown"}</p>
+              <p className="meta"><strong>Community:</strong> {audienceLabel(group.audience)}</p>
+              <p className="meta">{group.windows.map((window) => `${window.weekdays.map((day) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]).join(", ")}: ${window.timeLabel}`).join(" · ") || "No verified window"}</p>
             </GroupCard>
           ))}
         </div>
       )}
     </div>
   );
+}
+
+function audienceLabel(value: string) {
+  return value.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase()) || "Unknown";
 }
 
 function hrefWith(query: Record<string, string | undefined>, patch: Record<string, string | undefined>) {

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, civilToday, civilWeekday } from "@marketmap/domain";
 import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
-import { Pressable, ScrollView, Text } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { GroupCardDto } from "@marketmap/contracts";
 import { api } from "@/lib/api";
@@ -13,13 +13,26 @@ export default function GroupDetail() {
   const [group, setGroup] = useState<GroupCardDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const load = useCallback(() => {
+  const [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({});
+  const [adding, setAdding] = useState<string | null>(null);
+  const pendingAdd = useRef(false);
+  const requestNumber = useRef(0);
+  const load = useCallback(async () => {
     if (!id) return;
-    api.group(id).then(setGroup).catch((err) => setError(err instanceof Error ? err.message : "Could not open the group."));
+    const request = ++requestNumber.current;
+    setError(null);
+    try {
+      const next = await api.group(id);
+      if (request === requestNumber.current) setGroup(next);
+    } catch (err) {
+      if (request === requestNumber.current) setError(err instanceof Error ? err.message : "Could not open the group.");
+    }
   }, [id]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    setGroup(null); setAcknowledged({}); setMessage(null); void load();
+    return () => { requestNumber.current += 1; };
+  }, [load]);
 
-  const today = civilToday("America/Chicago");
   return (
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
@@ -29,9 +42,13 @@ export default function GroupDetail() {
           {group ? (
             <>
               <Text style={{ fontFamily: serif, fontSize: 36, lineHeight: 40, marginTop: 8 }}>{group.name}</Text>
+              {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700", marginVertical: 8 }}>Fixture listing · demonstration data</Text> : null}
               <Pill label={group.statusLabel} tone={group.promotionStatus} />
               <Text style={{ marginVertical: 10 }}>{group.ruleSummary}</Text>
               <Text style={{ color: colors.muted }}>{group.city} · {group.distanceLabel}</Text>
+              <Text style={{ color: colors.muted }}>Business categories: {group.categories.join(", ") || "Unknown"}</Text>
+              <Text style={{ color: colors.muted }}>Community / audience: {label(group.audience) || "Unknown"}</Text>
+              <Text style={{ color: colors.muted }}>Rules checked: {group.evidenceDate || "Unknown"}</Text>
               <Text style={{ color: colors.muted, marginBottom: 8 }}>{group.evidenceSummary}</Text>
               {group.correction ? <Text style={{ backgroundColor: "#f6ead0", padding: 12, borderRadius: 12 }}>{group.correction}</Text> : null}
               {group.url ? <Button label="Open group" onPress={() => Linking.openURL(group.url)} /> : <Text>The direct link is part of the paid edition.</Text>}
@@ -45,19 +62,41 @@ export default function GroupDetail() {
                 }
               }} />
               {group.windows.map((window) => {
-                const date = nextMatching(today, window.weekdays);
+                const timeZone = window.timeZone || "America/Chicago";
+                const date = nextMatching(civilToday(timeZone), window.weekdays);
+                const restricted = group.promotionStatus === "restricted";
+                const acknowledgmentKey = JSON.stringify([group.id, window.id, group.evidenceDate, window.weekdays, window.startLocal, window.endLocal, timeZone, window.maxPerWeek, window.conditions]);
+                const accepted = acknowledged[acknowledgmentKey] === true;
+                const canAdd = group.promotionStatus === "confirmed_allowed" || restricted;
                 return (
                 <Card key={window.id}>
                   <Text style={{ fontFamily: serif, fontSize: 22 }}>{window.timeLabel}</Text>
+                  <Text style={{ color: colors.muted }}>{window.weekdays.map((day) => ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][day]).join(", ")} · {timeZone}</Text>
+                  <Text style={{ color: colors.muted }}>Up to {window.maxPerWeek} {window.maxPerWeek === 1 ? "post" : "posts"} per week</Text>
                   <Text>{window.conditions}</Text>
-                  <Button label={`Add ${date}`} onPress={async () => {
+                  {restricted ? (
+                    <Pressable accessibilityRole="checkbox" accessibilityLabel="I understand this group’s posting conditions and will post manually" accessibilityState={{ checked: accepted, disabled: adding !== null }} disabled={adding !== null} onPress={() => setAcknowledged((current) => ({ ...current, [acknowledgmentKey]: !accepted }))} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: 12, minHeight: 44 }}>
+                      <View style={{ width: 24, height: 24, borderRadius: 5, borderWidth: 1, borderColor: colors.forest, backgroundColor: accepted ? colors.forest : "white", alignItems: "center", justifyContent: "center" }}>
+                        {accepted ? <Text style={{ color: "white", fontWeight: "700" }}>✓</Text> : null}
+                      </View>
+                      <Text style={{ flex: 1, color: colors.ink }}>I understand this group’s posting conditions. I’ll post manually.</Text>
+                    </Pressable>
+                  ) : null}
+                  {canAdd ? <Button label={adding === window.id ? "Adding…" : `Add ${date}`} disabled={adding !== null || (restricted && !accepted)} onPress={async () => {
+                    if (pendingAdd.current || (restricted && !accepted)) return;
+                    pendingAdd.current = true;
+                    setAdding(window.id);
+                    setMessage(null);
                     try {
-                      await api.addPlanItem({ groupId: group.id, windowId: window.id, date, kind: "verified", acknowledgeConditions: group.promotionStatus === "restricted" });
+                      await api.addPlanItem({ groupId: group.id, windowId: window.id, date, kind: "verified", acknowledgeConditions: accepted });
                       router.push({ pathname: "/today", params: { date } });
                     } catch (err) {
                       setMessage(err instanceof Error ? err.message : "That slot could not be added.");
+                    } finally {
+                      pendingAdd.current = false;
+                      setAdding(null);
                     }
-                  }} />
+                  }} /> : <Text style={{ color: colors.muted, marginTop: 8 }}>This group does not currently have verified promotion permission.</Text>}
                 </Card>
                 );
               })}
@@ -68,6 +107,10 @@ export default function GroupDetail() {
       </SafeAreaView>
     </Screen>
   );
+}
+
+function label(value: string): string {
+  return value.replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 function nextMatching(from: string, weekdays: number[]): string {
