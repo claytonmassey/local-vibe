@@ -19,6 +19,10 @@ export default async function LoginPage() {
       <main style={{ maxWidth: 440, margin: "12px auto 64px" }}>
         <SignInForm mode="signin" />
       </main>
+      <footer className="site-footer">
+        <Link href="/privacy">Privacy</Link>
+        <Link href="/terms">Terms</Link>
+      </footer>
     </div>
   );
 }

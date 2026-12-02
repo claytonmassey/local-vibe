@@ -58,7 +58,8 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
   if (cached?.page.name && Date.now() - cached.at < 30 * 60 * 1000) return cached.page;
   let sawPage = false;
   let sawLogin = false;
-  for (const agent of [PAGE_AGENT, CRAWLER]) {
+  const agents = process.env.VERCEL ? [PAGE_AGENT] : [PAGE_AGENT, CRAWLER];
+  for (const agent of agents) {
     const html = await fetchHtml(url, agent);
     if (!html) continue;
     sawPage = true;
@@ -71,8 +72,9 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
     pageCache.set(url, { at: Date.now(), page });
     return page;
   }
-  const fallback = await readMicrolink(url);
-  if (fallback?.name) {
+  for (const extra of [readGraph, readMicrolink]) {
+    const fallback = await extra(url);
+    if (!fallback?.name) continue;
     const page = { url, ...fallback, version: PREVIEW_VERSION, reach: "group" as const };
     pageCache.set(url, { at: Date.now(), page });
     return page;
@@ -176,6 +178,38 @@ async function fetchHtml(url: string, userAgent: string): Promise<string> {
     return (await response.text()).slice(0, 500_000);
   } catch {
     return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readGraph(url: string): Promise<Pick<GroupPagePreview, "name" | "city" | "about" | "image"> | null> {
+  const id = process.env.FACEBOOK_APP_ID?.trim();
+  const secret = process.env.FACEBOOK_APP_SECRET?.trim();
+  if (!id || !secret) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const endpoint = new URL("https://graph.facebook.com/v21.0/");
+    endpoint.searchParams.set("id", url);
+    endpoint.searchParams.set("scrape", "true");
+    endpoint.searchParams.set("fields", "title,description,image");
+    endpoint.searchParams.set("access_token", `${id}|${secret}`);
+    const response = await fetch(endpoint, { method: "POST", signal: controller.signal, cache: "no-store" });
+    if (!response.ok) return null;
+    const body = await response.json() as {
+      title?: string | null;
+      description?: string | null;
+      image?: { url?: string | null } | Array<{ url?: string | null }> | null;
+      og_object?: { title?: string | null; description?: string | null } | null;
+    };
+    const name = cleanName(body.title ?? body.og_object?.title ?? null);
+    if (!name) return null;
+    const about = cleanAbout(body.description ?? body.og_object?.description ?? null);
+    const rawImage = Array.isArray(body.image) ? body.image[0]?.url : body.image?.url;
+    return { name, about, city: cityFrom(name) ?? cityFrom(about ?? ""), image: safeImageUrl(rawImage ?? null) };
+  } catch {
+    return null;
   } finally {
     clearTimeout(timer);
   }

@@ -337,7 +337,7 @@ export function AddGroupForm() {
       const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", !picked.current && page.image ? "cover photo" : ""].filter(Boolean);
       if (!page.name && !page.image) {
         const why = page.reach === "login"
-          ? "The request reached Facebook. Facebook sent a login page, so the name and cover were not in it."
+          ? "The request reached Facebook. This server received the login page, so the name and cover were not in it. A Facebook app id and secret on the server let Vercel read the public page."
           : "The request did not get the group page back.";
         setHint(`${why} Add the name, town, and a cover photo. ${stamp}`);
         return;

@@ -30,6 +30,7 @@ export default async function MorePage() {
       <section className="card flat">
         <h2>Support</h2>
         <p>Corrections from a group page land in the publisher queue. Email {edition.supportEmail}.</p>
+        <p><Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link></p>
         <p className="meta">Native reminders are saved as a preference and are not delivered in this release.</p>
       </section>
       <SignOutButton />

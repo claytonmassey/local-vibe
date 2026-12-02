@@ -76,8 +76,8 @@ export default async function LandingPage() {
         </div>
       </section>
       <footer className="site-footer">
-        <span className="muted">Support · support@postlocal.example</span>
-        <span className="muted">Posting still happens on Facebook.</span>
+        <span className="muted">Support · {edition.supportEmail}</span>
+        <span className="muted"><Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link></span>
       </footer>
     </div>
   );
