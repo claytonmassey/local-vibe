@@ -10,6 +10,7 @@ export type GroupPagePreview = {
 };
 
 const PAGE_AGENT = "PostLocal/1.0";
+const CRAWLER = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
 
 const STATES = [
   "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DC", "DE", "FL", "GA", "HI", "IA", "ID", "IL", "IN", "KS", "KY", "LA", "MA", "MD", "ME", "MI", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NH", "NJ", "NM", "NV", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VA", "VT", "WA", "WI", "WV", "WY",
@@ -51,11 +52,21 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
   const url = facebookGroupUrl(rawUrl);
   if (!url) throw new ApiError(422, "invalid_input", "Paste a facebook.com/groups link.");
   const cached = pageCache.get(url);
-  const maxAge = cached?.page.name ? 30 * 60 * 1000 : 60 * 1000;
-  if (cached && Date.now() - cached.at < maxAge) return cached.page;
-  const page = { url, ...parseGroupPage(await fetchHtml(url)) };
-  pageCache.set(url, { at: Date.now(), page });
-  return page;
+  if (cached?.page.name && Date.now() - cached.at < 30 * 60 * 1000) return cached.page;
+  for (const agent of [PAGE_AGENT, CRAWLER]) {
+    const parsed = parseGroupPage(await fetchHtml(url, agent));
+    if (!parsed.name) continue;
+    const page = { url, ...parsed };
+    pageCache.set(url, { at: Date.now(), page });
+    return page;
+  }
+  const fallback = await readMicrolink(url);
+  if (fallback?.name) {
+    const page = { url, ...fallback };
+    pageCache.set(url, { at: Date.now(), page });
+    return page;
+  }
+  return { url, name: null, city: null, about: null, image: null };
 }
 
 function titleText(html: string): string | null {
@@ -96,7 +107,7 @@ function cleanName(raw: string | null): string | null {
 function cleanAbout(raw: string | null): string | null {
   if (!raw) return null;
   let text = raw.replace(/\s+/g, " ").replace(/See posts, photos and more on Facebook\.?/gi, "").trim();
-  if (text.length < 12) return null;
+  if (text.length < 12 || /log in to facebook|scan the qr code|create new account/i.test(text)) return null;
   if (text.length > 500) text = `${text.slice(0, 497).trimEnd()}…`;
   return text;
 }
@@ -124,16 +135,16 @@ function decodeEntities(value: string): string {
     .replace(/&amp;/g, "&");
 }
 
-async function fetchHtml(url: string): Promise<string> {
+async function fetchHtml(url: string, userAgent: string): Promise<string> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 4500);
   try {
     const response = await fetch(url, {
       signal: controller.signal,
       redirect: "follow",
       cache: "no-store",
       headers: {
-        "user-agent": PAGE_AGENT,
+        "user-agent": userAgent,
         accept: "text/html,application/xhtml+xml",
         "accept-language": "en-US,en;q=0.9",
       },
@@ -142,6 +153,34 @@ async function fetchHtml(url: string): Promise<string> {
     return (await response.text()).slice(0, 500_000);
   } catch {
     return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readMicrolink(url: string): Promise<Omit<GroupPagePreview, "url"> | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const endpoint = new URL("https://api.microlink.io/");
+    endpoint.searchParams.set("url", url);
+    endpoint.searchParams.set("filter", "title,description,image");
+    const response = await fetch(endpoint, {
+      signal: controller.signal,
+      cache: "no-store",
+      headers: { accept: "application/json", "user-agent": PAGE_AGENT },
+    });
+    if (!response.ok) return null;
+    const body = await response.json() as { data?: { title?: string | null; description?: string | null; image?: string | { url?: string | null } | null } };
+    const data = body.data;
+    if (!data) return null;
+    const name = cleanName(data.title ?? null);
+    if (!name) return null;
+    const about = cleanAbout(data.description ?? null);
+    const rawImage = typeof data.image === "string" ? data.image : data.image?.url;
+    return { name, about, city: cityFrom(name) ?? cityFrom(about ?? ""), image: safeImageUrl(rawImage ?? null) };
+  } catch {
+    return null;
   } finally {
     clearTimeout(timer);
   }
