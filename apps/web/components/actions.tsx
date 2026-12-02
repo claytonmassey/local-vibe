@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 async function send(path: string, init?: RequestInit) {
   const response = await fetch(path, {
@@ -279,33 +279,96 @@ export function FavoriteButton({ groupId, favorite }: { groupId: string; favorit
   );
 }
 
+const groupLink = /(?:facebook|fb)\.com\/groups\/[^/?#\s]+/i;
+
 export function AddGroupForm() {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
+  const filled = useRef({ name: "", city: "", note: "" });
+  const request = useRef(0);
+  const [url, setUrl] = useState("");
+  const [name, setName] = useState("");
+  const [city, setCity] = useState("");
+  const [note, setNote] = useState("");
+  const [hint, setHint] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    const trimmed = url.trim();
+    if (!groupLink.test(trimmed)) return;
+    const ticket = ++request.current;
+    const timer = window.setTimeout(() => {
+      void readLink(trimmed, ticket);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [url]);
+
+  function keepOrFill(current: string, previous: string, next: string | null) {
+    if (!next) return current;
+    if (current === "" || current === previous) return next;
+    return current;
+  }
+
+  async function readLink(value: string, ticket: number) {
+    setReading(true);
+    setHint(null);
+    try {
+      const page = await send("/api/v1/groups/preview", {
+        method: "POST",
+        body: JSON.stringify({ url: value }),
+      }) as { name: string | null; city: string | null; about: string | null };
+      if (ticket !== request.current) return;
+      const previous = filled.current;
+      setName((current) => keepOrFill(current, previous.name, page.name));
+      setCity((current) => keepOrFill(current, previous.city, page.city));
+      setNote((current) => keepOrFill(current, previous.note, page.about));
+      filled.current = {
+        name: page.name ?? previous.name,
+        city: page.city ?? previous.city,
+        note: page.about ?? previous.note,
+      };
+      const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : ""].filter(Boolean);
+      setHint(parts.length
+        ? `Filled the ${parts.join(", ")} from the public Facebook page. Change anything before you add it.`
+        : "Facebook did not share a public name for that link. Add the name and town yourself.");
+    } catch (err) {
+      if (ticket !== request.current) return;
+      setHint(err instanceof Error ? err.message : "Could not read that link. You can still fill the form.");
+    } finally {
+      if (ticket === request.current) setReading(false);
+    }
+  }
+
+  function clearForm() {
+    request.current += 1;
+    filled.current = { name: "", city: "", note: "" };
+    setUrl("");
+    setName("");
+    setCity("");
+    setNote("");
+    setHint(null);
+    setReading(false);
+    setError(null);
+  }
+
   return (
     <>
       <button type="button" className="btn primary" onClick={() => dialog.current?.showModal()}>Add a group</button>
-      <dialog className="modal" ref={dialog} aria-labelledby="add-group-title" onClose={() => setError(null)}>
+      <dialog className="modal group-modal" ref={dialog} aria-labelledby="add-group-title" onClose={() => setError(null)}>
         <form
           className="stack"
           onSubmit={async (event) => {
             event.preventDefault();
-            const form = new FormData(event.currentTarget);
             setError(null);
             setPending(true);
             try {
               await send("/api/v1/groups", {
                 method: "POST",
-                body: JSON.stringify({
-                  name: form.get("name"),
-                  url: form.get("url"),
-                  city: form.get("city"),
-                  note: form.get("note") || "",
-                }),
+                body: JSON.stringify({ name, url, city, note }),
               });
-              event.currentTarget.reset();
+              clearForm();
               dialog.current?.close();
               router.refresh();
             } catch (err) {
@@ -319,11 +382,25 @@ export function AddGroupForm() {
             <h2 id="add-group-title" className="serif" style={{ fontSize: 28, margin: 0 }}>Add a Facebook group</h2>
             <button type="button" className="nav-toggle" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
           </div>
-          <p className="meta">It goes into the directory as not verified. Promo rules are checked before it can become a posting slot.</p>
-          <label className="field"><span>Group name</span><input name="name" required minLength={2} placeholder="Magnolia Makers" /></label>
-          <label className="field"><span>Facebook link</span><input name="url" required type="url" placeholder="https://www.facebook.com/groups/…" /></label>
-          <label className="field"><span>Town</span><input name="city" required minLength={2} placeholder="Magnolia" /></label>
-          <label className="field"><span>What you know about the rules, optional</span><textarea name="note" placeholder="Promo day, link limits, or anything a publisher should check." /></label>
+          <p className="meta">Paste the group link and the public name and about will fill in. It stays not verified until an admin approves it.</p>
+          <label className="field">
+            <span>Facebook link</span>
+            <input
+              name="url"
+              required
+              value={url}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="https://www.facebook.com/groups/…"
+              onChange={(event) => setUrl(event.target.value)}
+            />
+          </label>
+          {reading ? <p className="meta">Reading the Facebook page…</p> : null}
+          {hint ? <p className="meta">{hint}</p> : null}
+          <label className="field"><span>Group name</span><input name="name" required minLength={2} value={name} placeholder="Magnolia Makers" onChange={(event) => setName(event.target.value)} /></label>
+          <label className="field"><span>Town</span><input name="city" required minLength={2} value={city} placeholder="Magnolia" onChange={(event) => setCity(event.target.value)} /></label>
+          <label className="field"><span>About and rules, optional</span><textarea name="note" value={note} placeholder="Filled from the page when Facebook shares it. Add promo days or anything else a publisher should check." onChange={(event) => setNote(event.target.value)} /></label>
           <button className="btn primary" disabled={pending}>{pending ? "Adding…" : "Add group"}</button>
           {error ? <p className="error" role="alert">{error}</p> : null}
         </form>

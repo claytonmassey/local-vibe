@@ -76,6 +76,7 @@ dialog.modal {
   color: var(--ink);
   box-shadow: 0 24px 60px rgba(27, 42, 34, 0.18);
 }
+dialog.modal.group-modal { width: min(560px, calc(100% - 32px)); }
 dialog.modal::backdrop { background: rgba(27, 42, 34, 0.45); }
 .shell { min-height: 100vh; }
 .sidebar {
@@ -302,6 +303,43 @@ dialog.modal::backdrop { background: rgba(27, 42, 34, 0.45); }
 .quiet-tools { border-top: 1px solid var(--line); padding-top: 14px; }
 .quiet-tools summary { cursor: pointer; color: var(--muted); font-weight: 650; }
 .quiet-tools .stack { margin-top: 14px; }
+.admin-panel { display: grid; gap: 18px; }
+.admin-add { display: grid; gap: 12px; padding-top: 4px; border-top: 1px solid var(--line); }
+.admin-add h3 { margin: 8px 0 0; font-family: var(--serif); font-size: 28px; font-weight: 520; }
+.person-list { display: grid; gap: 8px; }
+.person-row, .person-pick {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+}
+.person-row { grid-template-columns: auto minmax(0, 1fr) auto auto; padding: 4px 0; }
+.person-pick {
+  grid-template-columns: auto auto minmax(0, 1fr);
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  cursor: pointer;
+}
+.person-pick.on { border-color: var(--forest); background: #e7efe8; }
+.person-pick strong, .person-row strong { display: block; }
+.person-pick .meta, .person-row .meta { display: block; }
+.person-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: #e7efe8;
+  color: var(--forest);
+  display: grid;
+  place-items: center;
+  font-weight: 680;
+}
+.person-pick.on .person-mark { background: white; }
+.btn.small { min-height: 34px; padding: 0 12px; }
+@media (max-width: 720px) {
+  .person-row { grid-template-columns: auto minmax(0, 1fr); }
+  .person-row .pill, .person-row .btn { grid-column: 2; justify-self: start; }
+}
 .item { display: grid; gap: 8px; }
 .item header, .split-line { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
 .meta { color: var(--muted); font-size: 14px; margin: 0; }

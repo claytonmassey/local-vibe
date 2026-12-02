@@ -9,7 +9,7 @@ export const signUpBody = z.object({
 });
 
 export const grantAdminBody = z.object({
-  email: z.string().trim().email("Enter the person's email."),
+  userIds: z.array(z.string().trim().min(1)).min(1, "Select at least one account.").max(30),
 });
 
 export const signInBody = z.object({
@@ -60,6 +60,10 @@ export const favoriteBody = z.object({ groupId: z.string().min(1) });
 export const correctionBody = z.object({
   groupId: z.string().min(1),
   message: z.string().min(8).max(2000),
+});
+
+export const previewGroupBody = z.object({
+  url: z.string().trim().min(12, "Paste the Facebook group link.").max(400),
 });
 
 export const submitGroupBody = z.object({

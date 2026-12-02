@@ -1,0 +1,137 @@
+import { ApiError } from "./errors";
+
+export type GroupPagePreview = {
+  url: string;
+  name: string | null;
+  city: string | null;
+  about: string | null;
+};
+
+const CRAWLER = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
+
+const STATES = [
+  "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DC", "DE", "FL", "GA", "HI", "IA", "ID", "IL", "IN", "KS", "KY", "LA", "MA", "MD", "ME", "MI", "MN", "MO", "MS", "MT", "NC", "ND", "NE", "NH", "NJ", "NM", "NV", "NY", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VA", "VT", "WA", "WI", "WV", "WY",
+  "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut", "Delaware", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota", "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire", "New Jersey", "New Mexico", "New York", "North Carolina", "North Dakota", "Ohio", "Oklahoma", "Oregon", "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas", "Utah", "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming",
+];
+
+const SKIP_CITY = new Set(["facebook", "group", "groups", "public", "private", "welcome", "please", "read", "rules", "post", "posts", "about", "join", "see", "all"]);
+const NOT_A_PLACE = new Set(["makers", "buy", "sell", "trade", "community", "group", "groups", "neighbors", "neighbourhood", "neighborhood", "moms", "dads", "parents", "market", "deals", "classifieds", "swap", "yard", "sale", "business", "network", "board", "chat", "friends", "residents", "homeowners", "hoa", "club", "local", "area", "county", "page"]);
+
+export function facebookGroupUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.replace(/^(www|m|mbasic)\./, "").toLowerCase();
+  if (host !== "facebook.com" && host !== "fb.com") return null;
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  if (parts[0]?.toLowerCase() !== "groups" || !parts[1]) return null;
+  const slug = decodeURIComponent(parts[1]).replace(/\/+$/, "");
+  if (!slug || slug === "feed") return null;
+  return `https://www.facebook.com/groups/${slug}`;
+}
+
+export function parseGroupPage(html: string): Omit<GroupPagePreview, "url"> {
+  const name = cleanName(metaContent(html, "og:title") ?? titleText(html));
+  const about = cleanAbout(metaContent(html, "og:description") ?? metaContent(html, "description"));
+  const city = cityFrom(name ?? "") ?? cityFrom(about ?? "");
+  return { name, city, about };
+}
+
+const pageCache = new Map<string, { at: number; page: GroupPagePreview }>();
+
+export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
+  const url = facebookGroupUrl(rawUrl);
+  if (!url) throw new ApiError(422, "invalid_input", "Paste a facebook.com/groups link.");
+  const cached = pageCache.get(url);
+  const maxAge = cached?.page.name ? 30 * 60 * 1000 : 60 * 1000;
+  if (cached && Date.now() - cached.at < maxAge) return cached.page;
+  const page = { url, ...parseGroupPage(await fetchHtml(url)) };
+  pageCache.set(url, { at: Date.now(), page });
+  return page;
+}
+
+function titleText(html: string): string | null {
+  const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  return match ? decodeEntities(match[1]) : null;
+}
+
+function metaContent(html: string, key: string): string | null {
+  const tags = html.match(/<meta\b[^>]*>/gi) ?? [];
+  const wanted = key.toLowerCase();
+  for (const tag of tags) {
+    const attrs = new Map<string, string>();
+    for (const match of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+      attrs.set(match[1].toLowerCase(), decodeEntities(match[2] ?? match[3] ?? ""));
+    }
+    const prop = (attrs.get("property") || attrs.get("name") || "").toLowerCase();
+    const content = attrs.get("content")?.trim();
+    if (prop === wanted && content) return content;
+  }
+  return null;
+}
+
+function cleanName(raw: string | null): string | null {
+  if (!raw) return null;
+  const name = raw.replace(/\s+/g, " ").replace(/\s*[|–—-]\s*Facebook\s*$/i, "").trim();
+  if (name.length < 2 || /^(facebook|error|log in|login)$/i.test(name)) return null;
+  return name.slice(0, 120);
+}
+
+function cleanAbout(raw: string | null): string | null {
+  if (!raw) return null;
+  let text = raw.replace(/\s+/g, " ").replace(/See posts, photos and more on Facebook\.?/gi, "").trim();
+  if (text.length < 12) return null;
+  if (text.length > 500) text = `${text.slice(0, 497).trimEnd()}…`;
+  return text;
+}
+
+function cityFrom(text: string): string | null {
+  if (!text) return null;
+  const states = STATES.map((state) => state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const match = text.match(new RegExp(`\\b([A-Z][A-Za-z.'’]+(?:[ -][A-Z][A-Za-z.'’]+){0,3}),?\\s+(?:${states})\\b`));
+  if (!match) return null;
+  const words = match[1].split(/[ -]/).filter((word) => word && !NOT_A_PLACE.has(word.toLowerCase().replace(/\.$/, "")));
+  const city = words.join(" ").trim();
+  if (SKIP_CITY.has(city.toLowerCase()) || city.length < 2) return null;
+  return city.slice(0, 80);
+}
+
+function decodeEntities(value: string): string {
+  return value
+    .replace(/&#(\d+);/g, (_, digits: string) => String.fromCodePoint(Number(digits)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+
+async function fetchHtml(url: string): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      redirect: "follow",
+      cache: "no-store",
+      headers: {
+        "user-agent": CRAWLER,
+        accept: "text/html,application/xhtml+xml",
+        "accept-language": "en-US,en;q=0.9",
+      },
+    });
+    if (!response.ok) return "";
+    return (await response.text()).slice(0, 500_000);
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}

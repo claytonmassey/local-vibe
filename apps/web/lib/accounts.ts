@@ -94,6 +94,27 @@ export async function findUserByEmail(email: string): Promise<(User & { password
   return { id: row.id, email: row.email, name: row.name, role: row.role, passwordHash: row.password_hash };
 }
 
+export async function findUserById(id: string): Promise<(User & { passwordHash: string | null }) | null> {
+  const db = getPool();
+  if (!db) return null;
+  const result = await db.query<{ id: string; email: string; name: string; role: Role; password_hash: string | null }>(
+    `select id, email, name, role, password_hash from public.users where id = $1`,
+    [id],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return { id: row.id, email: row.email, name: row.name, role: row.role, passwordHash: row.password_hash };
+}
+
+export async function listAllUsers(): Promise<Array<{ id: string; email: string; name: string; role: Role }>> {
+  const db = getPool();
+  if (!db) return [];
+  const result = await db.query<{ id: string; email: string; name: string; role: Role }>(
+    `select id, email, name, role from public.users order by lower(name), email`,
+  );
+  return result.rows;
+}
+
 export async function updateUserRole(userId: string, role: Role): Promise<void> {
   const db = getPool();
   if (!db) return;

@@ -33,6 +33,7 @@ import type {
   WindowDto,
 } from "@marketmap/contracts";
 import { ApiError } from "./errors";
+import { facebookGroupUrl, readGroupPage } from "./group-page";
 import { isAgentAuthError, writePost } from "./writer";
 import { distanceLabel, money, statusLabel, timeLabel } from "./labels";
 import { hashPassword, verifyPassword } from "./password";
@@ -40,9 +41,11 @@ import {
   deleteSession,
   findAccount,
   findUserByEmail,
+  findUserById,
   hasDatabase,
   insertSession,
   insertUser,
+  listAllUsers,
   listUsersWithRoles,
   saveBusinessRecord,
   updateUserRole,
@@ -705,6 +708,11 @@ export function listOrders(actor: Actor | null) {
   };
 }
 
+export async function previewGroup(actor: Actor | null, rawUrl: string) {
+  requireActor(actor);
+  return readGroupPage(rawUrl);
+}
+
 export function submitGroup(actor: Actor | null, input: { name: string; url: string; city: string; note: string }) {
   const current = requireActor(actor);
   const url = facebookGroupUrl(input.url);
@@ -747,20 +755,6 @@ export function submitGroup(actor: Actor | null, input: { name: string; url: str
     store.history.push({ id: randomUUID(), groupId: group.id, at: civilToday(ZONE), text: "Submitted by a member. Not verified." });
     return { id: group.id, name: group.name };
   });
-}
-
-function facebookGroupUrl(raw: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(raw.trim());
-  } catch {
-    return null;
-  }
-  const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
-  if (host !== "facebook.com" && host !== "m.facebook.com" && host !== "fb.com") return null;
-  const parts = parsed.pathname.split("/").filter(Boolean);
-  if (parts[0]?.toLowerCase() !== "groups" || !parts[1]) return null;
-  return `https://www.facebook.com/groups/${decodeURIComponent(parts[1])}`;
 }
 
 export function submitCorrection(actor: Actor | null, groupId: string, message: string) {
@@ -854,31 +848,37 @@ export function declineGroup(actor: Actor | null, groupId: string) {
 export async function listStaff(actor: Actor | null) {
   const current = requireActor(actor);
   requireSuperAdmin(current);
-  if (hasDatabase()) {
-    const people = await listUsersWithRoles(["super_admin", "admin"]);
-    return { people };
-  }
+  if (hasDatabase()) return { people: await listAllUsers() };
   const people = readStore().users
-    .filter((user) => user.role === "super_admin" || user.role === "admin")
-    .map((user) => ({ id: user.id, email: user.email, name: user.name, role: user.role }));
+    .map((user) => ({ id: user.id, email: user.email, name: user.name, role: user.role }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.email.localeCompare(b.email));
   return { people };
 }
 
-export async function grantAdmin(actor: Actor | null, email: string) {
+export async function grantAdmin(actor: Actor | null, userIds: string[]) {
   const current = requireActor(actor);
   requireSuperAdmin(current);
-  const normalized = email.trim().toLowerCase();
-  if (normalized === current.user.email) throw new ApiError(409, "already_admin", "You are already the super admin.");
-  const record = hasDatabase() ? await findUserByEmail(normalized) : readStore().users.find((user) => user.email === normalized) ?? null;
-  if (!record) throw new ApiError(404, "not_found", "No account uses that email yet. Ask them to create one, then add them here.");
-  if (record.role === "admin" || record.role === "super_admin") throw new ApiError(409, "already_admin", "That person is already an admin.");
-  if (hasDatabase()) await updateUserRole(record.id, "admin");
+  const ids = [...new Set(userIds.map((id) => id.trim()).filter(Boolean))];
+  if (!ids.length) throw new ApiError(422, "invalid_input", "Select at least one account.");
+  const records: User[] = [];
+  for (const id of ids) {
+    if (id === current.user.id) throw new ApiError(422, "invalid_input", "Your super admin role stays on this account.");
+    const record = hasDatabase() ? await findUserById(id) : readStore().users.find((user) => user.id === id) ?? null;
+    if (!record) throw new ApiError(404, "not_found", "One of those accounts is no longer here. Refresh and try again.");
+    if (record.role === "admin" || record.role === "super_admin") throw new ApiError(409, "already_admin", `${record.name} is already an admin.`);
+    records.push(record);
+  }
+  if (hasDatabase()) {
+    for (const record of records) await updateUserRole(record.id, "admin");
+  }
   updateStore((store) => {
-    const row = store.users.find((user) => user.id === record.id) ?? store.users.find((user) => user.email === normalized);
-    if (row) row.role = "admin";
-    else store.users.push({ id: record.id, name: record.name, email: record.email, role: "admin", passwordHash: null });
+    for (const record of records) {
+      const row = store.users.find((user) => user.id === record.id) ?? store.users.find((user) => user.email === record.email);
+      if (row) row.role = "admin";
+      else store.users.push({ id: record.id, name: record.name, email: record.email, role: "admin", passwordHash: null });
+    }
   });
-  return { id: record.id, email: record.email, name: record.name, role: "admin" as const };
+  return { added: records.map((record) => ({ id: record.id, name: record.name, email: record.email, role: "admin" as const })) };
 }
 
 export async function revokeAdmin(actor: Actor | null, userId: string) {

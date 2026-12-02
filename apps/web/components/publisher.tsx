@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 async function post(path: string, body?: unknown, method = "POST") {
@@ -65,18 +65,43 @@ export function GroupDecision({ id }: { id: string }) {
   );
 }
 
+function initial(name: string) {
+  const letter = name.trim().charAt(0);
+  return letter ? letter.toUpperCase() : "?";
+}
+
+function roleLabel(role: string) {
+  if (role === "super_admin") return "Super admin";
+  if (role === "admin") return "Admin";
+  if (role === "publisher") return "Publisher";
+  return "Member";
+}
+
 export function AdminManager({ people }: { people: Array<{ id: string; name: string; email: string; role: string }> }) {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  async function add(event: FormEvent) {
-    event.preventDefault();
+  const admins = people.filter((person) => person.role === "admin" || person.role === "super_admin");
+  const needle = query.trim().toLowerCase();
+  const choices = people
+    .filter((person) => person.role !== "admin" && person.role !== "super_admin")
+    .filter((person) => !needle || `${person.name} ${person.email}`.toLowerCase().includes(needle))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  function toggle(id: string) {
+    setPicked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  }
+
+  async function add() {
     setPending(true);
     setError(null);
     try {
-      await post("/api/v1/admin/staff", { email });
-      setEmail("");
+      await post("/api/v1/admin/staff", { userIds: picked });
+      setPicked([]);
+      setQuery("");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Try again.");
@@ -84,31 +109,68 @@ export function AdminManager({ people }: { people: Array<{ id: string; name: str
       setPending(false);
     }
   }
+
   async function remove(id: string) {
+    setRemoving(id);
     setError(null);
     try {
       await post(`/api/v1/admin/staff/${id}`, undefined, "DELETE");
+      setPicked((current) => current.filter((item) => item !== id));
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Try again.");
+    } finally {
+      setRemoving(null);
     }
   }
+
   return (
-    <div className="stack">
-      {people.map((person) => (
-        <div key={person.id} className="split-line">
-          <div>
-            <strong>{person.name}</strong>
-            <p className="meta">{person.email} · {person.role === "super_admin" ? "Super admin" : "Admin"}</p>
+    <div className="admin-panel">
+      <div className="person-list">
+        {admins.map((person) => (
+          <div key={person.id} className="person-row">
+            <span className="person-mark" aria-hidden="true">{initial(person.name)}</span>
+            <div>
+              <strong>{person.name}</strong>
+              <p className="meta">{person.email}</p>
+            </div>
+            <span className={person.role === "super_admin" ? "pill allowed" : "pill neutral"}>{roleLabel(person.role)}</span>
+            {person.role === "admin" ? (
+              <button type="button" className="btn ghost small" disabled={removing === person.id} onClick={() => remove(person.id)}>{removing === person.id ? "Removing…" : "Remove"}</button>
+            ) : <span />}
           </div>
-          {person.role === "admin" ? <button type="button" className="btn quiet" onClick={() => remove(person.id)}>Remove</button> : null}
-        </div>
-      ))}
-      <form className="split-line" onSubmit={add}>
-        <label className="field" style={{ flex: 1 }}><span>Email of an existing account</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required placeholder="name@example.com" /></label>
-        <button className="btn primary" type="submit" disabled={pending}>{pending ? "Adding…" : "Add admin"}</button>
-      </form>
-      {error ? <p className="error" role="alert">{error}</p> : null}
+        ))}
+      </div>
+      <div className="admin-add">
+        <h3>Add admins</h3>
+        <label className="field">
+          <span>Search accounts</span>
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or email" />
+        </label>
+        {choices.length === 0 ? (
+          <p className="muted">{needle ? "No accounts match that search." : "Every account is already an admin."}</p>
+        ) : (
+          <div className="person-list" role="group" aria-label="Accounts you can add">
+            {choices.map((person) => {
+              const on = picked.includes(person.id);
+              return (
+                <label key={person.id} className={on ? "person-pick on" : "person-pick"}>
+                  <input type="checkbox" checked={on} onChange={() => toggle(person.id)} />
+                  <span className="person-mark" aria-hidden="true">{initial(person.name)}</span>
+                  <span>
+                    <strong>{person.name}</strong>
+                    <span className="meta">{person.email}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+        <button type="button" className="btn primary" disabled={pending || picked.length === 0} onClick={add}>
+          {pending ? "Adding…" : picked.length === 1 ? "Add 1 admin" : picked.length > 1 ? `Add ${picked.length} admins` : "Add selected"}
+        </button>
+        {error ? <p className="error" role="alert">{error}</p> : null}
+      </div>
     </div>
   );
 }

@@ -45,7 +45,7 @@ export default async function PublisherPage() {
       {staff ? (
         <section className="card flat stack">
           <h2>Admins</h2>
-          <p className="muted">Admins can approve groups. Only you can add or remove them, and they need an account first.</p>
+          <p className="muted">Search accounts, select the people who should approve groups, then add them.</p>
           <AdminManager people={staff.people} />
         </section>
       ) : null}

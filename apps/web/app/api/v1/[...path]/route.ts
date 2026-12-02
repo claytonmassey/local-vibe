@@ -10,6 +10,7 @@ import {
   onboardingBody,
   patchDraftBody,
   patchPlanBody,
+  previewGroupBody,
   signInBody,
   signUpBody,
   submitGroupBody,
@@ -42,6 +43,7 @@ import {
   matchQuery,
   patchDraft,
   patchPlanItem,
+  previewGroup,
   publishEdition,
   reconcileOrder,
   refundOrder,
@@ -129,6 +131,7 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (key === "GET orders") return Response.json(listOrders(actor));
   if (path[0] === "orders" && path[2] === "reconcile" && req.method === "POST") return Response.json(reconcileOrder(actor, path[1]));
   if (path[0] === "orders" && path[2] === "refund" && req.method === "POST") return Response.json(refundOrder(actor, path[1]));
+  if (key === "POST groups/preview") return Response.json(await previewGroup(actor, previewGroupBody.parse(await req.json()).url));
   if (key === "POST groups") return Response.json(submitGroup(actor, submitGroupBody.parse(await req.json())), { status: 201 });
   if (key === "POST corrections") {
     const body = correctionBody.parse(await req.json());
@@ -136,7 +139,7 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   }
   if (key === "GET admin/queue") return Response.json(adminQueue(actor));
   if (key === "GET admin/staff") return Response.json(await listStaff(actor));
-  if (key === "POST admin/staff") return Response.json(await grantAdmin(actor, grantAdminBody.parse(await req.json()).email), { status: 201 });
+  if (key === "POST admin/staff") return Response.json(await grantAdmin(actor, grantAdminBody.parse(await req.json()).userIds), { status: 201 });
   if (path[0] === "admin" && path[1] === "staff" && path[2] && req.method === "DELETE") {
     return Response.json(await revokeAdmin(actor, decodeURIComponent(path[2])));
   }
