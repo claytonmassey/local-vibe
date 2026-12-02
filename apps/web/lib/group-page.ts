@@ -9,7 +9,7 @@ export type GroupPagePreview = {
   about: string | null;
   image: string | null;
   version: string;
-  reach: "group" | "login" | "unreachable" | "missing" | "rejected";
+  reach: "group" | "login" | "unreachable" | "missing" | "rejected" | "blocked";
   debug: string;
 };
 
@@ -75,12 +75,18 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
     pageCache.set(url, { at: Date.now(), page });
     return page;
   }
-  const graph = await readGraph(url);
-  notes.push(graph.note);
-  if (graph.page?.name) {
-    const page = { url, ...graph.page, version: PREVIEW_VERSION, reach: "group" as const, debug: notes.join(" | ") };
-    pageCache.set(url, { at: Date.now(), page });
-    return page;
+  if (sawPage && sawLogin) {
+    notes.push("reader skipped: Facebook URLs cannot be crawled");
+    return {
+      url,
+      name: null,
+      city: null,
+      about: null,
+      image: null,
+      version: PREVIEW_VERSION,
+      reach: "blocked",
+      debug: notes.join(" | "),
+    };
   }
   const fallback = await readMicrolink(url);
   notes.push(fallback.note);
@@ -89,11 +95,7 @@ export async function readGroupPage(rawUrl: string): Promise<GroupPagePreview> {
     pageCache.set(url, { at: Date.now(), page });
     return page;
   }
-  const reach = graph.error === "missing" || graph.error === "rejected"
-    ? graph.error
-    : sawPage && sawLogin
-      ? "login"
-      : "unreachable";
+  const reach = "unreachable" as const;
   return {
     url,
     name: null,
@@ -204,96 +206,6 @@ async function fetchHtml(url: string, userAgent: string, timeoutMs = 4500): Prom
   }
 }
 
-type GraphPage = Pick<GroupPagePreview, "name" | "city" | "about" | "image">;
-
-type GraphBody = {
-  title?: string | null;
-  description?: string | null;
-  image?: unknown;
-  success?: boolean;
-  og_object?: { id?: string | null; title?: string | null; description?: string | null; image?: unknown } | null;
-  error?: { code?: number; error_subcode?: number; type?: string; message?: string };
-};
-
-function credentialNote(): string {
-  const id = process.env.FACEBOOK_APP_ID?.trim() ?? "";
-  const secret = process.env.FACEBOOK_APP_SECRET?.trim() ?? "";
-  if (!id && !secret) return "reader missing";
-  if (!id || !secret) return `reader app ${id.length} secret ${secret.length}`;
-  const hex = /^[0-9a-f]+$/i.test(secret);
-  return `reader app ${id.length} secret ${secret.length} ${hex ? "hex" : "other"}`;
-}
-
-async function readGraph(url: string): Promise<{ page: GraphPage | null; error: "missing" | "rejected" | "empty" | null; note: string }> {
-  const id = process.env.FACEBOOK_APP_ID?.trim();
-  const secret = process.env.FACEBOOK_APP_SECRET?.trim();
-  const shape = credentialNote();
-  if (!id || !secret) return { page: null, error: "missing", note: shape };
-  const token = `${id}|${secret}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
-  const steps: string[] = [shape];
-  try {
-    const posted = await graphCall("scrape", "https://graph.facebook.com/v21.0/", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ id: url, scrape: "true", access_token: token }),
-    }, controller.signal);
-    steps.push(posted.summary);
-    if (posted.error === "rejected") return { page: null, error: "rejected", note: steps.join("; ") };
-    const fromPost = pageFromGraph(posted.body);
-    if (fromPost?.name) return { page: fromPost, error: null, note: steps.join("; ") };
-
-    const lookup = new URL("https://graph.facebook.com/v21.0/");
-    lookup.searchParams.set("id", url);
-    lookup.searchParams.set("fields", "og_object{id,title,description}");
-    lookup.searchParams.set("access_token", token);
-    const read = await graphCall("lookup", lookup, { method: "GET" }, controller.signal);
-    steps.push(read.summary);
-    if (read.error === "rejected") return { page: null, error: "rejected", note: steps.join("; ") };
-    let page = pageFromGraph(read.body);
-    const objectId = read.body?.og_object?.id;
-    if ((!page?.name || !page.image) && objectId && /^\d+$/.test(objectId)) {
-      const photo = new URL(`https://graph.facebook.com/v21.0/${objectId}`);
-      photo.searchParams.set("fields", "title,description,image");
-      photo.searchParams.set("access_token", token);
-      const extra = await graphCall("object", photo, { method: "GET" }, controller.signal);
-      steps.push(extra.summary);
-      if (extra.error !== "rejected") page = mergeGraphPage(page, pageFromGraph(extra.body));
-    } else {
-      steps.push("object skipped");
-    }
-    if (page?.name) return { page, error: null, note: steps.join("; ") };
-    return { page: null, error: "empty", note: steps.join("; ") };
-  } catch {
-    steps.push("reader timeout");
-    return { page: null, error: "empty", note: steps.join("; ") };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function graphCall(label: string, target: string | URL, init: RequestInit, signal: AbortSignal): Promise<{ body: GraphBody | null; error: "rejected" | "empty" | null; summary: string }> {
-  const response = await fetch(target, { ...init, signal, cache: "no-store" });
-  const body = await response.json().catch(() => null) as GraphBody | null;
-  const error = body?.error?.code === 190 ? "rejected" : !response.ok || body?.error ? "empty" : null;
-  return { body, error, summary: graphSummary(label, response.status, body) };
-}
-
-function graphSummary(label: string, status: number, body: GraphBody | null): string {
-  if (!body) return `${label} ${status} not-json`;
-  if (body.error) {
-    const code = body.error.code ?? "?";
-    const sub = body.error.error_subcode ? `/${body.error.error_subcode}` : "";
-    const message = scrub(body.error.message ?? body.error.type ?? "");
-    return `${label} ${status} code ${code}${sub}${message ? ` ${message}` : ""}`;
-  }
-  const title = scrub(body.title ?? body.og_object?.title ?? "");
-  const keys = Object.keys(body).filter((key) => key !== "access_token").slice(0, 6).join(",");
-  const image = firstImageUrl(body.image ?? body.og_object?.image) ? "image" : "no-image";
-  return `${label} ${status}${body.success ? " success" : ""}${title ? ` title "${title}"` : " no-title"} ${image}${body.og_object?.id ? " og-id" : ""}${keys ? ` keys ${keys}` : ""}`;
-}
-
 function scrub(value: string): string {
   return value
     .replace(/access_token=[^&\s]+/gi, "access_token=redacted")
@@ -302,44 +214,6 @@ function scrub(value: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 80);
-}
-
-function pageFromGraph(body: GraphBody | null): GraphPage | null {
-  if (!body) return null;
-  const og = body.og_object;
-  const name = cleanName(body.title ?? og?.title ?? null);
-  if (!name) return null;
-  const about = cleanAbout(body.description ?? og?.description ?? null);
-  return {
-    name,
-    about,
-    city: cityFrom(name) ?? cityFrom(about ?? ""),
-    image: safeImageUrl(firstImageUrl(body.image ?? og?.image)),
-  };
-}
-
-function mergeGraphPage(current: GraphPage | null, extra: GraphPage | null): GraphPage | null {
-  if (!current) return extra;
-  if (!extra) return current;
-  return {
-    name: current.name ?? extra.name,
-    about: current.about ?? extra.about,
-    city: current.city ?? extra.city,
-    image: current.image ?? extra.image,
-  };
-}
-
-function firstImageUrl(value: unknown): string | null {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const found = firstImageUrl(item);
-      if (found) return found;
-    }
-    return null;
-  }
-  if (value && typeof value === "object" && "url" in value && typeof value.url === "string") return value.url;
-  return null;
 }
 
 async function readMicrolink(url: string): Promise<{ page: Pick<GroupPagePreview, "name" | "city" | "about" | "image"> | null; note: string }> {

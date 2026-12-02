@@ -21,7 +21,7 @@ export default function PrivacyPage() {
 
       <section className="stack">
         <h2 className="serif">Facebook</h2>
-        <p>When you paste a public Facebook group link, our server asks Facebook for the public name, about text, and cover photo. That request uses PostLocal’s own app credentials. It does not use your Facebook login, and it cannot publish, comment, or message anyone.</p>
+        <p>When you paste a public Facebook group link, our server requests that page and reads the public name, about text, and cover photo when Facebook includes them. It does not use your Facebook login, and it cannot publish, comment, or message anyone. From some networks Facebook returns a login page instead, and those details are left for you to add.</p>
         <p>If Facebook does not share those details, you can type them and upload a cover photo. A photo you upload is stored so the group card can show it.</p>
       </section>
 
