@@ -5,11 +5,15 @@ import type { Store } from "./model";
 import { seedStore } from "./seed";
 
 const defaultFile = path.join(process.cwd(), "data", "runtime-store.json");
+const serverlessFile = path.join("/tmp", "postlocal-runtime-store.json");
 const globalStore = globalThis as unknown as { __postlocalStores?: Map<string, Store> };
 
 function storeFile(): string {
   const override = process.env.POSTLOCAL_STORE_PATH?.trim();
-  return override ? path.resolve(/*turbopackIgnore: true*/ override) : defaultFile;
+  if (override) return path.resolve(/*turbopackIgnore: true*/ override);
+  // The deployment directory is read-only. /tmp is the writable location Vercel gives a function.
+  if (process.env.VERCEL === "1" || process.env.VERCEL_ENV) return serverlessFile;
+  return defaultFile;
 }
 
 function cache(): Map<string, Store> {
@@ -68,8 +72,13 @@ function persist(file: string, store: Store): Store {
     } catch {
       // Keep the original persistence error; an unfinished temporary file is never loaded as data.
     }
-    if (process.env.VERCEL !== "1" || errorCode(error) !== "EROFS") throw error;
-    // A read-only Vercel preview retains data only for this warm instance. This is not durable storage.
+    const code = errorCode(error);
+    const readOnly = code === "EROFS" || code === "EACCES" || code === "EPERM";
+    // A deployment that cannot create the file still has to render. The seed stays in memory
+    // for this instance. An existing file is never replaced by a failed write.
+    const missing = readOnly && !fs.existsSync(file);
+    const vercelReadOnly = process.env.VERCEL === "1" && code === "EROFS";
+    if (!missing && !vercelReadOnly) throw error;
   }
   cache().set(file, store);
   return store;

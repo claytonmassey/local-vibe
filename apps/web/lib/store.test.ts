@@ -127,6 +127,20 @@ describe("local store persistence", () => {
     expect(fs.readFileSync(file, "utf8")).toBe(source);
   });
 
+  it("serves the seed from memory when the deployment cannot create the data directory", () => {
+    const locked = fs.mkdtempSync(path.join(os.tmpdir(), "postlocal-locked-"));
+    fs.chmodSync(locked, 0o555);
+    vi.stubEnv("POSTLOCAL_STORE_PATH", path.join(locked, "nested", "runtime-store.json"));
+    vi.stubEnv("VERCEL", undefined);
+    try {
+      expect(readStore().seedVersion).toBe(SEED_VERSION);
+      expect(readStore().edition.name).toBe("Greater Magnolia");
+    } finally {
+      fs.chmodSync(locked, 0o755);
+      fs.rmSync(locked, { recursive: true, force: true });
+    }
+  });
+
   it("supports a warm Vercel preview only when the filesystem actually reports read-only", () => {
     vi.stubEnv("VERCEL", "1");
     vi.spyOn(fs, "writeFileSync").mockImplementation(() => { throw fsError("EROFS"); });
