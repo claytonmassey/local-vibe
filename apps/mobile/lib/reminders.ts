@@ -1,0 +1,102 @@
+import { addDays, civilToday, reminderMoments } from "@marketmap/domain";
+import type { MeDto } from "@marketmap/contracts";
+import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
+import { api } from "./api";
+import { getToken } from "./api";
+
+const GRACE_MS = 12 * 60 * 60 * 1000;
+const SENT_KEY = "pn_reminded_on";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  }),
+});
+
+export type ReminderPermission = "granted" | "denied" | "undetermined" | "off";
+
+async function rememberSent(date: string) {
+  const SecureStore = await import("expo-secure-store");
+  await SecureStore.setItemAsync(SENT_KEY, date);
+}
+
+async function alreadySent(date: string) {
+  const SecureStore = await import("expo-secure-store");
+  return (await SecureStore.getItemAsync(SENT_KEY)) === date;
+}
+
+export async function reminderPermission(): Promise<Exclude<ReminderPermission, "off">> {
+  const settings = await Notifications.getPermissionsAsync();
+  if (settings.granted) return "granted";
+  if (settings.canAskAgain) return "undetermined";
+  return "denied";
+}
+
+export async function requestReminderPermission(): Promise<Exclude<ReminderPermission, "off">> {
+  const settings = await Notifications.requestPermissionsAsync();
+  if (settings.granted) return "granted";
+  if (settings.canAskAgain) return "undetermined";
+  return "denied";
+}
+
+async function clearScheduled() {
+  const existing = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(
+    existing
+      .filter((item) => item.content.data?.source === "posternia")
+      .map((item) => Notifications.cancelScheduledNotificationAsync(item.identifier)),
+  );
+}
+
+export async function syncReminders(business: MeDto["business"]): Promise<ReminderPermission> {
+  if (!business?.remindersOptIn) {
+    await clearScheduled();
+    return "off";
+  }
+  if (Platform.OS === "android") {
+    await Notifications.setNotificationChannelAsync("reminders", {
+      name: "Planning reminders",
+      importance: Notifications.AndroidImportance.DEFAULT,
+    });
+  }
+  let permission = await reminderPermission();
+  if (permission === "undetermined") permission = await requestReminderPermission();
+  if (permission !== "granted") return permission;
+  const token = await getToken();
+  if (!token) return permission;
+  const today = civilToday(business.timeZone);
+  const plan = await api.plan(today, addDays(today, 14));
+  const moments = reminderMoments(
+    plan.items,
+    {
+      enabled: true,
+      windows: business.notifyWindows,
+      personal: business.notifyPersonal,
+      time: business.notificationTime,
+    },
+    business.timeZone,
+    new Date(),
+    { graceMs: GRACE_MS },
+  );
+  await clearScheduled();
+  for (const moment of moments) {
+    const overdue = moment.at.getTime() <= Date.now();
+    if (overdue && (await alreadySent(moment.date))) continue;
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: moment.title,
+        body: moment.body,
+        data: { source: "posternia", date: moment.date },
+      },
+      trigger: overdue
+        ? null
+        : { type: Notifications.SchedulableTriggerInputTypes.DATE, date: moment.at },
+    });
+    if (overdue) await rememberSent(moment.date);
+  }
+  return "granted";
+}

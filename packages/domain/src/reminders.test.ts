@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { reminderMoments, zonedLocalToDate } from "./reminders";
+
+const item = {
+  date: "2026-12-10",
+  kind: "verified" as const,
+  status: "planned" as const,
+  groupName: "Magnolia Neighbors",
+  timeLabel: "9–11 AM",
+  notes: "",
+};
+
+describe("reminder moments", () => {
+  it("places 8:00 America/Chicago on the matching UTC instant in winter", () => {
+    expect(zonedLocalToDate("2026-12-10", "08:00", "America/Chicago").toISOString()).toBe("2026-12-10T14:00:00.000Z");
+  });
+
+  it("schedules a planned posting window and skips finished or turned-off kinds", () => {
+    const now = new Date("2026-12-09T15:00:00.000Z");
+    const moments = reminderMoments(
+      [
+        item,
+        { ...item, date: "2026-12-11", status: "done" },
+        { ...item, date: "2026-12-12", kind: "personal_reminder", notes: "Bring cards" },
+      ],
+      { enabled: true, windows: true, personal: false, time: "08:00" },
+      "America/Chicago",
+      now,
+    );
+    expect(moments.map((moment) => moment.date)).toEqual(["2026-12-10"]);
+    expect(moments[0].body).toBe("Magnolia Neighbors, 9–11 AM");
+    expect(moments[0].title).toBe("Posternia");
+  });
+
+  it("returns nothing when reminders are off", () => {
+    const moments = reminderMoments([item], { enabled: false, windows: true, personal: true, time: "08:00" }, "America/Chicago", new Date("2026-12-09T15:00:00.000Z"));
+    expect(moments).toEqual([]);
+  });
+
+  it("keeps a reminder from earlier today inside the grace window", () => {
+    const now = new Date("2026-12-10T15:00:00.000Z");
+    const moments = reminderMoments([item], { enabled: true, windows: true, personal: true, time: "08:00" }, "America/Chicago", now, { graceMs: 12 * 60 * 60 * 1000 });
+    expect(moments).toHaveLength(1);
+    expect(moments[0].at.toISOString()).toBe("2026-12-10T14:00:00.000Z");
+  });
+});

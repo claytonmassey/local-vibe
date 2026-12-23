@@ -8,12 +8,12 @@ export const dynamic = "force-dynamic";
 export default function TermsPage() {
   const { edition } = catalog();
   return (
-    <LegalPage title="Terms" updated="December 1, 2026">
-      <p className="lede">PostLocal is a planner for promoting in local Facebook groups. You write the post, you publish it on Facebook, and you follow each group’s rules.</p>
+    <LegalPage title="Terms" updated="December 9, 2026">
+      <p className="lede">Posternia is a planner for promoting in local Facebook groups. You write the post, you publish it on Facebook, and you follow each group’s rules.</p>
 
       <section className="stack">
         <h2 className="serif">The service</h2>
-        <p>The app helps you find groups, keep a week plan, draft words, and mark a post done after you have published it yourself. PostLocal does not post, comment, or message on Facebook for you.</p>
+        <p>The app helps you find groups, keep a week plan, draft words, and mark a post done after you have published it yourself. Posternia does not post, comment, or message on Facebook for you.</p>
         <p>Group details can be incomplete. A listing is not a verified posting slot unless it is marked that way. Fixture groups are sample data and are labeled as such. You are responsible for checking the current rules before you post.</p>
       </section>
 

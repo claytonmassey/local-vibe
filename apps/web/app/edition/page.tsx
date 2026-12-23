@@ -15,16 +15,18 @@ export default async function EditionPage({ searchParams }: { searchParams: Prom
   const { edition, sample } = catalog();
   const match = q ? matchQuery(q) : null;
   return (
-    <div className="site-wrap">
+    <div className="site">
       <header className="site-header">
-        <Link href="/"><Logo /></Link>
-        <AccountNav />
+        <div className="site-wrap">
+          <Link href="/" aria-label="Posternia home"><Logo /></Link>
+          <AccountNav />
+        </div>
       </header>
-      <main>
+      <main className="site-wrap" style={{ paddingTop: 28, paddingBottom: 64 }}>
         <p className="eyebrow">Edition {edition.version}</p>
         <h1 className="display" style={{ fontSize: "clamp(46px, 7vw, 76px)", maxWidth: "12ch" }}>{edition.name}</h1>
         <p className="lede">{edition.summary}</p>
-        <form className="filters" action="/edition" style={{ maxWidth: 720 }}>
+        <form className="lookup" action="/edition">
           <label className="field"><span>ZIP or town</span><input name="q" defaultValue={q} placeholder="77354 or Magnolia" /></label>
           <button className="btn primary">Look up</button>
         </form>
@@ -38,21 +40,23 @@ export default async function EditionPage({ searchParams }: { searchParams: Prom
             <div className="towns">{edition.edge.map((town) => <span key={town}>{town}</span>)}</div>
             <p className="meta">Distance is a straight line from the {edition.anchorZip} centroid until a method is approved. Unknown stays unknown.</p>
           </section>
-          <section className="card">
-            <p className="eyebrow">Founding price</p>
-            <h2 style={{ fontSize: 48 }}>{edition.priceLabel}</h2>
+          <section className="card on-forest" style={{ background: "var(--forest-deep)", color: "#f6f1e7" }}>
+            <p className="eyebrow" style={{ color: "#e7d7b2" }}>Founding price</p>
+            <h2 style={{ fontSize: 56, color: "#f6f1e7" }}>{edition.priceLabel}</h2>
             <ul>
               {edition.includes.map((item) => <li key={item}>{item}</li>)}
             </ul>
             <p>{edition.updateSummary}</p>
             <p>{edition.refundSummary}</p>
             <p className="meta">Stripe is not connected yet, so checkout unlocks the edition without a charge. Support {edition.supportEmail}</p>
-            {actor ? <Link className="btn primary" href={destinationFor(actor)}>Open the planner</Link> : (
-              <>
-                <Link className="btn ghost" href="/login">Log in</Link>
-                <Link className="btn primary" href="/sign-in">Create an account</Link>
-              </>
-            )}
+            <div className="btn-row">
+              {actor ? <Link className="btn primary" href={destinationFor(actor)}>Open the planner</Link> : (
+                <>
+                  <Link className="btn primary" href="/sign-in">Create an account</Link>
+                  <Link className="btn ghost" href="/login">Log in</Link>
+                </>
+              )}
+            </div>
           </section>
         </div>
         <section style={{ marginTop: 28 }}>

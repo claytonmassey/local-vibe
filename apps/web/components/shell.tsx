@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { SignOutButton } from "./actions";
 import { IconBook, IconCalendar, IconCheck, IconDots, IconHome, IconLeave, IconMenu, IconPen, IconPin, IconSun, IconUsers } from "./icons";
 import { Logo } from "./logo";
+import { NotificationWatcher } from "./notification-watcher";
 
 const links: { href: string; label: string; icon: typeof IconHome; count?: number }[] = [
   { href: "/home", label: "Home", icon: IconHome },
@@ -53,7 +54,7 @@ export function Shell({
       <a className="skip" href="#content">Skip to content</a>
       <aside className="sidebar">
         <div className="side-head">
-          <Link href="/home" prefetch={false} aria-label="PostLocal home"><Logo /></Link>
+          <Link href="/home" prefetch={false} aria-label="Posternia home"><Logo /></Link>
           <button type="button" className="nav-toggle" aria-expanded={open} aria-controls="planner-nav" aria-label={open ? "Collapse menu" : "Expand menu"} onClick={toggle}>
             <IconMenu size={20} />
           </button>
@@ -83,6 +84,7 @@ export function Shell({
           </SignOutButton>
         </div>
       </aside>
+      <NotificationWatcher />
       <div className="main" id="content">{children}</div>
     </div>
   );

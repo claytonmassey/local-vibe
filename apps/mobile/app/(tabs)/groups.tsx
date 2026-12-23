@@ -1,12 +1,10 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect, router } from "expo-router";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { GroupCardDto } from "@marketmap/contracts";
 import { api } from "@/lib/api";
-import { Button, Card, colors, Pill, Screen, serif, Status, Title } from "@/components/ui";
-
-const field = { backgroundColor: "white", borderRadius: 14, minHeight: 46, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line, marginBottom: 8 };
+import { Button, Card, Chip, colors, Field, PageScroll, Pill, Screen, serif, Status, Tap, Title } from "@/components/ui";
 const chips = [
   ["", "All"],
   ["business_ads", "Business ads"],
@@ -33,8 +31,11 @@ export default function GroupsScreen() {
   const [url, setUrl] = useState("");
   const [city, setCity] = useState("");
   const [note, setNote] = useState("");
+  const [image, setImage] = useState("");
+  const [hint, setHint] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const previewTicket = useRef(0);
 
   const load = useCallback(async () => {
     const request = ++requestNumber.current;
@@ -58,6 +59,33 @@ export default function GroupsScreen() {
     return () => { requestNumber.current += 1; };
   }, [load]));
 
+  useEffect(() => {
+    const value = url.trim();
+    if (value.length < 12) return;
+    const ticket = ++previewTicket.current;
+    const timer = setTimeout(() => {
+      api.previewGroup(value).then((page) => {
+        if (ticket !== previewTicket.current) return;
+        if (page.name) setName((current) => current.trim() ? current : page.name!);
+        if (page.city) setCity((current) => current.trim() ? current : page.city!);
+        if (page.about) setNote((current) => current.trim() ? current : page.about!);
+        if (page.image) setImage(page.image);
+        const filled = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", page.image ? "cover" : ""].filter(Boolean);
+        if (!page.name && !page.image) {
+          const why = page.reach === "blocked" || page.reach === "login"
+            ? "Facebook shows this server a login page."
+            : "The request did not get the group page back.";
+          setHint(`${why} Type the name and town, and add a cover photo. Preview v${page.version}.`);
+        } else {
+          setHint(`Filled the ${filled.join(", ") || "link"}. Preview v${page.version}.`);
+        }
+      }).catch((err) => {
+        if (ticket === previewTicket.current) setHint(err instanceof Error ? err.message : "The preview did not return.");
+      });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [url]);
+
   function selectFilter(key: keyof Filters, value: string) {
     setFilters((current) => ({ ...current, [key]: value }));
   }
@@ -72,23 +100,24 @@ export default function GroupsScreen() {
   const filterCount = Object.values(filters).filter(Boolean).length;
   return (
     <Screen>
-      <SafeAreaView style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+      <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
+        <PageScroll keyboardShouldPersistTaps="handled">
           <Title kicker="Facebook groups">Find a local Facebook group.</Title>
           <Card>
             <Text style={{ fontFamily: serif, fontSize: 22 }}>Add a Facebook group</Text>
-            <Text style={{ color: colors.muted, marginBottom: 8 }}>It stays not verified until the rules are checked.</Text>
-            <TextInput value={name} onChangeText={setName} placeholder="Group name" accessibilityLabel="Group name" placeholderTextColor={colors.muted} style={field} />
-            <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" placeholder="https://www.facebook.com/groups/…" accessibilityLabel="Facebook group URL" placeholderTextColor={colors.muted} style={field} />
-            <TextInput value={city} onChangeText={setCity} placeholder="Town" accessibilityLabel="Group town" placeholderTextColor={colors.muted} style={field} />
-            <TextInput value={note} onChangeText={setNote} placeholder="Rules you already know, optional" accessibilityLabel="Known rules, optional" placeholderTextColor={colors.muted} style={field} />
+            <Text style={{ color: colors.muted, lineHeight: 20 }}>Paste the group link. The public name and about fill in when Facebook shares them. It stays not verified until the rules are checked.</Text>
+            <Field label="Name" value={name} onChangeText={setName} placeholder="Group name" accessibilityLabel="Group name" />
+            <Field label="Link" value={url} onChangeText={setUrl} autoCapitalize="none" placeholder="https://www.facebook.com/groups/…" accessibilityLabel="Facebook group URL" />
+            <Field label="Town" value={city} onChangeText={setCity} placeholder="Town" accessibilityLabel="Group town" />
+            <Field label="Rules you already know" value={note} onChangeText={setNote} placeholder="Optional" accessibilityLabel="Known rules, optional" />
+            {hint ? <Text style={{ color: colors.muted, lineHeight: 20 }}>{hint}</Text> : null}
             <Button label={submitting ? "Adding…" : "Add group"} disabled={submitting} onPress={async () => {
               if (submitting) return;
               setSubmitting(true);
               setFormError(null);
               try {
-                await api.submitGroup({ name, url, city, note });
-                setName(""); setUrl(""); setCity(""); setNote("");
+                await api.submitGroup({ name, url, city, note, image });
+                setName(""); setUrl(""); setCity(""); setNote(""); setImage(""); setHint(null);
                 await load();
               } catch (err) {
                 setFormError(err instanceof Error ? err.message : "Could not add that group.");
@@ -96,21 +125,21 @@ export default function GroupsScreen() {
                 setSubmitting(false);
               }
             }} />
-            {formError ? <Text accessibilityRole="alert" style={{ color: colors.clay, marginTop: 8 }}>{formError}</Text> : null}
+            {formError ? <Text accessibilityRole="alert" style={{ color: colors.clay }}>{formError}</Text> : null}
           </Card>
-          <TextInput value={searchText} onChangeText={setSearchText} onSubmitEditing={() => setQuery(searchText.trim())} returnKeyType="search" placeholder="Search name, city or keyword" accessibilityLabel="Search groups" placeholderTextColor={colors.muted} style={field} />
-          <Button label="Search groups" kind="ghost" onPress={() => setQuery(searchText.trim())} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 12 }}>
+          <View style={{ gap: 10 }}>
+            <Field value={searchText} onChangeText={setSearchText} onSubmitEditing={() => setQuery(searchText.trim())} returnKeyType="search" placeholder="Search name, city or keyword" accessibilityLabel="Search groups" />
+            <Button label="Search groups" kind="ghost" onPress={() => setQuery(searchText.trim())} />
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {chips.map(([value, label]) => (
-              <Pressable key={label} accessibilityRole="radio" accessibilityState={{ selected: chip === value }} onPress={() => setChip(value)} style={{ paddingHorizontal: 12, minHeight: 44, justifyContent: "center", borderRadius: 999, backgroundColor: chip === value ? colors.forest : colors.paper }}>
-                <Text style={{ color: chip === value ? "white" : colors.ink }}>{label}</Text>
-              </Pressable>
+              <Chip key={label} label={label} selected={chip === value} onPress={() => setChip(value)} />
             ))}
           </ScrollView>
           <Button label={`${showFilters ? "Hide" : "Show"} filters${filterCount ? ` (${filterCount})` : ""}`} kind="ghost" onPress={() => setShowFilters((current) => !current)} />
           {showFilters ? (
             <Card>
-              <Text style={{ color: colors.muted, marginBottom: 8 }}>Business category describes who may promote. Community type describes the audience; check the group’s rules for eligibility.</Text>
+              <Text style={{ color: colors.muted, lineHeight: 20 }}>Business category describes who may promote. Community type describes the audience; check the group’s rules for eligibility.</Text>
               <FilterChoices label="Location" value={filters.city} options={filterOptions.cities.map((value) => ({ value, label: value }))} onChange={(value) => selectFilter("city", value)} />
               <FilterChoices label="Business category" value={filters.category} options={filterOptions.categories.map((value) => ({ value, label: value }))} onChange={(value) => selectFilter("category", value)} />
               <FilterChoices label="Community / audience type" value={filters.audience} options={filterOptions.audiences.map((value) => ({ value, label: audienceLabel(value) }))} onChange={(value) => selectFilter("audience", value)} />
@@ -128,35 +157,35 @@ export default function GroupsScreen() {
               <Button label="Clear filters and search" kind="ghost" onPress={clearFilters} />
             </Card>
           ) : null}
-          <Status loading={loading} error={error} onRetry={() => { void load(); }} />
-          {!loading && !error ? (
+          <Status loading={loading && !items} error={error} onRetry={() => { void load(); }} skeleton="list" />
+          {(items || !loading) && !error ? (
             <>
-              <Text style={{ color: colors.muted, marginVertical: 12 }}>{items?.length ?? 0} groups{added.length ? ` · ${added.length} submissions awaiting review` : ""}</Text>
+              <Text style={{ color: colors.muted }}>{items?.length ?? 0} groups{added.length ? ` · ${added.length} submissions awaiting review` : ""}</Text>
               {items?.length === 0 && added.length === 0 ? <Text>No groups match. Clear a filter or search another town.</Text> : null}
               {added.map((group) => (
-                <Pressable key={group.id} accessibilityRole="button" onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })}>
+                <Tap key={group.id} accessibilityRole="button" onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })}>
                   <Card>
                     <Text style={{ fontFamily: serif, fontSize: 24 }}>{group.name}</Text>
                     <Text style={{ color: colors.muted }}>{group.city} · Not verified</Text>
                   </Card>
-                </Pressable>
+                </Tap>
               ))}
               {items?.map((group) => (
-                <Pressable key={group.id} accessibilityRole="button" onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })}>
+                <Tap key={group.id} accessibilityRole="button" onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })}>
                   <Card>
                     <Text style={{ fontFamily: serif, fontSize: 24 }}>{group.name}</Text>
                     {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700", marginVertical: 4 }}>Fixture listing · demonstration data</Text> : null}
                     <Text style={{ color: colors.muted }}>{group.city} · {group.distanceLabel}</Text>
                     <Text style={{ color: colors.muted }}>Business categories: {group.categories.join(", ") || "Unknown"}</Text>
                     <Text style={{ color: colors.muted }}>Community: {audienceLabel(group.audience)}</Text>
-                    <Text style={{ marginVertical: 6 }}>{group.ruleSummary}</Text>
+                    <Text style={{ lineHeight: 20 }}>{group.ruleSummary}</Text>
                     <Pill label={group.statusLabel} tone={group.promotionStatus} />
                   </Card>
-                </Pressable>
+                </Tap>
               ))}
             </>
           ) : null}
-        </ScrollView>
+        </PageScroll>
       </SafeAreaView>
     </Screen>
   );
@@ -173,13 +202,11 @@ function optionsFrom(items: GroupCardDto[]): FilterOptions {
 
 function FilterChoices({ label, value, options, onChange }: { label: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void }) {
   return (
-    <View style={{ marginBottom: 12 }}>
-      <Text style={{ color: colors.ink, fontWeight: "700", marginBottom: 6 }}>{label}</Text>
+    <View style={{ gap: 8 }}>
+      <Text style={{ color: colors.ink, fontWeight: "700" }}>{label}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         {[{ value: "", label: "Any" }, ...options].map((option) => (
-          <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={`${label}: ${option.label}`} accessibilityState={{ selected: value === option.value }} onPress={() => onChange(option.value)} style={{ paddingHorizontal: 12, minHeight: 44, justifyContent: "center", borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: value === option.value ? colors.forest : "white" }}>
-            <Text style={{ color: value === option.value ? "white" : colors.ink }}>{option.label}</Text>
-          </Pressable>
+          <Chip key={option.value || "any"} label={option.label} selected={value === option.value} onPress={() => onChange(option.value)} />
         ))}
       </ScrollView>
     </View>

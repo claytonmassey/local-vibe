@@ -1,9 +1,45 @@
 import { Pool } from "pg";
-import type { Business, Role, User } from "./model";
+import { withNotificationSettings, type Business, type Role, type User } from "./model";
 
 type Sql = Pool;
 
-const globalPool = globalThis as unknown as { __marketmapPool?: Pool };
+const globalPool = globalThis as unknown as {
+  __marketmapPool?: Pool;
+  __posterniaNotifyColumns?: Promise<void>;
+  __posterniaProfileColumns?: Promise<void>;
+};
+
+export function ensureNotificationColumns(): Promise<void> {
+  const db = getPool();
+  if (!db) return Promise.resolve();
+  if (!globalPool.__posterniaNotifyColumns) {
+    const pending = (async () => {
+      await db.query(`alter table public.businesses add column if not exists notification_time text not null default '08:00'`);
+      await db.query(`alter table public.businesses add column if not exists notify_windows boolean not null default true`);
+      await db.query(`alter table public.businesses add column if not exists notify_personal boolean not null default true`);
+    })().catch((error: unknown) => {
+      globalPool.__posterniaNotifyColumns = undefined;
+      throw error;
+    });
+    globalPool.__posterniaNotifyColumns = pending;
+  }
+  if (!globalPool.__posterniaProfileColumns) {
+    const pending = (async () => {
+      await globalPool.__posterniaNotifyColumns;
+      await db.query(`alter table public.businesses add column if not exists town text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists service_area text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists audience text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists hours text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists contact text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists boundaries text not null default ''`);
+    })().catch((error: unknown) => {
+      globalPool.__posterniaProfileColumns = undefined;
+      throw error;
+    });
+    globalPool.__posterniaProfileColumns = pending;
+  }
+  return globalPool.__posterniaProfileColumns;
+}
 
 function databaseConfig() {
   const raw = process.env.DATABASE_URL?.trim();
@@ -42,32 +78,52 @@ type ActorRow = {
   zip: string | null;
   time_zone: string | null;
   offerings: string | null;
+  town: string | null;
+  audience: string | null;
+  service_area: string | null;
+  hours: string | null;
+  contact: string | null;
+  boundaries: string | null;
   tone: string | null;
   reminders_opt_in: boolean | null;
+  notification_time: string | null;
+  notify_windows: boolean | null;
+  notify_personal: boolean | null;
 };
 
 function businessFrom(row: ActorRow): Business | null {
   if (!row.business_id || !row.business_name || !row.category || !row.zip || !row.time_zone || !row.tone) return null;
-  return {
+  return withNotificationSettings({
     id: row.business_id,
     ownerId: row.id,
     name: row.business_name,
     category: row.category,
+    town: row.town ?? "",
     zip: row.zip,
     timeZone: row.time_zone,
     offerings: row.offerings ?? "",
+    audience: row.audience ?? "",
+    serviceArea: row.service_area ?? "",
+    hours: row.hours ?? "",
+    contact: row.contact ?? "",
+    boundaries: row.boundaries ?? "",
     tone: row.tone,
     remindersOptIn: Boolean(row.reminders_opt_in),
-  };
+    notificationTime: row.notification_time ?? "08:00",
+    notifyWindows: row.notify_windows !== false,
+    notifyPersonal: row.notify_personal !== false,
+  });
 }
 
 export async function findAccount(token: string): Promise<{ user: User; business: Business | null } | null> {
   const db = getPool();
   if (!db) return null;
+  await ensureNotificationColumns();
   const result = await db.query<ActorRow>(
     `select u.id, u.email, u.name, u.role,
             b.id as business_id, b.name as business_name, b.category, b.zip, b.time_zone,
-            b.offerings, b.tone, b.reminders_opt_in
+            b.offerings, b.town, b.audience, b.service_area, b.hours, b.contact, b.boundaries,
+            b.tone, b.reminders_opt_in, b.notification_time, b.notify_windows, b.notify_personal
      from public.sessions s
      join public.users u on u.id = s.user_id
      left join public.businesses b on b.owner_id = u.id
@@ -162,28 +218,51 @@ export async function userHasBusiness(userId: string): Promise<boolean> {
 export async function saveBusinessRecord(business: Business): Promise<void> {
   const db = getPool();
   if (!db) return;
+  await ensureNotificationColumns();
+  const record = withNotificationSettings(business);
   await db.query(
-    `insert into public.businesses (id, owner_id, name, category, zip, time_zone, offerings, tone, reminders_opt_in)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `insert into public.businesses (
+       id, owner_id, name, category, town, zip, time_zone, offerings, audience, service_area, hours, contact, boundaries,
+       tone, reminders_opt_in, notification_time, notify_windows, notify_personal
+     )
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      on conflict (owner_id) do update set
        id = excluded.id,
        name = excluded.name,
        category = excluded.category,
+       town = excluded.town,
        zip = excluded.zip,
        time_zone = excluded.time_zone,
        offerings = excluded.offerings,
+       audience = excluded.audience,
+       service_area = excluded.service_area,
+       hours = excluded.hours,
+       contact = excluded.contact,
+       boundaries = excluded.boundaries,
        tone = excluded.tone,
-       reminders_opt_in = excluded.reminders_opt_in`,
+       reminders_opt_in = excluded.reminders_opt_in,
+       notification_time = excluded.notification_time,
+       notify_windows = excluded.notify_windows,
+       notify_personal = excluded.notify_personal`,
     [
-      business.id,
-      business.ownerId,
-      business.name,
-      business.category,
-      business.zip,
-      business.timeZone,
-      business.offerings,
-      business.tone,
-      business.remindersOptIn,
+      record.id,
+      record.ownerId,
+      record.name,
+      record.category,
+      record.town,
+      record.zip,
+      record.timeZone,
+      record.offerings,
+      record.audience,
+      record.serviceArea,
+      record.hours,
+      record.contact,
+      record.boundaries,
+      record.tone,
+      record.remindersOptIn,
+      record.notificationTime,
+      record.notifyWindows,
+      record.notifyPersonal,
     ],
   );
 }

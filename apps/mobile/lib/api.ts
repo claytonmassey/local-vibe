@@ -3,8 +3,12 @@ import { createClient } from "@marketmap/api-client";
 
 const KEY = "mm_token";
 
+const LIVE_API = "https://local-vibe-one.vercel.app";
+
 export function apiBase(): string {
-  return process.env.EXPO_PUBLIC_API_URL || "http://localhost:3000";
+  const configured = process.env.EXPO_PUBLIC_API_URL;
+  if (configured) return configured;
+  return __DEV__ ? "http://localhost:3010" : LIVE_API;
 }
 
 export async function getToken(): Promise<string | null> {

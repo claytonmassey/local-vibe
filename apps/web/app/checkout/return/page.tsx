@@ -24,9 +24,9 @@ export default async function ReturnPage({ searchParams }: { searchParams: Promi
     if (error instanceof ApiError) message = error.message;
   }
   return (
-    <div className="site-wrap">
-      <header className="site-header"><Link href="/"><Logo /></Link></header>
-      <main className="card" style={{ maxWidth: 640 }}>
+    <div className="site">
+      <header className="site-header"><div className="site-wrap"><Link href="/" aria-label="Posternia home"><Logo /></Link></div></header>
+      <main className="site-wrap card" style={{ maxWidth: 640, marginTop: 28 }}>
         <p className="eyebrow">Test checkout</p>
         <h1 className="display" style={{ fontSize: 52 }}>{status === "paid" ? "You’re in." : "Not unlocked."}</h1>
         <p>{message}</p>

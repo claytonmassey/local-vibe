@@ -4,6 +4,11 @@ export type DraftInput = {
   city: string;
   zip: string;
   offerings: string;
+  audience?: string;
+  serviceArea?: string;
+  hours?: string;
+  contact?: string;
+  boundaries?: string;
   tone: string;
   themeName: string;
   themePrompt: string;
@@ -20,7 +25,7 @@ export type DraftOutput = {
 
 export function composeDraft(input: DraftInput): DraftOutput {
   const reminders = [
-    "PostLocal does not post to Facebook. Copy the draft, open the group, and post it yourself.",
+    "Posternia does not post to Facebook. Copy the draft, open the group, and post it yourself.",
     "Only facts you entered are included. No offer, testimonial or result was added.",
   ];
   if (input.conditions) reminders.unshift(input.conditions);
@@ -30,6 +35,7 @@ export function composeDraft(input: DraftInput): DraftOutput {
   if (input.themeName === "Feature Friday" && !input.talkingPoints.trim()) {
     reminders.push("No consented customer or specific offer was provided, so the draft stays general.");
   }
+  if (input.boundaries?.trim()) reminders.push(`Leave out: ${input.boundaries.trim()}`);
 
   const points = input.talkingPoints
     .split("\n")
@@ -42,6 +48,12 @@ export function composeDraft(input: DraftInput): DraftOutput {
     "",
     `${input.businessName} is a ${input.category.toLowerCase()} business based in ${input.city} (${input.zip}).`,
     input.offerings.trim() ? `What we actually offer: ${input.offerings.trim()}` : "Offerings were not provided, so none are described here.",
+    ...[
+      input.audience?.trim() ? `Who it is for: ${input.audience.trim()}` : "",
+      input.serviceArea?.trim() ? `Also works in: ${input.serviceArea.trim()}` : "",
+      input.hours?.trim() ? `Hours: ${input.hours.trim()}` : "",
+      input.contact?.trim() ? `How to reach them: ${input.contact.trim()}` : "",
+    ].filter(Boolean),
     "",
     ownWords ? `Notes from you:\n${points.join("\n")}` : input.themePrompt,
     "",

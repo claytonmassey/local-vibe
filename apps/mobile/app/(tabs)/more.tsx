@@ -1,27 +1,54 @@
 import { router } from "expo-router";
-import { ScrollView, Text } from "react-native";
+import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Button, Card, colors, Screen, Title } from "@/components/ui";
-import { apiBase } from "@/lib/api";
+import { colors, Menu, MenuRow, PageScroll, Screen, serif } from "@/components/ui";
 import { useSession } from "@/lib/session";
+
+const staffRoles = new Set(["publisher", "admin", "super_admin"]);
 
 export default function MoreScreen() {
   const { me, signOut } = useSession();
+  const role = me?.user.role ?? "";
+  const roleLabel = role === "super_admin" ? "Super admin" : role === "admin" ? "Admin" : role === "publisher" ? "Publisher" : "Member";
   return (
     <Screen>
-      <SafeAreaView style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 20 }}>
-          <Title kicker="More">{me?.user.name ?? "Account"}</Title>
-          <Card>
-            <Text>{me?.user.email}</Text>
-            <Text style={{ color: colors.muted, marginTop: 6 }}>{me?.business ? `${me.business.name} · ${me.business.zip}` : "No business profile yet."}</Text>
-            <Text style={{ color: colors.muted, marginTop: 6 }}>{me?.entitled ? `${me.editionName} is on this account.` : "No paid edition yet. Checkout stays on the web."}</Text>
-          </Card>
-          <Button label="Library" kind="ghost" onPress={() => router.push("/library")} />
-          <Button label="Business profile" kind="ghost" onPress={() => router.push("/onboarding")} />
-          <Text style={{ color: colors.muted, marginTop: 16 }}>Reminders are saved on the web profile and are not delivered in this release. API: {apiBase()}</Text>
-          <Button label="Sign out" onPress={async () => { await signOut(); router.replace("/"); }} />
-        </ScrollView>
+      <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
+        <PageScroll>
+          <View style={{ gap: 4 }}>
+            <Text style={{ color: colors.olive, letterSpacing: 1.4, fontSize: 11, fontWeight: "700" }}>ACCOUNT</Text>
+            <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>{me?.user.name ?? "Account"}</Text>
+            <Text style={{ color: colors.muted }}>{me?.user.email}</Text>
+          </View>
+
+          <View style={{ backgroundColor: colors.paper, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: colors.line, gap: 4 }}>
+            <Text style={{ color: colors.ink, fontWeight: "700" }}>{me?.business ? me.business.name : "No business profile yet"}</Text>
+            <Text style={{ color: colors.muted }}>{me?.business ? [me.business.category, me.business.town || me.business.zip].filter(Boolean).join(" · ") : "Add one so drafts have facts to use."}</Text>
+            <Text style={{ color: colors.muted }}>{roleLabel}{me?.entitled ? ` · ${me.editionName}` : " · No paid edition yet"}</Text>
+          </View>
+
+          <Menu>
+            <MenuRow label="Today" onPress={() => router.push("/today")} />
+            <MenuRow label="Networking and events" onPress={() => router.push("/events")} />
+            <MenuRow label="Library" onPress={() => router.push("/library")} />
+            <MenuRow label="The edition" detail={me?.entitled ? "On this account" : "Not unlocked"} onPress={() => router.push("/edition")} last={!staffRoles.has(role)} />
+            {staffRoles.has(role) ? <MenuRow label={role === "publisher" ? "Publisher" : "Approvals"} onPress={() => router.push("/approvals")} last /> : null}
+          </Menu>
+
+          <Menu>
+            <MenuRow label={me?.business ? "Business profile" : "Add your business"} onPress={() => router.push("/onboarding")} />
+            <MenuRow label="Notifications" detail={me?.business?.remindersOptIn ? `On · ${me.business.notificationTime}` : "Off"} onPress={() => router.push("/notifications")} last />
+          </Menu>
+
+          <Menu>
+            <MenuRow label="Privacy" onPress={() => router.push("/privacy")} />
+            <MenuRow label="Terms" onPress={() => router.push("/terms")} last />
+          </Menu>
+
+          <Menu>
+            <MenuRow label="Sign out" destructive last onPress={async () => { await signOut(); router.replace("/"); }} />
+          </Menu>
+          <Text style={{ color: colors.muted, lineHeight: 20, fontSize: 13 }}>Reminders follow the notification settings and fire on this phone. Corrections from a group page land in the publisher queue.</Text>
+        </PageScroll>
       </SafeAreaView>
     </Screen>
   );

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { LOCAL_EVENTS, type LocalEvent } from "@marketmap/domain";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { colors, Screen, serif } from "@/components/ui";
+import { Appear, Button, colors, Field, PageScroll, Screen, Segmented, serif, Title } from "@/components/ui";
 
 export default function EventsScreen() {
   const [tab, setTab] = useState<"upcoming" | "mine">("upcoming");
@@ -17,17 +17,18 @@ export default function EventsScreen() {
 
   return (
     <Screen>
-      <SafeAreaView style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
-          <Text style={{ fontFamily: serif, fontSize: 34, lineHeight: 38 }}>Networking & Events</Text>
-          <Text style={{ color: colors.muted }}>Local meetings, mixers & vendor opportunities. Sample listings, not a live feed.</Text>
-          <View style={{ flexDirection: "row", backgroundColor: "#efe6d6", borderRadius: 999, padding: 4 }}>
-            {(["upcoming", "mine"] as const).map((value) => (
-              <Pressable key={value} onPress={() => setTab(value)} style={{ flex: 1, backgroundColor: tab === value ? colors.forest : "transparent", borderRadius: 999, minHeight: 42, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ color: tab === value ? "white" : colors.ink, fontWeight: "700" }}>{value === "upcoming" ? "Upcoming Events" : "My Events"}</Text>
-              </Pressable>
-            ))}
+      <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
+        <PageScroll replayKey={tab}>
+          <View style={{ gap: 6 }}>
+            <Title kicker="Local">Networking and events</Title>
+            <Text style={{ color: colors.muted, lineHeight: 21 }}>Meetings, mixers, and vendor opportunities. Sample listings, not a live feed.</Text>
           </View>
+          <Segmented
+            value={tab}
+            onChange={setTab}
+            options={[{ value: "upcoming", label: "Upcoming Events" }, { value: "mine", label: "My Events" }]}
+          />
+          {visible.length === 0 ? <Text style={{ color: colors.muted, lineHeight: 21 }}>Nothing saved here yet.</Text> : null}
           {visible.map((event) => {
             const loved = favorites.includes(event.id);
             return (
@@ -47,33 +48,34 @@ export default function EventsScreen() {
               </View>
             );
           })}
-          <Pressable onPress={() => setOpen((value) => !value)} style={{ backgroundColor: colors.forest, borderRadius: 999, minHeight: 48, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ color: "white", fontWeight: "700" }}>+ Submit a Local Event</Text>
-          </Pressable>
-          {open ? (
-            <View style={{ gap: 8 }}>
-              <TextInput value={title} onChangeText={setTitle} placeholder="Event name" placeholderTextColor={colors.muted} style={field} />
-              <TextInput value={when} onChangeText={setWhen} placeholder="Thu, Dec 4 · 5:30 PM" placeholderTextColor={colors.muted} style={field} />
-              <TextInput value={place} onChangeText={setPlace} placeholder="Place" placeholderTextColor={colors.muted} style={field} />
-              <Pressable onPress={() => {
-                if (!title.trim() || !when.trim() || !place.trim()) return;
-                const next: LocalEvent = { id: `evt_${Date.now()}`, month: "NEW", day: "•", date: "", title: title.trim(), when: when.trim(), place: place.trim() };
-                setExtra((current) => [...current, next]);
-                setFavorites((current) => [...current, next.id]);
-                setTab("mine");
-                setOpen(false);
-                setTitle("");
-                setWhen("");
-                setPlace("");
-              }} style={{ backgroundColor: colors.ink, borderRadius: 999, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ color: "white", fontWeight: "700" }}>Save event</Text>
+          <Button label="Submit a local event" onPress={() => setOpen(true)} />
+          <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+            <Pressable onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: "rgba(27,42,34,0.45)", justifyContent: "center", padding: 22 }}>
+              <Pressable onPress={() => undefined}>
+              <Appear style={{ backgroundColor: colors.paper, borderRadius: 24, padding: 18, gap: 14 }}>
+                <Text style={{ fontFamily: serif, fontSize: 28 }}>Submit a local event</Text>
+                <Text style={{ color: colors.muted }}>It stays on this phone with your saved events.</Text>
+                <Field label="Event" value={title} onChangeText={setTitle} placeholder="Event name" />
+                <Field label="When" value={when} onChangeText={setWhen} placeholder="Thu, Dec 4 · 5:30 PM" />
+                <Field label="Place" value={place} onChangeText={setPlace} placeholder="Place" />
+                <Button label="Save event" onPress={() => {
+                  if (!title.trim() || !when.trim() || !place.trim()) return;
+                  const next: LocalEvent = { id: `evt_${Date.now()}`, month: "NEW", day: "•", date: "", title: title.trim(), when: when.trim(), place: place.trim() };
+                  setExtra((current) => [...current, next]);
+                  setFavorites((current) => [...current, next.id]);
+                  setTab("mine");
+                  setOpen(false);
+                  setTitle("");
+                  setWhen("");
+                  setPlace("");
+                }} />
+                <Button label="Cancel" kind="ghost" onPress={() => setOpen(false)} />
+              </Appear>
               </Pressable>
-            </View>
-          ) : null}
-        </ScrollView>
+            </Pressable>
+          </Modal>
+        </PageScroll>
       </SafeAreaView>
     </Screen>
   );
 }
-
-const field = { backgroundColor: "white", borderRadius: 14, minHeight: 46, paddingHorizontal: 12, color: colors.ink };

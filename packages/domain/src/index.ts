@@ -5,5 +5,6 @@ export * from "./glance";
 export * from "./eligibility";
 export * from "./planning";
 export * from "./drafts";
+export * from "./reminders";
 export * from "./distance";
 export * from "./import";

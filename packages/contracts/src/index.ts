@@ -18,12 +18,26 @@ export const signInBody = z.object({
 });
 
 export const onboardingBody = z.object({
-  businessName: z.string().min(1).max(120),
-  category: z.string().min(1).max(80),
+  businessName: z.string().trim().min(1).max(120),
+  category: z.string().trim().min(1).max(80),
+  town: z.string().trim().min(2, "Enter the town.").max(80),
   zip: z.string().regex(/^\d{5}$/),
   timeZone: z.string().min(1),
-  offerings: z.string().max(500),
-  tone: z.string().min(1).max(40),
+  offerings: z.string().trim().max(800).default(""),
+  audience: z.string().trim().max(240).default(""),
+  serviceArea: z.string().trim().max(240).default(""),
+  hours: z.string().trim().max(240).default(""),
+  contact: z.string().trim().max(240).default(""),
+  boundaries: z.string().trim().max(400).default(""),
+  tone: z.string().trim().min(1).max(40),
+  remindersOptIn: z.boolean().optional(),
+});
+
+export const notificationSettingsBody = z.object({
+  enabled: z.boolean(),
+  windows: z.boolean(),
+  personal: z.boolean(),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a time as HH:MM."),
 });
 
 export const addPlanBody = z.object({
@@ -200,11 +214,20 @@ export type MeDto = {
     id: string;
     name: string;
     category: string;
+    town: string;
     zip: string;
     timeZone: string;
     offerings: string;
+    audience: string;
+    serviceArea: string;
+    hours: string;
+    contact: string;
+    boundaries: string;
     tone: string;
     remindersOptIn: boolean;
+    notificationTime: string;
+    notifyWindows: boolean;
+    notifyPersonal: boolean;
   } | null;
   entitled: boolean;
   editionName: string | null;

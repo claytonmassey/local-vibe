@@ -9,12 +9,45 @@ export type Business = {
   ownerId: string;
   name: string;
   category: string;
+  town: string;
   zip: string;
   timeZone: string;
   offerings: string;
+  audience: string;
+  serviceArea: string;
+  hours: string;
+  contact: string;
+  boundaries: string;
   tone: string;
   remindersOptIn: boolean;
+  notificationTime: string;
+  notifyWindows: boolean;
+  notifyPersonal: boolean;
 };
+
+const reminderClock = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function withNotificationSettings(business: Business): Business {
+  const time = reminderClock.test(business.notificationTime) ? business.notificationTime : "08:00";
+  return {
+    ...business,
+    town: text(business.town),
+    offerings: text(business.offerings),
+    audience: text(business.audience),
+    serviceArea: text(business.serviceArea),
+    hours: text(business.hours),
+    contact: text(business.contact),
+    boundaries: text(business.boundaries),
+    remindersOptIn: Boolean(business.remindersOptIn),
+    notificationTime: time,
+    notifyWindows: business.notifyWindows !== false,
+    notifyPersonal: business.notifyPersonal !== false,
+  };
+}
+
+function text(value: string | undefined): string {
+  return typeof value === "string" ? value.trim() : "";
+}
 
 export type Session = { token: string; userId: string; createdAt: string };
 

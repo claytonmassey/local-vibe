@@ -57,7 +57,7 @@ function assetResponse(asset: AssetRecord) {
 /** Build every file from one explicit edition/group snapshot. No live reads. */
 export async function buildEditionAssets(edition: Edition, groups: GroupListing[]): Promise<AssetRecord[]> {
   const data = buildEditionExportData(edition, groups);
-  const stem = `PostLocal-${filenamePart(edition.name)}-${filenamePart(edition.version)}`;
+  const stem = `Posternia-${filenamePart(edition.name)}-${filenamePart(edition.version)}`;
   const descriptions = {
     "directory-pdf": { label: "Directory PDF", filename: `${stem}-Directory.pdf` },
     "directory-xlsx": { label: "Directory spreadsheet", filename: `${stem}-Directory.xlsx` },
@@ -117,7 +117,7 @@ async function pdfBytes(data: EditionExportData, kind: "directory" | "calendar")
   const createPage = () => {
     const page = doc.addPage([612, 792]);
     page.drawRectangle({ x: 0, y: 742, width: 612, height: 50, color: forest });
-    page.drawText("PostLocal", { x: margin, y: 762, size: 15, font: sansBold, color: rgb(1, 1, 1) });
+    page.drawText("Posternia", { x: margin, y: 762, size: 15, font: sansBold, color: rgb(1, 1, 1) });
     const label = kind === "directory" ? "Local group directory" : "Weekly posting opportunities";
     page.drawText(label, { x: 564 - sans.widthOfTextAtSize(label, 11), y: 764, size: 11, font: sans, color: rgb(1, 1, 1) });
     return page;
@@ -201,7 +201,7 @@ async function pdfBytes(data: EditionExportData, kind: "directory" | "calendar")
   writeBlock([
     { text: `Updates: ${data.edition.updateSummary || "Unknown"}`, options: { size: 10, gap: 14 } },
     { text: `Support and corrections: ${data.edition.supportEmail || "Unknown"}. ${data.edition.refundSummary || ""}`, options: { size: 10, gap: 14 } },
-    { text: "Posting access and results depend on Facebook and group administrators. Recheck current rules before posting. PostLocal does not post for you.", options: { size: 10, gap: 14 } },
+    { text: "Posting access and results depend on Facebook and group administrators. Recheck current rules before posting. Posternia does not post for you.", options: { size: 10, gap: 14 } },
   ]);
   const pages = doc.getPages();
   const footer = pdfText(`Version ${data.edition.version} | ${data.edition.publishedOn}`);
@@ -214,7 +214,7 @@ async function pdfBytes(data: EditionExportData, kind: "directory" | "calendar")
   });
   const publicationDate = new Date(`${data.edition.publishedOn}T00:00:00.000Z`);
   doc.setTitle(`${data.edition.name} - ${kind === "directory" ? "Directory" : "Weekly posting opportunities"}`);
-  doc.setAuthor("PostLocal");
+  doc.setAuthor("Posternia");
   doc.setSubject(`Edition ${data.edition.version}; verified as of ${data.edition.publishedOn}`);
   doc.setCreationDate(publicationDate);
   doc.setModificationDate(publicationDate);
@@ -253,7 +253,7 @@ function facebookLink(group: ExportGroup): ExcelJS.CellHyperlinkValue {
 
 async function workbookBytes(data: EditionExportData): Promise<Uint8Array> {
   const book = new ExcelJS.Workbook();
-  book.creator = "PostLocal";
+  book.creator = "Posternia";
   book.created = new Date(`${data.edition.publishedOn}T00:00:00.000Z`);
   book.modified = book.created;
   book.title = `${data.edition.name} - ${data.edition.version}`;
@@ -270,7 +270,7 @@ async function workbookBytes(data: EditionExportData): Promise<Uint8Array> {
     ["Calendar inclusion", "Only eligible groups with current evidence and valid posting windows at the edition date appear in Weekly Calendar. Unknown, prohibited, stale and incomplete opportunities are excluded."],
     ["Updates", data.edition.updateSummary || "Unknown"], ["Support and corrections", data.edition.supportEmail || "Unknown"],
     ["Refund terms", data.edition.refundSummary || "Unknown"],
-    ["Limitations", "Group access and results depend on third parties. Recheck current rules before posting. PostLocal does not post for you."],
+    ["Limitations", "Group access and results depend on third parties. Recheck current rules before posting. Posternia does not post for you."],
   ]) edition.addRow({ field, value });
   styleTable(edition, 2);
   edition.autoFilter = undefined;

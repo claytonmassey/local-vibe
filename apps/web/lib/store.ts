@@ -30,17 +30,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function validateStore(value: unknown): asserts value is Store {
   if (!isRecord(value) || !Number.isSafeInteger(value.seedVersion)) {
-    throw new Error("The saved Post Local data is invalid. It has not been replaced.");
+    throw new Error("The saved Posternia data is invalid. It has not been replaced.");
   }
   const collections = [
     "users", "businesses", "sessions", "groups", "orders", "entitlements", "planItems", "drafts",
     "favorites", "corrections", "history", "stripeEventIds",
   ];
   for (const key of collections) {
-    if (!Array.isArray(value[key])) throw new Error(`The saved Post Local ${key} collection is invalid. It has not been replaced.`);
+    if (!Array.isArray(value[key])) throw new Error(`The saved Posternia ${key} collection is invalid. It has not been replaced.`);
   }
   if (!isRecord(value.edition) || !isRecord(value.offer)) {
-    throw new Error("The saved Post Local edition or offer is invalid. It has not been replaced.");
+    throw new Error("The saved Posternia edition or offer is invalid. It has not been replaced.");
   }
 }
 
@@ -105,7 +105,7 @@ export function updateStore<T>(mutate: (store: Store) => T): T {
   if (isThenable(result)) {
     // Consume a rejected async callback without accepting any of its changes.
     void Promise.resolve(result).catch(() => undefined);
-    throw new TypeError("Post Local store updates must use a synchronous callback.");
+    throw new TypeError("Posternia store updates must use a synchronous callback.");
   }
   persist(file, candidate);
   return result;
@@ -113,7 +113,7 @@ export function updateStore<T>(mutate: (store: Store) => T): T {
 
 export function resetStore(): Store {
   if (process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test") {
-    throw new Error("Post Local store reset is only available in development and tests.");
+    throw new Error("Posternia store reset is only available in development and tests.");
   }
   return persist(storeFile(), structuredClone(seedStore()));
 }

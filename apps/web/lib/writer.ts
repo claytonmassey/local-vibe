@@ -9,7 +9,7 @@ const SYSTEM = [
   "Write in the requested tone, as a post the owner can paste into the group.",
   "Keep it between 70 and 150 words, in short paragraphs.",
   "No hashtags, markdown, or emoji unless the owner wrote them.",
-  "Do not mention PostLocal or that you are an AI.",
+  "Do not mention Posternia or that you are an AI.",
   "Follow the group conditions. If they forbid links, do not include a link.",
   'Reply with JSON only: {"title":"short label","body":"the post"}',
 ].join(" ");
@@ -88,6 +88,11 @@ function factSheet(input: DraftInput): string {
     `Category: ${input.category}`,
     `Place: ${input.city} ${input.zip}`,
     `Offerings: ${input.offerings.trim() || "Not provided."}`,
+    `Who it is for: ${input.audience?.trim() || "Not provided."}`,
+    `Also works in: ${input.serviceArea?.trim() || "Not provided."}`,
+    `Hours: ${input.hours?.trim() || "Not provided."}`,
+    `How to reach them: ${input.contact?.trim() || "Not provided."}`,
+    `Do not add: ${input.boundaries?.trim() || "Nothing extra was listed."}`,
     `Tone: ${input.tone}`,
     `Theme: ${input.themeName}`,
     `Theme direction: ${input.themePrompt}`,
@@ -98,7 +103,7 @@ function factSheet(input: DraftInput): string {
 }
 
 function allowedFacts(input: DraftInput): string {
-  return [input.businessName, input.category, input.city, input.zip, input.offerings, input.tone, input.talkingPoints, input.groupName ?? "", input.conditions ?? ""].join("\n");
+  return [input.businessName, input.category, input.city, input.zip, input.offerings, input.audience ?? "", input.serviceArea ?? "", input.hours ?? "", input.contact ?? "", input.boundaries ?? "", input.tone, input.talkingPoints, input.groupName ?? "", input.conditions ?? ""].join("\n");
 }
 
 export function parsePost(text: string): { title: string; body: string } {

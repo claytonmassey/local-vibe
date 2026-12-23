@@ -31,7 +31,7 @@ export default async function MorePage() {
         <h2>Support</h2>
         <p>Corrections from a group page land in the publisher queue. Email {edition.supportEmail}.</p>
         <p><Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link></p>
-        <p className="meta">Native reminders are saved as a preference and are not delivered in this release.</p>
+        <p><Link href="/notifications">Notification settings</Link></p>
       </section>
       <SignOutButton />
     </div>

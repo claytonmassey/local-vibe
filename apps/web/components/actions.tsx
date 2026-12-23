@@ -80,7 +80,7 @@ export function SignInForm({ mode }: { mode: "signup" | "signin" }) {
   );
 }
 
-export function OnboardingForm({ initial }: { initial?: { businessName: string; category: string; zip: string; timeZone: string; offerings: string; tone: string; remindersOptIn?: boolean } }) {
+export function OnboardingForm({ initial }: { initial?: { businessName: string; category: string; town?: string; zip: string; timeZone: string; offerings: string; audience?: string; serviceArea?: string; hours?: string; contact?: string; boundaries?: string; tone: string; remindersOptIn?: boolean } }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   return (
@@ -97,9 +97,15 @@ export function OnboardingForm({ initial }: { initial?: { businessName: string; 
             body: JSON.stringify({
               businessName: form.get("businessName"),
               category: form.get("category"),
+              town: form.get("town"),
               zip: form.get("zip"),
               timeZone: form.get("timeZone"),
               offerings: form.get("offerings"),
+              audience: form.get("audience"),
+              serviceArea: form.get("serviceArea"),
+              hours: form.get("hours"),
+              contact: form.get("contact"),
+              boundaries: form.get("boundaries"),
               tone: form.get("tone"),
               remindersOptIn: form.get("remindersOptIn") === "on",
             }),
@@ -113,7 +119,8 @@ export function OnboardingForm({ initial }: { initial?: { businessName: string; 
       }}
     >
       <label className="field"><span>Business name</span><input name="businessName" defaultValue={initial?.businessName} required /></label>
-      <label className="field"><span>Category</span><input name="category" defaultValue={initial?.category} required /></label>
+      <label className="field"><span>Category</span><input name="category" defaultValue={initial?.category} placeholder="Photography, bakery, landscaping" required /></label>
+      <label className="field"><span>Town</span><input name="town" defaultValue={initial?.town} placeholder="Magnolia" required minLength={2} /></label>
       <label className="field"><span>ZIP</span><input name="zip" defaultValue={initial?.zip ?? "77354"} pattern="\d{5}" required /></label>
       <label className="field">
         <span>Timezone</span>
@@ -124,7 +131,12 @@ export function OnboardingForm({ initial }: { initial?: { businessName: string; 
           <option value="America/Los_Angeles">Pacific — America/Los_Angeles</option>
         </select>
       </label>
-      <label className="field" style={{ gridColumn: "1 / -1" }}><span>What you actually offer</span><textarea name="offerings" defaultValue={initial?.offerings} /></label>
+      <label className="field"><span>Where else you work</span><input name="serviceArea" defaultValue={initial?.serviceArea} placeholder="The Woodlands, Tomball" /></label>
+      <label className="field" style={{ gridColumn: "1 / -1" }}><span>What you actually offer</span><textarea name="offerings" defaultValue={initial?.offerings} placeholder="The services or products a post is allowed to mention." /></label>
+      <label className="field" style={{ gridColumn: "1 / -1" }}><span>Who it is for</span><textarea name="audience" defaultValue={initial?.audience} placeholder="Families, new homeowners, downtown shops." /></label>
+      <label className="field"><span>Hours</span><input name="hours" defaultValue={initial?.hours} placeholder="Tue–Fri, 9–5, or by appointment" /></label>
+      <label className="field"><span>How people reach you</span><input name="contact" defaultValue={initial?.contact} placeholder="A phone number or site you are willing to share" /></label>
+      <label className="field" style={{ gridColumn: "1 / -1" }}><span>Leave these out</span><textarea name="boundaries" defaultValue={initial?.boundaries} placeholder="Prices, discounts, years in business, customer names." /></label>
       <label className="field">
         <span>Preferred tone</span>
         <select name="tone" defaultValue={initial?.tone ?? "Friendly"}>
@@ -133,7 +145,7 @@ export function OnboardingForm({ initial }: { initial?: { businessName: string; 
       </label>
       <label className="check">
         <input type="checkbox" name="remindersOptIn" defaultChecked={initial?.remindersOptIn} />
-        <span>Save a reminder preference. Delivery arrives in the next release, so nothing will ping you yet.</span>
+        <span>Remind me about planned posts. The time and kinds live in notification settings.</span>
       </label>
       <div>
         <button className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save and continue"}</button>

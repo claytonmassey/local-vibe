@@ -14,7 +14,7 @@ export type GroupPagePreview = {
   debug: string;
 };
 
-const PAGE_AGENT = "PostLocal/1.0";
+const PAGE_AGENT = "Posternia/1.0";
 const CRAWLER = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
 
 const STATES = [
@@ -181,7 +181,7 @@ function decodeEntities(value: string): string {
 }
 
 async function fetchHtml(url: string, userAgent: string, timeoutMs = 4500): Promise<{ html: string; note: string }> {
-  const label = userAgent.startsWith("facebookexternalhit") ? "crawler" : "postlocal";
+  const label = userAgent.startsWith("facebookexternalhit") ? "crawler" : "posternia";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

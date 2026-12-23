@@ -2,15 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { addDays, civilToday, civilWeekday } from "@marketmap/domain";
 import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { GroupCardDto } from "@marketmap/contracts";
-import { api } from "@/lib/api";
-import { Button, Card, colors, Pill, Screen, serif, Status } from "@/components/ui";
+import { api, apiBase } from "@/lib/api";
+import { BackLink, Button, Card, colors, Field, PageScroll, Pill, Screen, serif, Status } from "@/components/ui";
 
 export default function GroupDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [group, setGroup] = useState<GroupCardDto | null>(null);
+  const [group, setGroup] = useState<(GroupCardDto & { history?: Array<{ at: string; text: string }> }) | null>(null);
+  const [correction, setCorrection] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({});
@@ -36,20 +37,27 @@ export default function GroupDetail() {
   return (
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 20 }}>
-          <Pressable onPress={() => router.back()}><Text style={{ color: colors.forest }}>Groups</Text></Pressable>
-          <Status loading={!group && !error} error={error} onRetry={load} />
+        <PageScroll>
+          <BackLink label="Groups" />
+          <Status loading={!group && !error} error={error} onRetry={load} skeleton="detail" />
           {group ? (
             <>
-              <Text style={{ fontFamily: serif, fontSize: 36, lineHeight: 40, marginTop: 8 }}>{group.name}</Text>
-              {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700", marginVertical: 8 }}>Fixture listing · demonstration data</Text> : null}
-              <Pill label={group.statusLabel} tone={group.promotionStatus} />
-              <Text style={{ marginVertical: 10 }}>{group.ruleSummary}</Text>
-              <Text style={{ color: colors.muted }}>{group.city} · {group.distanceLabel}</Text>
-              <Text style={{ color: colors.muted }}>Business categories: {group.categories.join(", ") || "Unknown"}</Text>
-              <Text style={{ color: colors.muted }}>Community / audience: {label(group.audience) || "Unknown"}</Text>
-              <Text style={{ color: colors.muted }}>Rules checked: {group.evidenceDate || "Unknown"}</Text>
-              <Text style={{ color: colors.muted, marginBottom: 8 }}>{group.evidenceSummary}</Text>
+              {group.image ? <Image source={{ uri: group.image.startsWith("http") ? group.image : `${apiBase()}${group.image}` }} style={{ width: "100%", height: 180, borderRadius: 18, backgroundColor: "#e7efe8" }} /> : null}
+              <View style={{ gap: 8 }}>
+                <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>{group.name}</Text>
+                {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700" }}>Fixture listing · demonstration data</Text> : null}
+                <Pill label={group.statusLabel} tone={group.promotionStatus} />
+                <Text style={{ lineHeight: 22 }}>{group.ruleSummary}</Text>
+              </View>
+              <View style={{ gap: 4 }}>
+                <Text style={{ color: colors.muted, lineHeight: 20 }}>{group.city} · {group.distanceLabel}</Text>
+                <Text style={{ color: colors.muted, lineHeight: 20 }}>{label(group.privacy)} group · {label(group.joinAccess)}</Text>
+                <Text style={{ color: colors.muted, lineHeight: 20 }}>{group.memberCount == null ? "Member count unknown" : `${group.memberCount.toLocaleString()} members`}{group.countCheckedOn ? ` · counted ${group.countCheckedOn}` : ""} · {group.countProvenance ?? "Provenance unknown"}</Text>
+                <Text style={{ color: colors.muted, lineHeight: 20 }}>Business categories: {group.categories.join(", ") || "Unknown"}</Text>
+                <Text style={{ color: colors.muted, lineHeight: 20 }}>Community / audience: {label(group.audience) || "Unknown"}</Text>
+                <Text style={{ color: colors.muted, lineHeight: 20 }}>Rules checked: {group.evidenceDate || "Unknown"}</Text>
+                <Text style={{ color: colors.muted, lineHeight: 20 }}>{group.evidenceSummary}</Text>
+              </View>
               {group.correction ? <Text style={{ backgroundColor: "#f6ead0", padding: 12, borderRadius: 12 }}>{group.correction}</Text> : null}
               {group.url ? <Button label="Open group" onPress={() => Linking.openURL(group.url)} /> : <Text>The direct link is part of the paid edition.</Text>}
               <Button label={group.favorite ? "Favorited" : "Favorite"} kind="ghost" onPress={async () => {
@@ -96,14 +104,34 @@ export default function GroupDetail() {
                       pendingAdd.current = false;
                       setAdding(null);
                     }
-                  }} /> : <Text style={{ color: colors.muted, marginTop: 8 }}>This group does not currently have verified promotion permission.</Text>}
+                  }} /> : <Text style={{ color: colors.muted, lineHeight: 20 }}>This group does not currently have verified promotion permission.</Text>}
                 </Card>
                 );
               })}
+              <View style={{ gap: 6 }}>
+                <Text style={{ fontFamily: serif, fontSize: 26, color: colors.ink }}>Change history</Text>
+                {(group.history ?? []).length === 0 ? <Text style={{ color: colors.muted }}>No buyer-visible changes yet.</Text> : (group.history ?? []).map((item) => (
+                  <Text key={item.at + item.text} style={{ lineHeight: 20 }}>{item.at} — {item.text}</Text>
+                ))}
+              </View>
+              <Card>
+                <Text style={{ fontFamily: serif, fontSize: 22 }}>Send a correction</Text>
+                <Text style={{ color: colors.muted, lineHeight: 20 }}>Tell us what the current rules say. Eight characters or more.</Text>
+                <Field value={correction} onChangeText={setCorrection} multiline placeholder="What should be updated" />
+                <Button label="Send correction" disabled={correction.trim().length < 8} onPress={async () => {
+                  try {
+                    await api.correct(group.id, correction.trim());
+                    setCorrection("");
+                    setMessage("Correction sent. It waits in the publisher queue.");
+                  } catch (err) {
+                    setMessage(err instanceof Error ? err.message : "Could not send the correction.");
+                  }
+                }} />
+              </Card>
               {message ? <Text>{message}</Text> : null}
             </>
           ) : null}
-        </ScrollView>
+        </PageScroll>
       </SafeAreaView>
     </Screen>
   );

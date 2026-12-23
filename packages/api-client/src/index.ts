@@ -48,12 +48,20 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
     saveProfile: (body: {
       businessName: string;
       category: string;
+      town: string;
       zip: string;
       timeZone: string;
       offerings: string;
+      audience: string;
+      serviceArea: string;
+      hours: string;
+      contact: string;
+      boundaries: string;
       tone: string;
       remindersOptIn?: boolean;
     }) => request<MeDto>("/api/v1/onboarding", { method: "POST", body: JSON.stringify(body) }),
+    saveNotifications: (body: { enabled: boolean; windows: boolean; personal: boolean; time: string }) =>
+      request<MeDto>("/api/v1/notifications", { method: "PATCH", body: JSON.stringify(body) }),
     home: (date?: string) => request<HomeDto>(`/api/v1/home${date ? `?date=${date}` : ""}`),
     groups: (query: Record<string, string | undefined>) => {
       const params = new URLSearchParams();
@@ -61,8 +69,18 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       const suffix = params.toString();
       return request<{ items: GroupCardDto[]; added: GroupCardDto[]; total: number; filterOptions: { cities: string[]; categories: string[]; audiences: string[] } }>(`/api/v1/editions/founding/groups${suffix ? `?${suffix}` : ""}`);
     },
-    submitGroup: (body: { name: string; url: string; city: string; note?: string }) =>
+    submitGroup: (body: { name: string; url: string; city: string; note?: string; image?: string }) =>
       request<{ id: string; name: string }>("/api/v1/groups", { method: "POST", body: JSON.stringify(body) }),
+    previewGroup: (url: string) =>
+      request<{
+        url: string;
+        name: string | null;
+        city: string | null;
+        about: string | null;
+        image: string | null;
+        version: string;
+        reach: "group" | "login" | "unreachable" | "missing" | "rejected" | "blocked";
+      }>("/api/v1/groups/preview", { method: "POST", body: JSON.stringify({ url }) }),
     group: (id: string) => request<GroupCardDto>(`/api/v1/groups/${id}`),
     opportunities: (date: string) => request<{ items: OpportunityDto[] }>(`/api/v1/opportunities?date=${date}`),
     plan: (from: string, to: string) => request<{ items: PlanItemDto[] }>(`/api/v1/plans?from=${from}&to=${to}`),
@@ -81,25 +99,42 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
     patchPlanItem: (id: string, body: { revision: number; status?: "planned" | "done"; notes?: string; date?: string; acknowledgeConditions?: boolean }) =>
       request<PlanItemDto>(`/api/v1/plan-items/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     generateDraft: (body: { date: string; talkingPoints?: string; tone: string; groupId?: string; planItemId?: string }) =>
-      request<{ id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null }>("/api/v1/drafts/generate", {
+      request<{ id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null }>("/api/v1/drafts/generate", {
         method: "POST",
         body: JSON.stringify(body),
       }),
+    latestDraft: (date?: string) =>
+      request<{ id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName: string | null } | null>(
+        `/api/v1/drafts${date ? `?date=${date}` : ""}`,
+      ),
     saveDraft: (id: string, body: { body: string; revision: number }) =>
       request<{ id: string; body: string; revision: number }>(`/api/v1/drafts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     favorite: (groupId: string) => request<{ favorite: boolean }>("/api/v1/favorites", { method: "POST", body: JSON.stringify({ groupId }) }),
     unfavorite: (groupId: string) => request<void>(`/api/v1/favorites/${groupId}`, { method: "DELETE" }),
     checkout: (offerId: string) => request<{ order: OrderDto; url: string }>("/api/v1/checkout", { method: "POST", body: JSON.stringify({ offerId }) }),
-    orders: () => request<{ items: OrderDto[]; assets: AssetDto[] }>("/api/v1/orders"),
+    orders: () => request<{ items: OrderDto[]; assets: AssetDto[]; entitled: boolean }>("/api/v1/orders"),
     reconcile: (orderId: string) => request<OrderDto>(`/api/v1/orders/${orderId}/reconcile`, { method: "POST" }),
     correct: (groupId: string, message: string) =>
       request<{ id: string }>("/api/v1/corrections", { method: "POST", body: JSON.stringify({ groupId, message }) }),
-    catalog: () =>
+    refund: (orderId: string) => request<OrderDto>(`/api/v1/orders/${orderId}/refund`, { method: "POST" }),
+    adminQueue: () =>
       request<{
-        edition: { id: string; name: string; version: string; publishedOn: string; anchorZip: string; coverage: string[]; edge: string[]; summary: string; priceLabel: string; includes: string[]; supportEmail: string; refundSummary: string; updateSummary: string };
+        pending: Array<{ id: string; name: string; city: string; url: string; note: string }>;
+        queue: Array<{ id: string; name: string; city: string; reason: string }>;
+        corrections: Array<{ id: string; groupId: string; groupName: string; message: string }>;
+      }>("/api/v1/admin/queue"),
+    approveGroup: (id: string) => request<{ id: string; name: string }>(`/api/v1/admin/groups/${id}/approve`, { method: "POST" }),
+    declineGroup: (id: string) => request<{ id: string; name: string }>(`/api/v1/admin/groups/${id}/decline`, { method: "POST" }),
+    resolveCorrection: (id: string, note: string) =>
+      request<{ id: string }>(`/api/v1/admin/corrections/${id}/resolve`, { method: "POST", body: JSON.stringify({ note }) }),
+    catalog: (q?: string) =>
+      request<{
+        edition: { id: string; name: string; version: string; publishedOn: string; anchorZip: string; coverage: string[]; edge: string[]; summary: string; priceLabel: string; includes: string[]; supportEmail: string; refundSummary: string; updateSummary: string; status: string };
         sample: GroupCardDto[];
-      }>("/api/v1/editions"),
+        selling: "demo" | "locked";
+        match: { matched: boolean; area?: "core" | "edge" | "outside"; reason: string } | null;
+      }>(`/api/v1/editions${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   };
 }
 
-export type PostLocalClient = ReturnType<typeof createClient>;
+export type PosterniaClient = ReturnType<typeof createClient>;

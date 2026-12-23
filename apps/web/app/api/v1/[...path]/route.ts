@@ -8,6 +8,7 @@ import {
   generateDraftBody,
   grantAdminBody,
   isoDate,
+  notificationSettingsBody,
   onboardingBody,
   patchDraftBody,
   patchPlanBody,
@@ -55,6 +56,7 @@ import {
   refundOrder,
   submitGroup,
   saveBusiness,
+  saveNotificationSettings,
   setFavorite,
   signIn,
   signOut,
@@ -108,6 +110,7 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   }
   if (key === "GET me") return Response.json(getMe(actor));
   if (key === "POST onboarding") return Response.json(await saveBusiness(actor, onboardingBody.parse(await req.json())));
+  if (key === "PATCH notifications") return Response.json(await saveNotificationSettings(actor, notificationSettingsBody.parse(await req.json())));
   if (key === "GET editions") return Response.json({ ...catalog(), match: query.q ? matchQuery(query.q) : null });
   if (key === "GET home") return Response.json(getHome(actor, query.date ? isoDate.parse(query.date) : undefined));
   if (key === "GET editions/founding/groups" || (path[0] === "editions" && path[2] === "groups" && req.method === "GET")) {

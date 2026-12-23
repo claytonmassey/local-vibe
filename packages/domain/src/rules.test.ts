@@ -279,6 +279,30 @@ describe("drafts", () => {
     expect(draft.body).toContain("Family sessions and brand portraits.");
   });
 
+  it("includes only the profile facts that were saved", () => {
+    const draft = composeDraft({
+      businessName: "Wild Orchid Photography",
+      category: "Photography",
+      city: "Magnolia",
+      zip: "77354",
+      offerings: "Family sessions.",
+      audience: "Families",
+      serviceArea: "",
+      hours: "By appointment",
+      contact: "",
+      boundaries: "No discounts",
+      tone: "Friendly",
+      themeName: "Work It Wednesday",
+      themePrompt: "Show the work.",
+      talkingPoints: "",
+    });
+    expect(draft.body).toContain("Who it is for: Families");
+    expect(draft.body).toContain("Hours: By appointment");
+    expect(draft.body).not.toContain("Also works in");
+    expect(draft.body).not.toContain("No discounts");
+    expect(draft.reminders.join(" ")).toContain("Leave out: No discounts");
+  });
+
   it("flags a discount or a testimonial that was not in the notes", () => {
     expect(unsupportedClaims("Book this week and save 20% off.", "Family sessions.")).toEqual(["20%"]);
     expect(unsupportedClaims("A client left this testimonial.", "Family sessions.")).toEqual(["testimonial"]);

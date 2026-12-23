@@ -6,7 +6,7 @@ const serif = Fraunces({ subsets: ["latin"], variable: "--font-serif", display: 
 const sans = Outfit({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "PostLocal", template: "%s · PostLocal" },
+  title: { default: "Posternia", template: "%s · Posternia" },
   description: "The local business marketing planner for community groups around Magnolia, Texas.",
 };
 

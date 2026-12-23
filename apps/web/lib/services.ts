@@ -52,7 +52,7 @@ import {
   updateUserRole,
   userHasBusiness,
 } from "./accounts";
-import type { Business, Draft, PlanItem, Role, Store, User } from "./model";
+import { withNotificationSettings, type Business, type Draft, type PlanItem, type Role, type Store, type User } from "./model";
 import { readStore, resetStore, updateStore } from "./store";
 import { parseGroupWorkbook } from "./workbook-import";
 import type { GroupVerificationInput } from "./verification";
@@ -87,6 +87,10 @@ function rememberFileSession(user: User, token: string) {
   });
 }
 
+function withNotificationSettingsOrNull(business: Business | null): Business | null {
+  return business ? withNotificationSettings(business) : null;
+}
+
 export async function actorFromToken(token: string | null): Promise<Actor | null> {
   if (!token) return null;
   if (hasDatabase()) {
@@ -95,7 +99,7 @@ export async function actorFromToken(token: string | null): Promise<Actor | null
       if (account) {
         const store = readStore();
         const entitled = store.entitlements.some((item) => item.userId === account.user.id && item.status === "active");
-        const business = account.business ?? store.businesses.find((item) => item.ownerId === account.user.id) ?? null;
+        const business = withNotificationSettingsOrNull(account.business ?? store.businesses.find((item) => item.ownerId === account.user.id) ?? null);
         if (!store.sessions.some((item) => item.token === token)) rememberFileSession(account.user, token);
         syncFileUser(account.user);
         return { user: account.user, business, entitled };
@@ -109,7 +113,7 @@ export async function actorFromToken(token: string | null): Promise<Actor | null
   if (!session) return null;
   const user = store.users.find((item) => item.id === session.userId);
   if (!user) return null;
-  const business = store.businesses.find((item) => item.ownerId === user.id) ?? null;
+  const business = withNotificationSettingsOrNull(store.businesses.find((item) => item.ownerId === user.id) ?? null);
   const entitled = store.entitlements.some((item) => item.userId === user.id && item.status === "active");
   return { user, business, entitled };
 }
@@ -248,9 +252,15 @@ export async function signOut(token: string | null) {
 export async function saveBusiness(actor: Actor | null, input: {
   businessName: string;
   category: string;
+  town: string;
   zip: string;
   timeZone: string;
   offerings: string;
+  audience: string;
+  serviceArea: string;
+  hours: string;
+  contact: string;
+  boundaries: string;
   tone: string;
   remindersOptIn?: boolean;
 }): Promise<MeDto> {
@@ -259,24 +269,43 @@ export async function saveBusiness(actor: Actor | null, input: {
     const user = store.users.find((item) => item.id === current.user.id) ?? current.user;
     let business = store.businesses.find((item) => item.ownerId === user.id);
     if (!business) {
-      business = {
+      business = withNotificationSettings({
         id: randomUUID(),
         ownerId: user.id,
         name: input.businessName.trim(),
         category: input.category.trim(),
+        town: input.town.trim(),
         zip: input.zip,
         timeZone: input.timeZone,
         offerings: input.offerings.trim(),
+        audience: input.audience.trim(),
+        serviceArea: input.serviceArea.trim(),
+        hours: input.hours.trim(),
+        contact: input.contact.trim(),
+        boundaries: input.boundaries.trim(),
         tone: input.tone,
         remindersOptIn: Boolean(input.remindersOptIn),
-      };
+        notificationTime: "08:00",
+        notifyWindows: true,
+        notifyPersonal: true,
+      });
       store.businesses.push(business);
     } else {
+      const settings = withNotificationSettings(business);
+      business.notificationTime = settings.notificationTime;
+      business.notifyWindows = settings.notifyWindows;
+      business.notifyPersonal = settings.notifyPersonal;
       business.name = input.businessName.trim();
       business.category = input.category.trim();
+      business.town = input.town.trim();
       business.zip = input.zip;
       business.timeZone = input.timeZone;
       business.offerings = input.offerings.trim();
+      business.audience = input.audience.trim();
+      business.serviceArea = input.serviceArea.trim();
+      business.hours = input.hours.trim();
+      business.contact = input.contact.trim();
+      business.boundaries = input.boundaries.trim();
       business.tone = input.tone;
       if (input.remindersOptIn != null) business.remindersOptIn = input.remindersOptIn;
     }
@@ -287,6 +316,34 @@ export async function saveBusiness(actor: Actor | null, input: {
   return saved.profile;
 }
 
+export async function saveNotificationSettings(actor: Actor | null, input: {
+  enabled: boolean;
+  windows: boolean;
+  personal: boolean;
+  time: string;
+}): Promise<MeDto> {
+  const current = requireActor(actor);
+  const existing = requireBusiness(current);
+  const next = withNotificationSettings({
+    ...existing,
+    remindersOptIn: input.enabled,
+    notifyWindows: input.windows,
+    notifyPersonal: input.personal,
+    notificationTime: input.time,
+  });
+  try {
+    updateStore((store) => {
+      const index = store.businesses.findIndex((item) => item.ownerId === current.user.id);
+      if (index === -1) store.businesses.push(next);
+      else store.businesses[index] = next;
+    });
+  } catch (error) {
+    if (!hasDatabase()) throw error;
+  }
+  if (hasDatabase()) await saveBusinessRecord(next);
+  return meFrom(readStore(), current.user, next, current.entitled);
+}
+
 export function getMe(actor: Actor | null): MeDto {
   const current = requireActor(actor);
   const store = readStore();
@@ -294,18 +351,28 @@ export function getMe(actor: Actor | null): MeDto {
 }
 
 function meFrom(store: Store, user: User, business: Business | null, entitled: boolean): MeDto {
+  const settings = business ? withNotificationSettings(business) : null;
   return {
     user: { id: user.id, name: user.name, email: user.email, role: user.role },
-    business: business
+    business: settings
       ? {
-          id: business.id,
-          name: business.name,
-          category: business.category,
-          zip: business.zip,
-          timeZone: business.timeZone,
-          offerings: business.offerings,
-          tone: business.tone,
-          remindersOptIn: business.remindersOptIn,
+          id: settings.id,
+          name: settings.name,
+          category: settings.category,
+          town: settings.town,
+          zip: settings.zip,
+          timeZone: settings.timeZone,
+          offerings: settings.offerings,
+          audience: settings.audience,
+          serviceArea: settings.serviceArea,
+          hours: settings.hours,
+          contact: settings.contact,
+          boundaries: settings.boundaries,
+          tone: settings.tone,
+          remindersOptIn: settings.remindersOptIn,
+          notificationTime: settings.notificationTime,
+          notifyWindows: settings.notifyWindows,
+          notifyPersonal: settings.notifyPersonal,
         }
       : null,
     entitled,
@@ -589,9 +656,14 @@ export async function generateDraft(actor: Actor | null, input: { date: string; 
   const facts = {
     businessName: business.name,
     category: business.category,
-    city: preview.edition.coverage[0] ?? "Magnolia",
+    city: business.town.trim() || preview.edition.coverage[0] || "Magnolia",
     zip: business.zip,
     offerings: business.offerings,
+    audience: business.audience,
+    serviceArea: business.serviceArea,
+    hours: business.hours,
+    contact: business.contact,
+    boundaries: business.boundaries,
     tone: input.tone || business.tone,
     themeName: theme.name,
     themePrompt: theme.prompt,

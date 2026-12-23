@@ -1,4 +1,4 @@
-# PostLocal
+# Posternia
 
 The local business marketing planner. One repository holds the Next.js web app, the Expo app, and the shared planning rules. The founding preview is a Greater Magnolia, Texas edition. Group names, counts and rules are labeled fixtures.
 
@@ -74,7 +74,7 @@ Production handoff still needs: the owner’s Git connection, a Postgres backup 
 
 ## Expo EAS
 
-`apps/mobile/eas.json` has development, preview and production profiles. Install the EAS CLI when you are ready to build, sign in, and run `eas build` from `apps/mobile`. Put the deployed API URL in `EXPO_PUBLIC_API_URL` for the preview and production profiles. Native purchase buttons are intentionally absent. Buyers sign in and open an edition they already own.
+`apps/mobile/eas.json` has development, preview, and production profiles. Production and preview builds talk to `https://local-vibe-one.vercel.app` and subscribe to an EAS Update channel of the same name. JavaScript changes ship with `eas update --channel production` from `apps/mobile`. A new store binary is only required when the native runtime changes, which is tied to the app version. Sign in and run `eas build --platform ios --profile production --auto-submit` from `apps/mobile` to send Posternia to App Store Connect. Native purchase buttons are intentionally absent. Buyers sign in and open an edition they already own.
 
 Store listing, signing keys and a physical device pass are the remaining release steps.
 
