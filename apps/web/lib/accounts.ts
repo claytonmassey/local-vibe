@@ -51,7 +51,7 @@ function databaseConfig() {
     user: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
     database: url.pathname.replace(/^\//, ""),
-    max: 3,
+    max: 8,
     ssl: { rejectUnauthorized: false },
   };
 }

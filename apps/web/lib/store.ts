@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import type { Pool, PoolClient } from "pg";
 import type { Store } from "./model";
 import { seedStore } from "./seed";
 import { directoryGroups } from "./directory-groups";
@@ -9,10 +10,13 @@ import { getPool, hasDatabase } from "./accounts";
 const defaultFile = path.join(process.cwd(), "data", "runtime-store.json");
 const serverlessFile = path.join("/tmp", "postlocal-runtime-store.json");
 const SHARED_STORE_ID = "runtime";
+const STORE_LOCK_KEY = 87423001;
 const globalStore = globalThis as unknown as {
   __postlocalStores?: Map<string, Store>;
   __postlocalStoreDirty?: boolean;
   __postlocalStoreTable?: Promise<void>;
+  __postlocalStoreQueue?: Promise<void>;
+  __postlocalStoreClient?: PoolClient | null;
 };
 
 function storeFile(): string {
@@ -149,6 +153,10 @@ function markDirty() {
   if (hasDatabase()) globalStore.__postlocalStoreDirty = true;
 }
 
+function sql(): Pool | PoolClient | null {
+  return globalStore.__postlocalStoreClient ?? getPool();
+}
+
 function ensureRuntimeStoreTable(): Promise<void> {
   const db = getPool();
   if (!db) return Promise.resolve();
@@ -168,7 +176,7 @@ function ensureRuntimeStoreTable(): Promise<void> {
 }
 
 async function readSharedPayload(): Promise<Store | null> {
-  const db = getPool();
+  const db = sql();
   if (!db) return null;
   const result = await db.query<{ payload: unknown }>(
     `select payload from public.runtime_store where id = $1`,
@@ -181,7 +189,7 @@ async function readSharedPayload(): Promise<Store | null> {
 }
 
 async function writeSharedPayload(store: Store): Promise<void> {
-  const db = getPool();
+  const db = sql();
   if (!db) return;
   validateStore(store);
   await db.query(
@@ -192,15 +200,50 @@ async function writeSharedPayload(store: Store): Promise<void> {
   );
 }
 
-/** Load the shared planner store so local and deployed apps read the same groups and follows. */
-export async function hydrateStore(): Promise<void> {
-  if (!hasDatabase()) return;
-  await ensureRuntimeStoreTable();
+async function withStoreLock<T>(run: () => Promise<T>): Promise<T> {
+  const previous = globalStore.__postlocalStoreQueue ?? Promise.resolve();
+  let release!: () => void;
+  globalStore.__postlocalStoreQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous.catch(() => undefined);
+  const db = getPool();
+  if (!db) {
+    try {
+      return await run();
+    } finally {
+      release();
+    }
+  }
+  const client = await db.connect();
+  globalStore.__postlocalStoreClient = client;
+  try {
+    await client.query("BEGIN");
+    await ensureRuntimeStoreTable();
+    await client.query("select pg_advisory_xact_lock($1)", [STORE_LOCK_KEY]);
+    const result = await run();
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // Keep the original store error.
+    }
+    throw error;
+  } finally {
+    globalStore.__postlocalStoreClient = null;
+    client.release();
+    release();
+  }
+}
+
+async function hydrateLocked(): Promise<void> {
   const file = storeFile();
   let store = await readSharedPayload();
   if (!store) {
     store = load(file);
-    const db = getPool();
+    const db = sql();
     if (db) {
       await db.query(
         `insert into public.runtime_store (id, payload) values ($1, $2::jsonb) on conflict (id) do nothing`,
@@ -212,25 +255,46 @@ export async function hydrateStore(): Promise<void> {
   const before = store.groups.length;
   store = mergeDirectoryGroups(file, store);
   cache().set(file, store);
+  if (process.env.VERCEL !== "1") {
+    try {
+      persist(file, store);
+    } catch {
+      // The shared database remains the source of truth if the local file cannot be written.
+    }
+  }
   globalStore.__postlocalStoreDirty = store.groups.length !== before;
-  if (globalStore.__postlocalStoreDirty) await flushStore();
+  if (globalStore.__postlocalStoreDirty) await flushLocked();
 }
 
-export async function flushStore(): Promise<void> {
+async function flushLocked(): Promise<void> {
   if (!hasDatabase() || !globalStore.__postlocalStoreDirty) return;
   const store = cache().get(storeFile()) ?? readStore();
   await writeSharedPayload(store);
   globalStore.__postlocalStoreDirty = false;
 }
 
+/** Load the shared planner store so local and deployed apps read the same groups and follows. */
+export async function hydrateStore(): Promise<void> {
+  if (!hasDatabase()) return;
+  await withStoreLock(() => hydrateLocked());
+}
+
+export async function flushStore(): Promise<void> {
+  if (!hasDatabase()) return;
+  await withStoreLock(() => flushLocked());
+}
+
 export async function withSharedStore<T>(run: () => Promise<T> | T): Promise<T> {
-  await hydrateStore();
-  try {
-    const result = await run();
-    await flushStore();
-    return result;
-  } catch (error) {
-    await flushStore();
-    throw error;
-  }
+  if (!hasDatabase()) return await run();
+  return withStoreLock(async () => {
+    await hydrateLocked();
+    try {
+      const result = await run();
+      await flushLocked();
+      return result;
+    } catch (error) {
+      await flushLocked();
+      throw error;
+    }
+  });
 }
