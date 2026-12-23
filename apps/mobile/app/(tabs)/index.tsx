@@ -4,6 +4,7 @@ import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { HomeDto } from "@marketmap/contracts";
 import { api } from "@/lib/api";
+import { GroupThumb } from "@/components/group-thumb";
 import { colors, PageScroll, Pill, Screen, serif, Status, Tap } from "@/components/ui";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -27,7 +28,7 @@ export default function HomeScreen() {
     <Screen>
       <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
         <PageScroll>
-          <Status loading={!home && !error} error={error} onRetry={load} skeleton="home" />
+          {(!home && !error) || error ? <Status loading={!home && !error} error={error} onRetry={load} skeleton="home" /> : null}
           {home && openTasks ? (
             <>
               <View>
@@ -36,21 +37,21 @@ export default function HomeScreen() {
                 <Text style={{ color: colors.muted, marginTop: 4 }}>{home.businessName ? [home.businessName, home.businessCategory, home.businessTown].filter(Boolean).join(" · ") : "Your marketing hub"}</Text>
               </View>
 
-              <Tap onPress={openTasks} style={panel}>
-                <Text style={{ color: colors.olive, letterSpacing: 1.2, fontSize: 11, fontWeight: "700" }}>TODAY</Text>
-                <Text style={{ fontFamily: serif, fontSize: 28, lineHeight: 32, marginTop: 6, color: colors.ink }}>{home.theme.name}</Text>
-                <Text style={{ color: colors.muted, marginTop: 8, lineHeight: 21 }}>{home.theme.prompt}</Text>
-                <View style={{ alignSelf: "flex-start", marginTop: 14, backgroundColor: colors.forest, borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: "center" }}>
-                  <Text style={{ color: "#f6f1e7", fontWeight: "700" }}>Open the day</Text>
+              <Tap onPress={openTasks} style={[panel, invert]}>
+                <Text style={{ color: "#d4d4d4", letterSpacing: 1.2, fontSize: 11, fontWeight: "700" }}>TODAY</Text>
+                <Text style={{ fontFamily: serif, fontSize: 28, lineHeight: 32, marginTop: 6, color: "#ffffff" }}>{home.theme.name}</Text>
+                <Text style={{ color: "#e5e5e5", marginTop: 8, lineHeight: 21 }}>{home.theme.prompt}</Text>
+                <View style={{ alignSelf: "flex-start", marginTop: 14, backgroundColor: "#ffffff", borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: "center" }}>
+                  <Text style={{ color: colors.ink, fontWeight: "700" }}>Open the day</Text>
                 </View>
               </Tap>
 
-              <View style={[panel, { flexDirection: "row", paddingVertical: 6, paddingHorizontal: 0 }]}>
-                <Stat value={followed.length} label="Groups" onPress={() => router.push("/(tabs)/groups")} />
-                <View style={{ width: 1, backgroundColor: colors.line, marginVertical: 12 }} />
-                <Stat value={home.counts.drafts} label="Drafts" onPress={() => router.push("/(tabs)/studio")} />
-                <View style={{ width: 1, backgroundColor: colors.line, marginVertical: 12 }} />
-                <Stat value={tasks} label="Tasks" onPress={openTasks} />
+              <View style={[panel, invert, { flexDirection: "row", paddingVertical: 6, paddingHorizontal: 0 }]}>
+                <Stat value={followed.length} label="Groups" inverted onPress={() => router.push("/(tabs)/groups")} />
+                <View style={{ width: 1, backgroundColor: "rgba(255,255,255,0.16)", marginVertical: 12 }} />
+                <Stat value={home.counts.drafts} label="Drafts" inverted onPress={() => router.push("/(tabs)/studio")} />
+                <View style={{ width: 1, backgroundColor: "rgba(255,255,255,0.16)", marginVertical: 12 }} />
+                <Stat value={tasks} label="Tasks" inverted onPress={openTasks} />
               </View>
 
               <View style={{ gap: 10 }}>
@@ -63,25 +64,34 @@ export default function HomeScreen() {
                       onPress={() => router.push({ pathname: "/today", params: { date: day.date } })}
                       style={{ width: 42, alignItems: "center", paddingVertical: 8, borderRadius: 16, backgroundColor: day.active ? colors.forest : "transparent" }}
                     >
-                      <Text style={{ fontSize: 10, fontWeight: "700", letterSpacing: 0.4, color: day.active ? "#e7d7b2" : colors.muted }}>{day.weekdayShort}</Text>
+                      <Text style={{ fontSize: 10, fontWeight: "700", letterSpacing: 0.4, color: day.active ? "#e5e5e5" : colors.muted }}>{day.weekdayShort}</Text>
                       <Text style={{ fontSize: 18, fontWeight: "700", marginTop: 2, color: day.active ? "white" : colors.ink }}>{day.dayNumber}</Text>
-                      <View style={{ width: 4, height: 4, borderRadius: 2, marginTop: 4, backgroundColor: day.hasPlan ? (day.active ? "#e7d7b2" : colors.gold) : "transparent" }} />
+                      <View style={{ width: 4, height: 4, borderRadius: 2, marginTop: 4, backgroundColor: day.hasPlan ? (day.active ? "#e5e5e5" : colors.gold) : "transparent" }} />
                     </Tap>
                   ))}
                 </View>
               </View>
 
               <View style={{ gap: 10 }}>
-                <Text style={{ fontFamily: serif, fontSize: 24, color: colors.ink }}>Groups you follow</Text>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                  <Text style={{ flex: 1, fontFamily: serif, fontSize: 24, color: colors.ink }} numberOfLines={1}>Groups you follow</Text>
+                  <Pressable onPress={() => router.push("/(tabs)/groups")} hitSlop={8}>
+                    <Text style={{ color: colors.forest, fontWeight: "700" }}>Find groups</Text>
+                  </Pressable>
+                </View>
                 {followed.length === 0 ? (
                   <Text style={{ color: colors.muted, lineHeight: 21 }}>Join a group and it will show here. Recommendations use your town and business type.</Text>
                 ) : (
                   <View style={[panel, { padding: 0, overflow: "hidden" }]}>
                     {followed.map((group, index) => (
-                      <Pressable key={group.id} onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })} style={{ padding: 14, gap: 4, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line }}>
-                        <Text style={{ fontFamily: serif, fontSize: 20, color: colors.ink }}>{group.name}</Text>
-                        <Text style={{ color: colors.muted, fontSize: 13 }}>{group.city} · {group.postingLabel}</Text>
-                        {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700" }}>Fixture listing · demonstration data</Text> : null}
+                      <Pressable key={group.id} onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })} style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 12, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line, flexDirection: "row", alignItems: "center" }}>
+                        <GroupThumb name={group.name} city={group.city} image={group.image || `/group-covers/${group.id}`} />
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>{group.name}</Text>
+                          <Text style={{ color: colors.muted, fontSize: 13 }}>{[group.city, group.postingLabel].filter(Boolean).join(" · ")}</Text>
+                          {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700" }}>Fixture listing · demonstration data</Text> : null}
+                        </View>
+                        <Text style={{ color: colors.muted, fontSize: 20 }}>›</Text>
                       </Pressable>
                     ))}
                   </View>
@@ -93,29 +103,41 @@ export default function HomeScreen() {
                   <Text style={{ fontFamily: serif, fontSize: 24, color: colors.ink }}>Recommended for you</Text>
                   <View style={[panel, { padding: 0, overflow: "hidden" }]}>
                     {recommended.map((group, index) => (
-                      <Pressable key={group.id} onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })} style={{ padding: 14, gap: 4, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line }}>
-                        <Text style={{ fontFamily: serif, fontSize: 20, color: colors.ink }}>{group.name}</Text>
-                        <Text style={{ color: colors.muted, fontSize: 13 }}>{group.city} · {group.reason}</Text>
-                        {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700" }}>Fixture listing · demonstration data</Text> : null}
+                      <Pressable key={group.id} onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })} style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 12, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line, flexDirection: "row", alignItems: "center" }}>
+                        <GroupThumb name={group.name} city={group.city} image={group.image || `/group-covers/${group.id}`} />
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>{group.name}</Text>
+                          <Text style={{ color: colors.muted, fontSize: 13 }}>{group.city} · {group.reason}</Text>
+                          {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700" }}>Fixture listing · demonstration data</Text> : null}
+                        </View>
+                        <Text style={{ color: colors.muted, fontSize: 20 }}>›</Text>
                       </Pressable>
                     ))}
                   </View>
                 </View>
               ) : null}
 
-              {home.plan.length === 0 ? (
-                <Text style={{ color: colors.muted, lineHeight: 21 }}>Nothing is on today’s plan yet.</Text>
-              ) : (
-                <View style={[panel, { padding: 0, overflow: "hidden" }]}>
-                  {home.plan.map((item, index) => (
-                    <Pressable key={item.id} onPress={openTasks} style={{ padding: 14, gap: 4, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line }}>
-                      <Text style={{ color: colors.muted, fontSize: 13 }}>{item.timeLabel}</Text>
-                      <Text style={{ fontFamily: serif, fontSize: 20, color: colors.ink }}>{item.groupName}</Text>
-                      <Pill label={item.statusLabel} tone={item.kind === "personal_reminder" ? "neutral" : item.promotionStatus} />
-                    </Pressable>
-                  ))}
+              <View style={{ gap: 10 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                  <Text style={{ flex: 1, fontFamily: serif, fontSize: 24, color: colors.ink }} numberOfLines={1}>Today</Text>
+                  <Pressable onPress={openTasks} hitSlop={8}>
+                    <Text style={{ color: colors.forest, fontWeight: "700" }}>Open the day</Text>
+                  </Pressable>
                 </View>
-              )}
+                {home.plan.length === 0 ? (
+                  <Text style={{ color: colors.muted, lineHeight: 21 }}>Nothing is on today’s plan yet.</Text>
+                ) : (
+                  <View style={[panel, { padding: 0, overflow: "hidden" }]}>
+                    {home.plan.map((item, index) => (
+                      <Pressable key={item.id} onPress={openTasks} style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 4, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line }}>
+                        <Text style={{ color: colors.muted, fontSize: 13 }}>{item.timeLabel}</Text>
+                        <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>{item.groupName}</Text>
+                        <Pill label={item.statusLabel} tone={item.kind === "personal_reminder" ? "neutral" : item.promotionStatus} />
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+              </View>
 
               {home.notices.map((notice) => (
                 <Pressable key={notice.id} onPress={() => openNotice(notice.href)}>
@@ -130,11 +152,11 @@ export default function HomeScreen() {
   );
 }
 
-function Stat({ value, label, onPress }: { value: number; label: string; onPress: () => void }) {
+function Stat({ value, label, inverted = false, onPress }: { value: number; label: string; inverted?: boolean; onPress: () => void }) {
   return (
     <Tap grow onPress={onPress} style={{ alignItems: "center", paddingVertical: 14, gap: 2 }}>
-      <Text style={{ fontSize: 24, fontWeight: "700", color: colors.ink }}>{value}</Text>
-      <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>{label}</Text>
+      <Text style={{ fontSize: 24, fontWeight: "700", color: inverted ? "#ffffff" : colors.ink }}>{value}</Text>
+      <Text style={{ color: inverted ? "#d4d4d4" : colors.muted, fontSize: 12, fontWeight: "700" }}>{label}</Text>
     </Tap>
   );
 }
@@ -152,3 +174,4 @@ function openNotice(href: string) {
 }
 
 const panel = { backgroundColor: colors.paper, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: colors.line };
+const invert = { backgroundColor: colors.forest, borderColor: colors.forest };

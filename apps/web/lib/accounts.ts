@@ -162,19 +162,55 @@ export async function findUserById(id: string): Promise<(User & { passwordHash: 
   return { id: row.id, email: row.email, name: row.name, role: row.role, passwordHash: row.password_hash };
 }
 
-export async function listBusinessRecords(): Promise<Array<{ id: string; ownerId: string; name: string; category: string; town: string }>> {
+export type BusinessRecord = {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  name: string;
+  category: string;
+  town: string;
+  zip: string;
+  offerings: string;
+  audience: string;
+  serviceArea: string;
+  hours: string;
+};
+
+export async function listBusinessRecords(): Promise<BusinessRecord[]> {
   const db = getPool();
   if (!db) return [];
   await ensureNotificationColumns();
-  const result = await db.query<{ id: string; owner_id: string; name: string; category: string; town: string | null }>(
-    `select id, owner_id, name, category, town from public.businesses order by lower(name)`,
+  const result = await db.query<{
+    id: string;
+    owner_id: string;
+    owner_name: string | null;
+    name: string;
+    category: string;
+    town: string | null;
+    zip: string | null;
+    offerings: string | null;
+    audience: string | null;
+    service_area: string | null;
+    hours: string | null;
+  }>(
+    `select b.id, b.owner_id, u.name as owner_name, b.name, b.category, b.town, b.zip,
+            b.offerings, b.audience, b.service_area, b.hours
+     from public.businesses b
+     left join public.users u on u.id = b.owner_id
+     order by lower(b.name)`,
   );
   return result.rows.map((row) => ({
     id: row.id,
     ownerId: row.owner_id,
+    ownerName: row.owner_name?.trim() ?? "",
     name: row.name,
     category: row.category ?? "",
     town: row.town ?? "",
+    zip: row.zip ?? "",
+    offerings: row.offerings ?? "",
+    audience: row.audience ?? "",
+    serviceArea: row.service_area ?? "",
+    hours: row.hours ?? "",
   }));
 }
 

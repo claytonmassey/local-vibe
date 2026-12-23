@@ -82,24 +82,24 @@ export function Studio({
   return (
     <div className="studio">
       <form
-        className="card stack"
+        className="card stack studio-form"
         onSubmit={(event) => {
           event.preventDefault();
           void generate(new FormData(event.currentTarget));
         }}
       >
-        <div>
+        <div className="studio-intro">
           <p className="eyebrow">{themeName}</p>
-          <h2 className="serif" style={{ fontSize: 32, margin: "4px 0" }}>The agent writes the post.</h2>
+          <h2>Write the post</h2>
           <p className="muted">{themePrompt}</p>
         </div>
         <label className="field">
-          <span>Group, if you want the rules in the draft</span>
+          <span>Group</span>
           <select name="groupId" defaultValue={groups.some((group) => group.id === initialGroupId) ? initialGroupId : ""}>
             <option value="">No group yet</option>
             {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
           </select>
-          {groups.length === 0 ? <span className="meta">Join a group and it will show here.</span> : null}
+          <p className="meta">{groups.length === 0 ? "Join a group and it will show here." : "The draft can follow that group’s rules."}</p>
         </label>
         <label className="field">
           <span>Tone</span>
@@ -108,18 +108,19 @@ export function Studio({
           </select>
         </label>
         <label className="field">
-          <span>Talking points, optional</span>
-          <textarea name="talkingPoints" placeholder="A detail you want included. Leave this blank and no testimonial or offer will be invented." />
+          <span>Talking points</span>
+          <textarea name="talkingPoints" placeholder="A detail you want included." />
+          <p className="meta">Optional. Leave this blank and no testimonial or offer will be invented.</p>
         </label>
         <button className="btn primary" disabled={pending}>{pending ? "Writing the post…" : "Write the post"}</button>
-        <p className="meta">Graphic templates are the next milestone. Copying a draft does not mark the post done.</p>
         {error ? <p className="error" role="alert">{error}</p> : null}
       </form>
-      <section className="card stack">
+      <section className="card stack studio-draft">
         <p className="eyebrow">Draft</p>
         {draft ? (
           <>
-            <h2 className="serif" style={{ fontSize: 28 }}>{draft.title}</h2>
+            <h2>{draft.title}</h2>
+            {draft.groupName ? <p className="meta">{draft.groupName}</p> : null}
             {draft.writer === "agent" ? <p className="meta">Written by the agent.</p> : null}
             <textarea value={body} onChange={(event) => { setBody(event.target.value); setSaved(false); }} aria-label="Draft text" />
             <div className="btn-row">
@@ -127,14 +128,16 @@ export function Studio({
               <CopyButton text={body} />
               {draft.groupUrl ? <a className="btn ghost" href={draft.groupUrl} target="_blank" rel="noreferrer">Open group</a> : null}
             </div>
-            <ul>
-              {draft.reminders.map((reminder) => <li key={reminder}>{reminder}</li>)}
-            </ul>
+            {draft.reminders.length ? (
+              <ul className="studio-reminders">
+                {draft.reminders.map((reminder) => <li key={reminder}>{reminder}</li>)}
+              </ul>
+            ) : null}
           </>
         ) : (
           <div className="empty">
             <h2>Nothing drafted yet</h2>
-            <p className="muted">Generate a draft when you are ready. If it fails, what you typed stays in the form.</p>
+            <p className="muted">Write a post when you are ready. If it fails, what you typed stays in the form.</p>
           </div>
         )}
       </section>

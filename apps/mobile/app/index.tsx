@@ -56,10 +56,7 @@ export default function SignInScreen() {
             <Flow style={{ gap: 22 }}>
             <View style={{ alignItems: "center", gap: 10 }}>
               <Image source={require("../assets/icon.png")} style={{ width: 72, height: 72, borderRadius: 20 }} />
-              <Text style={{ fontSize: 28, letterSpacing: -0.6, color: colors.ink }}>
-                <Text style={{ fontFamily: serif, fontWeight: "600" }}>Postern</Text>
-                <Text style={{ color: colors.forest, fontWeight: "700" }}>ia</Text>
-              </Text>
+              <Text style={{ fontFamily: serif, fontSize: 30, letterSpacing: -0.6, color: colors.ink, fontWeight: "600" }}>Posternia</Text>
               <Text style={{ color: colors.muted, fontSize: 15, lineHeight: 21, textAlign: "center", maxWidth: 280 }}>A researched window, a draft you can edit, and a post you publish yourself.</Text>
             </View>
 

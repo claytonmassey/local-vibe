@@ -1,13 +1,14 @@
 export function Logo({ tone = "ink" }: { tone?: "ink" | "paper" }) {
-  const door = tone === "paper" ? "#1e4a37" : "#f3ecdf";
+  const door = tone === "paper" ? "#111111" : "#ffffff";
+  const knob = tone === "paper" ? "#ffffff" : "#111111";
   return (
     <span className={`brand ${tone === "paper" ? "paper" : ""}`} role="img" aria-label="Posternia">
-      <svg viewBox="0 0 48 48" aria-hidden="true">
-        <rect x="4" y="6" width="40" height="36" rx="6" fill="currentColor" />
-        <path d="M16 40V26a8 8 0 0 1 16 0v14H16Z" fill={door} />
-        <circle cx="29" cy="31" r="1.7" fill="#a67c3d" />
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect width="64" height="64" rx="16" fill="currentColor" />
+        <path d="M22 52V31.5a10 10 0 0 1 20 0V52H22Z" fill={door} />
+        <circle cx="37.2" cy="40.2" r="2.15" fill={knob} />
       </svg>
-      <span className="brand-name"><b>Postern</b><span>ia</span></span>
+      <span className="brand-name">Posternia</span>
     </span>
   );
 }

@@ -20,7 +20,7 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#f3ecdf"
+      "backgroundColor": "#ffffff"
     },
     "ios": {
       "supportsTablet": true,
@@ -33,7 +33,7 @@
       "package": "com.posternia.planner",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#f3ecdf"
+        "backgroundColor": "#111111"
       }
     },
     "plugins": [
@@ -42,7 +42,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#f3ecdf",
+          "backgroundColor": "#ffffff",
           "image": "./assets/splash.png",
           "imageWidth": 320
         }
@@ -50,7 +50,7 @@
       [
         "expo-notifications",
         {
-          "color": "#1e4a37"
+          "color": "#111111"
         }
       ],
       "expo-updates"

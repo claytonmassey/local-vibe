@@ -32,6 +32,7 @@ import {
 import type {
   AssetDto,
   BusinessDirectoryDto,
+  BusinessDirectoryResult,
   FollowedGroupDto,
   GroupCardDto,
   GroupDetailDto,
@@ -51,7 +52,7 @@ import type { Favorite, PostingSchedule } from "./model";
 import { removeGroupCover, saveGroupCover } from "./covers";
 import { facebookGroupUrl, readGroupPage } from "./group-page";
 import { isAgentAuthError, writePost } from "./writer";
-import { distanceLabel, money, statusLabel, timeLabel } from "./labels";
+import { distanceLabel, groupStatusLabel, money, statusLabel, timeLabel } from "./labels";
 import { hashPassword, verifyPassword } from "./password";
 import {
   deleteSession,
@@ -506,6 +507,7 @@ function followedGroups(store: Store, actor: Actor): FollowedGroupDto[] {
       city: locationLabel(group),
       postingLabel: postingLabel(group, join.schedule),
       fixture: Boolean(group.fixture),
+      image: `/group-covers/${group.id}`,
     });
   }
   return items.sort((left, right) => left.name.localeCompare(right.name));
@@ -566,6 +568,7 @@ function recommendedFor(store: Store, actor: Actor): RecommendedGroupDto[] {
     reason,
     favorite: false,
     fixture: Boolean(group.fixture),
+    image: `/group-covers/${group.id}`,
   }));
 }
 
@@ -575,28 +578,60 @@ export function recommendedGroups(actor: Actor | null): { items: RecommendedGrou
   return { items: recommendedFor(readStore(), current) };
 }
 
-function directoryEntry(input: { id: string; ownerId: string; name: string; category: string; town: string }, actor: Actor, ownerId?: string): BusinessDirectoryDto | null {
+type DirectorySource = {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  name: string;
+  category: string;
+  town: string;
+  zip: string;
+  offerings: string;
+  audience: string;
+  serviceArea: string;
+  hours: string;
+};
+
+function directoryText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function directoryEntry(input: DirectorySource, actor: Actor): BusinessDirectoryDto | null {
   const name = input.name.trim();
   if (!name) return null;
-  const owner = ownerId ?? input.ownerId;
   return {
     id: input.id,
     name,
+    ownerName: input.ownerName.trim(),
     category: input.category.trim(),
     town: input.town.trim(),
-    you: owner === actor.user.id,
-    fixture: input.id.startsWith("biz_") || owner.startsWith("user_"),
+    zip: input.zip.trim(),
+    offerings: input.offerings.trim(),
+    audience: input.audience.trim(),
+    serviceArea: input.serviceArea.trim(),
+    hours: input.hours.trim(),
+    you: input.ownerId === actor.user.id,
+    fixture: input.id.startsWith("biz_") || input.ownerId.startsWith("user_"),
   };
 }
 
-export async function listBusinesses(actor: Actor | null): Promise<{ items: BusinessDirectoryDto[] }> {
-  const current = requireActor(actor);
+function businessSearchText(item: BusinessDirectoryDto): string {
+  return [item.name, item.ownerName, item.category, item.town, item.zip, item.offerings, item.audience, item.serviceArea, item.hours]
+    .join(" ")
+    .toLowerCase();
+}
+
+function directoryChoices(values: string[]): string[] {
+  return [...new Set(values.map((value) => value.trim()).filter(Boolean))].sort((left, right) => left.localeCompare(right));
+}
+
+async function directoryItems(actor: Actor): Promise<BusinessDirectoryDto[]> {
   const store = readStore();
   const byId = new Map<string, BusinessDirectoryDto>();
   if (hasDatabase()) {
     try {
       for (const record of await listBusinessRecords()) {
-        const entry = directoryEntry(record, current);
+        const entry = directoryEntry(record, actor);
         if (entry) byId.set(entry.id, entry);
       }
     } catch {
@@ -604,18 +639,67 @@ export async function listBusinesses(actor: Actor | null): Promise<{ items: Busi
     }
   }
   for (const business of store.businesses) {
-    if (byId.has(business.id)) continue;
-    const entry = directoryEntry({
+    const owner = store.users.find((item) => item.id === business.ownerId);
+    const source: DirectorySource = {
       id: business.id,
       ownerId: business.ownerId,
-      name: typeof business.name === "string" ? business.name : "",
-      category: typeof business.category === "string" ? business.category : "",
-      town: typeof business.town === "string" ? business.town : "",
-    }, current);
+      ownerName: directoryText(owner?.name),
+      name: directoryText(business.name),
+      category: directoryText(business.category),
+      town: directoryText(business.town),
+      zip: directoryText(business.zip),
+      offerings: directoryText(business.offerings),
+      audience: directoryText(business.audience),
+      serviceArea: directoryText(business.serviceArea),
+      hours: directoryText(business.hours),
+    };
+    const existing = byId.get(business.id);
+    if (existing) {
+      byId.set(business.id, {
+        ...existing,
+        ownerName: existing.ownerName || source.ownerName,
+        town: existing.town || source.town,
+        zip: existing.zip || source.zip,
+        offerings: existing.offerings || source.offerings,
+        audience: existing.audience || source.audience,
+        serviceArea: existing.serviceArea || source.serviceArea,
+        hours: existing.hours || source.hours,
+      });
+      continue;
+    }
+    const entry = directoryEntry(source, actor);
     if (entry) byId.set(entry.id, entry);
   }
-  const items = [...byId.values()].sort((left, right) => Number(right.you) - Number(left.you) || left.name.localeCompare(right.name));
-  return { items };
+  return [...byId.values()].sort((left, right) => Number(right.you) - Number(left.you) || left.name.localeCompare(right.name));
+}
+
+export async function listBusinesses(actor: Actor | null, query: { q?: string; town?: string; category?: string } = {}): Promise<BusinessDirectoryResult> {
+  const current = requireActor(actor);
+  const all = await directoryItems(current);
+  const needle = query.q?.trim().toLowerCase() ?? "";
+  const town = query.town?.trim().toLowerCase() ?? "";
+  const category = query.category?.trim().toLowerCase() ?? "";
+  const items = all.filter((item) => {
+    if (needle && !businessSearchText(item).includes(needle)) return false;
+    if (town && item.town.toLowerCase() !== town && !item.serviceArea.toLowerCase().includes(town)) return false;
+    if (category && item.category.toLowerCase() !== category) return false;
+    return true;
+  });
+  return {
+    items,
+    total: items.length,
+    filterOptions: {
+      towns: directoryChoices(all.flatMap((item) => [item.town, ...item.serviceArea.split(/,| and /i)])),
+      categories: directoryChoices(all.map((item) => item.category)),
+    },
+  };
+}
+
+export async function getBusiness(actor: Actor | null, id: string): Promise<BusinessDirectoryDto> {
+  const current = requireActor(actor);
+  const item = (await directoryItems(current)).find((entry) => entry.id === id);
+  if (!item) throw new ApiError(404, "not_found", "That business is not in the directory.");
+  return item;
 }
 
 function noticesFor(store: Store, actor: Actor): HomeDto["notices"] {
@@ -645,7 +729,7 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
     audiences: choices(items.map((group) => group.audience)),
   };
   const q = query.q?.trim().toLowerCase();
-  if (q) items = items.filter((group) => `${group.name} ${locationLabel(group)} ${group.ruleSummary}`.toLowerCase().includes(q));
+  if (q) items = items.filter((group) => groupSearchText(group).includes(q));
   if (query.chip === "business_ads") items = items.filter((group) => group.audience === "business_ads");
   if (query.chip === "local") items = items.filter((group) => group.locality === "core");
   if (query.chip === "favorites") {
@@ -663,7 +747,11 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   if (query.membership === "5000-15000") items = items.filter((group) => (group.memberCount ?? 0) >= 5000 && (group.memberCount ?? 0) < 15000);
   if (query.membership === "15000-plus") items = items.filter((group) => (group.memberCount ?? 0) >= 15000);
   items = [...items].sort((a, b) => (a.distanceMiles ?? 999) - (b.distanceMiles ?? 999));
-  const added = store.groups.filter((group) => group.submittedBy === current.user.id && group.listingStatus !== "published");
+  let added = store.groups.filter((group) => group.submittedBy === current.user.id && group.listingStatus !== "published");
+  if (q) added = added.filter((group) => groupSearchText(group).includes(q));
+  if (query.city) added = added.filter((group) => groupCities(group).includes(query.city!));
+  if (query.category) added = added.filter((group) => group.categories.includes(query.category!) || group.categories.includes("All businesses"));
+  if (query.audience) added = added.filter((group) => group.audience === query.audience);
   return {
     items: items.map((group) => toGroup(store, group, current.business?.id ?? null, false, current)),
     added: added.map((group) => toGroup(store, group, current.business?.id ?? null, false, current)),
@@ -1605,7 +1693,7 @@ function toGroup(store: Store, group: GroupListing, businessId: string | null, s
     privacy: group.privacy,
     joinAccess: group.joinAccess,
     promotionStatus: group.promotionStatus,
-    statusLabel: statusLabel(group.promotionStatus),
+    statusLabel: groupStatusLabel(group.promotionStatus),
     ruleSummary: group.ruleSummary,
     categories: group.categories,
     audience: group.audience,
@@ -1763,6 +1851,24 @@ export function fulfillStripeSession(input: {
     }
     return { duplicate: false, granted: true };
   });
+}
+
+function groupSearchText(group: GroupListing): string {
+  return [
+    group.name,
+    locationLabel(group),
+    group.city,
+    ...(group.cities ?? []),
+    group.county,
+    group.region,
+    ...(group.zips ?? []),
+    ...(group.categories ?? []),
+    group.audience,
+    group.ruleSummary,
+    group.postingDays,
+    group.postingFrequency,
+    group.internalNotes,
+  ].filter(Boolean).join(" ").toLowerCase();
 }
 
 export function sellingMode(): "demo" | "locked" {

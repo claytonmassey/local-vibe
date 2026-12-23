@@ -29,7 +29,7 @@ export default function MoreScreen() {
 
           <Menu>
             <MenuRow label="Today" onPress={() => router.push("/today")} />
-            <MenuRow label="Businesses" detail="See other owners and their business type" onPress={() => router.push("/businesses")} />
+            <MenuRow label="Businesses" detail="Search people by service, town, or type" onPress={() => router.push("/businesses")} />
             <MenuRow label="Networking and events" onPress={() => router.push("/events")} />
             <MenuRow label="Library" onPress={() => router.push("/library")} />
             <MenuRow label="The edition" detail={me?.entitled ? "On this account" : "Not unlocked"} onPress={() => router.push("/edition")} last={!staffRoles.has(role)} />

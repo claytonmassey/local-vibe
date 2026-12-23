@@ -77,7 +77,7 @@ function TabBar({ state, descriptors, insets, onPress, onLongPress }: BarProps) 
           borderWidth: 1,
           borderColor: colors.line,
           padding: 4,
-          shadowColor: "#1b2a22",
+          shadowColor: "#111111",
           shadowOpacity: 0.06,
           shadowRadius: 12,
           shadowOffset: { width: 0, height: 6 },
@@ -94,7 +94,7 @@ function TabBar({ state, descriptors, insets, onPress, onLongPress }: BarProps) 
       >
         {slot > 0 ? (
           <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: slot, height: 44, transform: [{ translateX: travel }] }}>
-            <View style={{ flex: 1, marginHorizontal: 2, borderRadius: 16, backgroundColor: "#e4efe7" }} />
+            <View style={{ flex: 1, marginHorizontal: 2, borderRadius: 16, backgroundColor: "#f4f4f5" }} />
           </Animated.View>
         ) : null}
         {state.routes.map((route, index) => {

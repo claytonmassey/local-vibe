@@ -79,7 +79,7 @@ export function SignInForm({ mode }: { mode: "signup" | "signin" }) {
   );
 }
 
-export function OnboardingForm({ initial }: { initial?: { businessName: string; category: string; town?: string; zip: string; timeZone: string; offerings: string; audience?: string; serviceArea?: string; hours?: string; contact?: string; boundaries?: string; tone: string; remindersOptIn?: boolean } }) {
+export function OnboardingForm({ initial, next = "/home", submitLabel = "Save and continue" }: { initial?: { businessName: string; category: string; town?: string; zip: string; timeZone: string; offerings: string; audience?: string; serviceArea?: string; hours?: string; contact?: string; boundaries?: string; tone: string; remindersOptIn?: boolean }; next?: string; submitLabel?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   return (
@@ -109,7 +109,7 @@ export function OnboardingForm({ initial }: { initial?: { businessName: string; 
               remindersOptIn: form.get("remindersOptIn") === "on",
             }),
           });
-          window.location.assign("/home");
+          window.location.assign(next);
         } catch (err) {
           setError(err instanceof Error ? err.message : "Try again.");
         } finally {
@@ -147,7 +147,7 @@ export function OnboardingForm({ initial }: { initial?: { businessName: string; 
         <span>Send a notification when I can post in a group. Set the exact time in Settings.</span>
       </label>
       <div>
-        <button className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save and continue"}</button>
+        <button className="btn primary" disabled={pending}>{pending ? "Saving…" : submitLabel}</button>
         {error ? <p className="error" role="alert">{error}</p> : null}
       </div>
     </form>
@@ -353,13 +353,13 @@ export function ReminderForm({ date, groupId }: { date: string; groupId: string 
   );
 }
 
-export function FavoriteButton({ groupId, favorite }: { groupId: string; favorite: boolean }) {
+export function FavoriteButton({ groupId, favorite, primary = false }: { groupId: string; favorite: boolean; primary?: boolean }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   return (
-    <div>
+    <div className="favorite-action">
       <button
-        className="btn ghost"
+        className={primary && !favorite ? "btn primary" : "btn ghost"}
         onClick={async () => {
           setError(null);
           try {

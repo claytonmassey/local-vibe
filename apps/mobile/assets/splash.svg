@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" fill="#f3ecdf"/>
-  <g transform="translate(312 250) scale(8.333)">
-    <rect x="4" y="6" width="40" height="36" rx="6" fill="#1e4a37"/>
-    <path d="M16 40V26a8 8 0 0 1 16 0v14H16Z" fill="#f3ecdf"/>
-    <circle cx="29" cy="31" r="1.7" fill="#a67c3d"/>
+  <rect width="1024" height="1024" fill="#ffffff"/>
+  <g transform="translate(352 214)">
+    <rect width="320" height="320" rx="80" fill="#111111"/>
+    <path d="M110 254V158a50 50 0 0 1 100 0v96H110Z" fill="#ffffff"/>
+    <circle cx="186" cy="198" r="11" fill="#111111"/>
   </g>
-  <text x="512" y="760" text-anchor="middle" font-family="Georgia" font-size="86" fill="#1b2a22">Postern<tspan fill="#1e4a37" font-family="Helvetica, Arial, sans-serif">ia</tspan></text>
+  <text x="512" y="640" text-anchor="middle" font-family="Georgia, Times New Roman, serif" font-size="84" fill="#111111">Posternia</text>
 </svg>

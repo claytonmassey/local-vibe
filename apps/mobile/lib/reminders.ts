@@ -19,14 +19,20 @@ Notifications.setNotificationHandler({
 
 export type ReminderPermission = "granted" | "denied" | "undetermined" | "off";
 
-async function rememberSent(date: string) {
-  const SecureStore = await import("expo-secure-store");
-  await SecureStore.setItemAsync(SENT_KEY, date);
+let syncQueue: Promise<unknown> = Promise.resolve();
+
+function momentKey(date: string, at: Date) {
+  return `${date}|${at.toISOString()}`;
 }
 
-async function alreadySent(date: string) {
+async function rememberSent(key: string) {
   const SecureStore = await import("expo-secure-store");
-  return (await SecureStore.getItemAsync(SENT_KEY)) === date;
+  await SecureStore.setItemAsync(SENT_KEY, key);
+}
+
+async function alreadySent(key: string) {
+  const SecureStore = await import("expo-secure-store");
+  return (await SecureStore.getItemAsync(SENT_KEY)) === key;
 }
 
 export async function reminderPermission(): Promise<Exclude<ReminderPermission, "off">> {
@@ -52,7 +58,7 @@ async function clearScheduled() {
   );
 }
 
-export async function syncReminders(business: MeDto["business"]): Promise<ReminderPermission> {
+async function syncRemindersNow(business: MeDto["business"]): Promise<ReminderPermission> {
   if (!business?.remindersOptIn) {
     await clearScheduled();
     return "off";
@@ -75,8 +81,8 @@ export async function syncReminders(business: MeDto["business"]): Promise<Remind
     [...plan.items, ...posting.items],
     {
       enabled: true,
-      windows: business.notifyWindows,
-      personal: business.notifyPersonal,
+      windows: business.notifyWindows !== false,
+      personal: business.notifyPersonal !== false,
       time: business.notificationTime,
     },
     business.timeZone,
@@ -86,18 +92,25 @@ export async function syncReminders(business: MeDto["business"]): Promise<Remind
   await clearScheduled();
   for (const moment of moments) {
     const overdue = moment.at.getTime() <= Date.now();
-    if (overdue && (await alreadySent(moment.date))) continue;
+    const key = momentKey(moment.date, moment.at);
+    if (overdue && (await alreadySent(key))) continue;
     await Notifications.scheduleNotificationAsync({
       content: {
         title: moment.title,
         body: moment.body,
-        data: { source: "posternia", date: moment.date },
+        data: { source: "posternia", date: moment.date, at: moment.at.toISOString() },
       },
       trigger: overdue
         ? null
         : { type: Notifications.SchedulableTriggerInputTypes.DATE, date: moment.at },
     });
-    if (overdue) await rememberSent(moment.date);
+    if (overdue) await rememberSent(key);
   }
   return "granted";
+}
+
+export async function syncReminders(business: MeDto["business"]): Promise<ReminderPermission> {
+  const run = syncQueue.then(() => syncRemindersNow(business), () => syncRemindersNow(business));
+  syncQueue = run.then(() => undefined, () => undefined);
+  return run;
 }

@@ -40,6 +40,7 @@ import {
   catalog,
   generateDraft,
   getCalendar,
+  getBusiness,
   getGroup,
   getPublisherGroup,
   savePublisherGroup,
@@ -123,7 +124,8 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (key === "PATCH notifications") return Response.json(await saveNotificationSettings(actor, notificationSettingsBody.parse(await req.json())));
   if (key === "GET editions") return Response.json({ ...catalog(), match: query.q ? matchQuery(query.q) : null });
   if (key === "GET home") return Response.json(getHome(actor, query.date ? isoDate.parse(query.date) : undefined));
-  if (key === "GET businesses") return Response.json(await listBusinesses(actor));
+  if (key === "GET businesses") return Response.json(await listBusinesses(actor, query));
+  if (path[0] === "businesses" && path[1] && req.method === "GET") return Response.json(await getBusiness(actor, path[1]));
   if (key === "GET recommendations") return Response.json(recommendedGroups(actor));
   if (key === "GET editions/founding/groups" || (path[0] === "editions" && path[2] === "groups" && req.method === "GET")) {
     return Response.json(listGroups(actor, query));

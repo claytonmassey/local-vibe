@@ -156,14 +156,14 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
                 icon="document-text-outline"
                 title="Upload a CSV"
                 body="Add many groups from a spreadsheet export."
-                tint="#e4efe7"
+                tint="#f4f4f5"
                 onPress={() => setPath("csv")}
               />
               <ChoiceCard
                 icon="footsteps-outline"
                 title="Add step by step"
                 body="Paste one link, then fill the place and posting rules."
-                tint="#f6ead0"
+                tint="#f4f4f5"
                 onPress={() => setPath("steps")}
               />
             </View>
@@ -175,7 +175,7 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
                 <Text style={{ color: colors.forest, fontWeight: "700" }}>Back to choices</Text>
               </Pressable>
               <View style={{ backgroundColor: colors.paper, borderRadius: 24, padding: 20, gap: 12, borderWidth: 1, borderColor: colors.line, alignItems: "center" }}>
-                <View style={{ width: 72, height: 72, borderRadius: 20, backgroundColor: "#e4efe7", alignItems: "center", justifyContent: "center" }}>
+                <View style={{ width: 72, height: 72, borderRadius: 20, backgroundColor: "#f4f4f5", alignItems: "center", justifyContent: "center" }}>
                   <Ionicons name="cloud-upload-outline" size={34} color={colors.forest} />
                 </View>
                 <Text style={{ fontFamily: serif, fontSize: 24, textAlign: "center" }}>{fileName || "Choose a CSV file"}</Text>
@@ -228,7 +228,7 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
               </Pressable>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {STEPS.map((label, index) => (
-                  <View key={label} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: index === step ? colors.forest : index < step ? "#e4efe7" : "#efe8db" }}>
+                  <View key={label} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, backgroundColor: index === step ? colors.forest : index < step ? "#f4f4f5" : "#f4f4f5" }}>
                     <Text style={{ color: index === step ? colors.cream : colors.ink, fontWeight: "700", fontSize: 13 }}>{index + 1} {label}</Text>
                   </View>
                 ))}

@@ -31,7 +31,7 @@ export default async function PublisherPage() {
           ) : (
             <div className="group-grid">
               {queue.pending.map((item) => (
-                <GroupCard key={item.id} id={item.id} name={item.name} meta={item.city} summary={item.note} status="unknown" statusLabel="Not verified" href={`/publisher/groups/${item.id}`} external={item.url}>
+                <GroupCard key={item.id} id={item.id} name={item.name} meta={item.city} summary={item.note} status="unknown" statusLabel="Waiting for review" href={`/publisher/groups/${item.id}`} external={item.url}>
                   <GroupDecision id={item.id} />
                 </GroupCard>
               ))}

@@ -18,7 +18,7 @@ export function PageScroll({ children, replayKey, contentContainerStyle, ...prop
   );
 }
 
-export const serif = Platform.select({ ios: "Georgia", android: "serif", default: "Georgia" });
+export const serif = Platform.select({ ios: "System", android: "sans-serif", default: "System" });
 
 export const page = {
   paddingHorizontal: 20,
@@ -28,17 +28,17 @@ export const page = {
 } as const;
 
 export const colors = {
-  cream: "#f3ecdf",
-  paper: "#fbf7f1",
-  ink: "#1b2a22",
-  forest: "#1e4a37",
-  forestDeep: "#132e23",
-  muted: "#5d675f",
-  line: "rgba(27,42,34,0.12)",
-  gold: "#a67c3d",
-  clay: "#8c4638",
-  olive: "#5d6840",
-  wash: "#e4efe7",
+  cream: "#ffffff",
+  paper: "#ffffff",
+  ink: "#111111",
+  forest: "#111111",
+  forestDeep: "#000000",
+  muted: "#737373",
+  line: "rgba(17,17,17,0.1)",
+  gold: "#525252",
+  clay: "#b42318",
+  olive: "#525252",
+  wash: "#f4f4f5",
 };
 
 export function Screen({ children }: { children: ReactNode }) {
@@ -234,7 +234,7 @@ export function CheckRow({ label, checked, disabled, onPress }: { label: string;
     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked, disabled: !!disabled }} disabled={disabled} onPress={onPress} style={[styles.checkRow, disabled && styles.disabled]}>
       <View style={[styles.box, checked && styles.boxOn]}>
         <Animated.View style={{ opacity: pop, transform: [{ scale: pop }] }}>
-          <Ionicons name="checkmark" size={14} color="#f6f1e7" />
+          <Ionicons name="checkmark" size={14} color="#ffffff" />
         </Animated.View>
       </View>
       <Text style={styles.menuLabel}>{label}</Text>
@@ -243,8 +243,8 @@ export function CheckRow({ label, checked, disabled, onPress }: { label: string;
 }
 
 export function Pill({ label, tone }: { label: string; tone: string }) {
-  const background = tone === "confirmed_allowed" ? "#e4f0e6" : tone === "restricted" ? "#f6ead0" : tone === "not_allowed" ? "#f8e4de" : "#ece6da";
-  const color = tone === "confirmed_allowed" ? "#1a4a34" : tone === "restricted" ? "#6a4e12" : tone === "not_allowed" ? "#8c4638" : "#4e5852";
+  const background = tone === "confirmed_allowed" ? "#f4f4f5" : tone === "restricted" ? "#f4f4f5" : tone === "not_allowed" ? "#f4f4f5" : "#f4f4f5";
+  const color = tone === "confirmed_allowed" ? "#111111" : tone === "restricted" ? "#404040" : tone === "not_allowed" ? "#404040" : "#525252";
   return (
     <View style={[styles.pill, { backgroundColor: background }]}>
       <Text style={{ color, fontWeight: "700", fontSize: 12 }}>{label}</Text>
@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cream },
   kicker: { color: colors.olive, letterSpacing: 1.4, fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
   titleBlock: { gap: 4 },
-  title: { fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink, letterSpacing: -0.4 },
+  title: { fontSize: 32, lineHeight: 36, color: colors.ink, letterSpacing: -0.6, fontWeight: "700" },
   card: {
     backgroundColor: colors.paper,
     borderRadius: 22,
@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
   button: { minHeight: 50, borderRadius: 16, backgroundColor: colors.forest, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   ghost: { backgroundColor: colors.paper, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   disabled: { opacity: 0.45 },
-  buttonText: { color: "#f6f1e7", fontWeight: "700", fontSize: 16 },
+  buttonText: { color: "#ffffff", fontWeight: "700", fontSize: 16 },
   fieldWrap: { gap: 6 },
   fieldLabel: { color: colors.ink, fontSize: 13, fontWeight: "700" },
   field: {
@@ -309,12 +309,12 @@ const styles = StyleSheet.create({
   },
   chipOn: { backgroundColor: colors.forest, borderColor: colors.forest },
   chipText: { color: colors.ink, fontWeight: "600", fontSize: 14 },
-  chipTextOn: { color: "#f6f1e7" },
-  segment: { flexDirection: "row", backgroundColor: "#efe6d6", borderRadius: 999, padding: 4 },
+  chipTextOn: { color: "#ffffff" },
+  segment: { flexDirection: "row", backgroundColor: "#f4f4f5", borderRadius: 999, padding: 4 },
   segmentThumb: { position: "absolute", top: 4, bottom: 4, left: 4, borderRadius: 999, backgroundColor: colors.forest },
   segmentItem: { flex: 1, minHeight: 42, alignItems: "center", justifyContent: "center" },
   segmentText: { color: colors.ink, fontWeight: "700", fontSize: 14, textAlign: "center" },
-  segmentTextOn: { color: "#f6f1e7" },
+  segmentTextOn: { color: "#ffffff" },
   back: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginLeft: -6 },
   backText: { color: colors.forest, fontWeight: "600", fontSize: 16 },
   menu: { backgroundColor: colors.paper, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: "hidden" },

@@ -63,11 +63,11 @@ export default function NotificationsScreen() {
                 setError(null);
                 setMessage(null);
                 try {
-                  await api.saveNotifications({ enabled, windows: true, personal: false, time });
+                  const profile = await api.saveNotifications({ enabled, windows: true, personal: false, time });
                   await refresh();
-                  const permission = enabled ? await requestReminderPermission() : await syncReminders({ ...business, remindersOptIn: false, notifyWindows: true, notifyPersonal: false, notificationTime: time });
+                  const permission = enabled ? await requestReminderPermission() : await syncReminders(profile.business);
                   if (enabled && permission === "granted") {
-                    await syncReminders({ ...business, remindersOptIn: true, notifyWindows: true, notifyPersonal: false, notificationTime: time });
+                    await syncReminders(profile.business);
                   }
                   setMessage(permissionCopy(enabled ? permission : "off"));
                 } catch (err) {

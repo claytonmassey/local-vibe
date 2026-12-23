@@ -3,7 +3,7 @@ import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { civilToday, themeForDate } from "@marketmap/domain";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "@/lib/api";
 import { Button, Card, Chip, colors, Field, PageScroll, Screen, SkeletonScreen, Title } from "@/components/ui";
@@ -89,24 +89,26 @@ export default function StudioScreen() {
             <Text style={{ color: colors.muted, lineHeight: 21 }}>{theme.prompt}</Text>
             <Text style={{ color: colors.muted }}>{me?.business ? `${me.business.name} · ${date}` : "Add a business in More before drafting."}</Text>
           </View>
-          <View style={{ gap: 8 }}>
-            <Text style={{ fontWeight: "700" }}>Group, if you want the rules in the draft</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              <Chip label="No group yet" selected={groupId === ""} onPress={() => setGroupId("")} />
-              {groups.map((group) => <Chip key={group.id} label={group.name} selected={groupId === group.id} onPress={() => setGroupId(group.id)} />)}
-            </ScrollView>
-            {groups.length === 0 ? <Text style={{ color: colors.muted, lineHeight: 20 }}>Join a group and it will show here.</Text> : null}
-          </View>
-          <View style={{ gap: 8 }}>
-            <Text style={{ fontWeight: "700" }}>Tone</Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {tones.map((item) => <Chip key={item} label={item} selected={tone === item} onPress={() => setTone(item)} />)}
+          <Card>
+            <View style={{ gap: 8 }}>
+              <Text style={{ fontWeight: "700" }}>Group</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <Chip label="No group yet" selected={groupId === ""} onPress={() => setGroupId("")} />
+                {groups.map((group) => <Chip key={group.id} label={group.name} selected={groupId === group.id} onPress={() => setGroupId(group.id)} />)}
+              </View>
+              <Text style={{ color: colors.muted, lineHeight: 20 }}>{groups.length === 0 ? "Join a group and it will show here." : "The draft can follow that group’s rules."}</Text>
             </View>
-          </View>
-          <Field value={points} onChangeText={setPoints} multiline placeholder="A detail you want included. Leave this blank and nothing is invented." />
-          <Button label={pending ? "Writing the post…" : "Write the post"} disabled={pending || !me?.business} onPress={write} />
-          <Text style={{ color: colors.muted, lineHeight: 20 }}>Graphic templates stay a later milestone. Copying a draft does not mark the post done.</Text>
-          {error ? <Text style={{ color: colors.clay }}>{error}</Text> : null}
+            <View style={{ gap: 8 }}>
+              <Text style={{ fontWeight: "700" }}>Tone</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {tones.map((item) => <Chip key={item} label={item} selected={tone === item} onPress={() => setTone(item)} />)}
+              </View>
+            </View>
+            <Field label="Talking points" value={points} onChangeText={setPoints} multiline placeholder="A detail you want included." />
+            <Text style={{ color: colors.muted, lineHeight: 20 }}>Optional. Leave this blank and no testimonial or offer will be invented.</Text>
+            <Button label={pending ? "Writing the post…" : "Write the post"} disabled={pending || !me?.business} onPress={write} />
+            {error ? <Text style={{ color: colors.clay }}>{error}</Text> : null}
+          </Card>
           <Card>
             <Text style={{ color: colors.olive, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", fontSize: 12 }}>Draft</Text>
             {draft ? (

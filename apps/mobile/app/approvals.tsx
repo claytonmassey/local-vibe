@@ -29,7 +29,7 @@ export default function ApprovalsScreen() {
             <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>Approvals</Text>
             <Text style={{ color: colors.muted, lineHeight: 21 }}>Review submitted groups. Approving a submission lists it in the directory. It does not become a verified posting slot.</Text>
           </View>
-          <Status loading={!queue && !error} error={error} onRetry={load} skeleton="list" />
+          {(!queue && !error) || error ? <Status loading={!queue && !error} error={error} onRetry={load} skeleton="list" /> : null}
           {queue ? (
             <>
               <Text style={{ fontFamily: serif, fontSize: 26, color: colors.ink }}>Waiting for a decision</Text>

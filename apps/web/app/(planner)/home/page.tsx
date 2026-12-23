@@ -86,7 +86,7 @@ export default async function HomePage() {
       <section className="stack">
         <div className="section-head">
           <h2 className="week-title">Groups you follow</h2>
-          <Link href="/groups">Find groups</Link>
+          <Link className="section-link" href="/groups">Find groups</Link>
         </div>
         {home.followed.length === 0 ? (
           <p className="meta">Join a group and it will show here. Recommendations use your town and business type.</p>
@@ -94,9 +94,10 @@ export default async function HomePage() {
           <div className="follow-list">
             {home.followed.map((group) => (
               <Link key={group.id} href={`/groups/${group.id}`} className="follow-row">
+                <img src={group.image || `/group-covers/${group.id}`} alt="" />
                 <div>
                   <strong>{group.name}</strong>
-                  <p className="meta">{group.city} · {group.postingLabel}</p>
+                  <p className="meta">{[group.city, group.postingLabel].filter(Boolean).join(" · ")}</p>
                   {group.fixture ? <p className="meta"><strong>Fixture listing · demonstration data</strong></p> : null}
                 </div>
                 <IconChevron size={18} />
@@ -112,6 +113,7 @@ export default async function HomePage() {
           <div className="follow-list">
             {home.recommended.map((group) => (
               <Link key={group.id} href={`/groups/${group.id}`} className="follow-row">
+                <img src={group.image || `/group-covers/${group.id}`} alt="" />
                 <div>
                   <strong>{group.name}</strong>
                   <p className="meta">{group.city} · {group.reason}</p>
@@ -125,7 +127,13 @@ export default async function HomePage() {
       ) : null}
 
       <section className="stack">
-        {home.plan.length === 0 ? <p className="meta">Nothing is on today’s plan yet. Open the day when you are ready to add a group.</p> : home.plan.map((item) => (
+        <div className="section-head">
+          <h2 className="week-title">Today</h2>
+          <Link className="section-link" href={`/today?date=${home.today}`}>Open the day</Link>
+        </div>
+        {home.plan.length === 0 ? (
+          <p className="meta">Nothing is on today’s plan yet.</p>
+        ) : home.plan.map((item) => (
           <article key={item.id} className="card flat item">
             <header>
               <div>

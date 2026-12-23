@@ -11,6 +11,8 @@ export function GroupCard({
   statusLabel,
   href,
   external,
+  fixture,
+  note,
   children,
 }: {
   id: string;
@@ -21,20 +23,36 @@ export function GroupCard({
   statusLabel: string;
   href?: string;
   external?: string | null;
+  fixture?: boolean;
+  note?: string | null;
   children?: ReactNode;
 }) {
   return (
     <article className="group-card">
-      <img src={`/group-covers/${id}`} alt="" />
+      {href ? (
+        <Link className="group-card-cover" href={href} aria-label={name}>
+          <img src={`/group-covers/${id}`} alt="" />
+        </Link>
+      ) : (
+        <div className="group-card-cover">
+          <img src={`/group-covers/${id}`} alt="" />
+        </div>
+      )}
       <div className="body">
-        <div className="split-line">
+        <div className="group-card-head">
           <h2>{href ? <Link href={href}>{name}</Link> : name}</h2>
           <Pill status={status}>{statusLabel}</Pill>
         </div>
         <p className="meta">{meta}</p>
         {summary ? <p className="summary">{summary}</p> : null}
-        {external ? <a href={external}>Open on Facebook</a> : null}
-        {children}
+        {note ? <p className="meta">{note}</p> : null}
+        {fixture ? <p className="meta">Fixture listing · demonstration data</p> : null}
+        {external || children ? (
+          <div className="group-card-actions">
+            {children}
+            {external ? <a className="btn ghost" href={external} target="_blank" rel="noreferrer">Facebook</a> : null}
+          </div>
+        ) : null}
       </div>
     </article>
   );

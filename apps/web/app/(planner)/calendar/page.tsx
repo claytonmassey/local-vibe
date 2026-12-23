@@ -40,9 +40,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         ))}
       </div>
       <div className="legend">
-        <span><i className="post" style={{ background: "#1e4a37" }} /> Post day</span>
-        <span><i className="holiday" style={{ background: "#a67c3d" }} /> Holiday</span>
-        <span><i className="campaign" style={{ background: "#8c4638" }} /> Campaign</span>
+        <span><i className="post" style={{ background: "#111111" }} /> Post day</span>
+        <span><i className="holiday" style={{ background: "#525252" }} /> Holiday</span>
+        <span><i className="campaign" style={{ background: "#404040" }} /> Campaign</span>
       </div>
       {view === "month" ? <Month anchor={anchor} byDate={byDate} today={civilToday(zone)} /> : null}
       {view === "week" ? <Week actorReady from={range.from} to={range.to} byDate={byDate} /> : null}

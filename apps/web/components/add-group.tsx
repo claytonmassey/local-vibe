@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { IconPlus } from "@/components/icons";
 
 const groupLink = /(?:facebook|fb)\.com\/groups\/[^/?#\s]+/i;
 const SAMPLE_CSV = `Group Name,Facebook Group URL,City,County,Region,ZIP Code(s) Served,Member Count,Business Category,Community / Audience Type,Promotion Allowed?,Allowed Posting Days,Posting Frequency,Approval Required?,Rules Summary,Group Privacy,Research Source / Notes
@@ -186,7 +187,9 @@ export function AddGroupForm() {
 
   return (
     <>
-      <button type="button" className="btn primary" onClick={() => { reset(); dialog.current?.showModal(); }}>Add a group</button>
+      <button type="button" className="icon-btn primary" aria-label="Add a group" onClick={() => { reset(); dialog.current?.showModal(); }}>
+        <IconPlus />
+      </button>
       <dialog className="modal group-modal" ref={dialog} aria-labelledby="add-group-title" onClose={reset}>
         <div className="add-group">
           <header className="add-group-hero">
@@ -441,11 +444,11 @@ function TownFields({ towns, onChange }: { towns: string[]; onChange: (towns: st
 function AddGroupArt() {
   return (
     <svg className="add-group-mark" viewBox="0 0 88 88" aria-hidden="true">
-      <rect x="6" y="10" width="76" height="68" rx="16" fill="#1e4a37" />
-      <path d="M28 70V42a16 16 0 0 1 32 0v28H28Z" fill="#f3ecdf" />
-      <circle cx="52" cy="52" r="2.4" fill="#a67c3d" />
-      <circle cx="68" cy="24" r="8" fill="#e7d7b2" />
-      <path d="M65 24h6M68 21v6" stroke="#1e4a37" strokeWidth="1.8" strokeLinecap="round" />
+      <rect x="6" y="10" width="76" height="68" rx="16" fill="#111111" />
+      <path d="M28 70V42a16 16 0 0 1 32 0v28H28Z" fill="#ffffff" />
+      <circle cx="52" cy="52" r="2.4" fill="#525252" />
+      <circle cx="68" cy="24" r="8" fill="#e5e5e5" />
+      <path d="M65 24h6M68 21v6" stroke="#111111" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }
@@ -453,10 +456,10 @@ function AddGroupArt() {
 function CsvArt() {
   return (
     <svg viewBox="0 0 72 72" aria-hidden="true">
-      <rect x="14" y="8" width="36" height="48" rx="6" fill="#fbf7f1" stroke="#1e4a37" strokeWidth="2" />
-      <path d="M22 22h20M22 30h20M22 38h14" stroke="#5d6840" strokeWidth="2" strokeLinecap="round" />
-      <rect x="34" y="28" width="24" height="28" rx="6" fill="#1e4a37" />
-      <path d="M46 36v12M40 42h12" stroke="#f3ecdf" strokeWidth="2.2" strokeLinecap="round" />
+      <rect x="14" y="8" width="36" height="48" rx="6" fill="#ffffff" stroke="#111111" strokeWidth="2" />
+      <path d="M22 22h20M22 30h20M22 38h14" stroke="#525252" strokeWidth="2" strokeLinecap="round" />
+      <rect x="34" y="28" width="24" height="28" rx="6" fill="#111111" />
+      <path d="M46 36v12M40 42h12" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
     </svg>
   );
 }
@@ -464,11 +467,11 @@ function CsvArt() {
 function StepsArt() {
   return (
     <svg viewBox="0 0 72 72" aria-hidden="true">
-      <circle cx="18" cy="20" r="8" fill="#1e4a37" />
-      <circle cx="36" cy="36" r="8" fill="#5d6840" />
-      <circle cx="54" cy="52" r="8" fill="#a67c3d" />
-      <path d="M24 24 30 30M42 42l6 6" stroke="#1b2a22" strokeWidth="2" strokeLinecap="round" />
-      <path d="M15 20h6M18 17v6" stroke="#f3ecdf" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="18" cy="20" r="8" fill="#111111" />
+      <circle cx="36" cy="36" r="8" fill="#525252" />
+      <circle cx="54" cy="52" r="8" fill="#525252" />
+      <path d="M24 24 30 30M42 42l6 6" stroke="#111111" strokeWidth="2" strokeLinecap="round" />
+      <path d="M15 20h6M18 17v6" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -476,10 +479,10 @@ function StepsArt() {
 function ReviewArt() {
   return (
     <svg viewBox="0 0 120 88" aria-hidden="true">
-      <rect x="8" y="14" width="70" height="60" rx="12" fill="#e4efe7" />
-      <rect x="42" y="8" width="70" height="60" rx="12" fill="#1e4a37" />
-      <path d="M58 40h38M58 50h26" stroke="#f3ecdf" strokeWidth="3" strokeLinecap="round" />
-      <circle cx="96" cy="28" r="7" fill="#a67c3d" />
+      <rect x="8" y="14" width="70" height="60" rx="12" fill="#f4f4f5" />
+      <rect x="42" y="8" width="70" height="60" rx="12" fill="#111111" />
+      <path d="M58 40h38M58 50h26" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="96" cy="28" r="7" fill="#525252" />
     </svg>
   );
 }

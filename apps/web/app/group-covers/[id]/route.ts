@@ -14,11 +14,11 @@ const TYPES: Record<string, string> = {
 };
 
 const PALETTES = [
-  ["#1e4a37", "#e7d7b2"],
-  ["#5d6840", "#f3ecdf"],
-  ["#8c4638", "#f6ead0"],
-  ["#a67c3d", "#fbf7f1"],
-  ["#132e23", "#d7e4dc"],
+  ["#111111", "#ffffff"],
+  ["#262626", "#f5f5f5"],
+  ["#404040", "#ffffff"],
+  ["#171717", "#e5e5e5"],
+  ["#000000", "#d4d4d4"],
 ];
 
 export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
@@ -44,7 +44,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
   return new Response(drawnCover(group.name, group.city), {
     headers: {
       "content-type": "image/svg+xml; charset=utf-8",
-      "cache-control": "private, max-age=3600",
+      "cache-control": "private, max-age=0, must-revalidate",
     },
   });
 }
@@ -63,8 +63,8 @@ function drawnCover(name: string, city: string) {
   <rect width="800" height="450" fill="${ground}"/>
   <circle cx="690" cy="60" r="150" fill="${ink}" opacity="0.16"/>
   <circle cx="70" cy="420" r="180" fill="${ink}" opacity="0.1"/>
-  <text x="56" y="250" fill="${ink}" font-family="Georgia, 'Times New Roman', serif" font-size="132">${escapeXml(initials)}</text>
-  <text x="60" y="360" fill="${ink}" font-family="Georgia, 'Times New Roman', serif" font-size="36">${escapeXml(city)}</text>
+  <text x="78" y="208" fill="${ink}" font-family="Helvetica, Arial, sans-serif" font-size="84" font-weight="700">${escapeXml(initials)}</text>
+  <text x="80" y="248" fill="${ink}" font-family="Helvetica, Arial, sans-serif" font-size="26">${escapeXml(city)}</text>
 </svg>`;
 }
 

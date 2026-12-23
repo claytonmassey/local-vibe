@@ -24,7 +24,7 @@ export default function EditionScreen() {
       <SafeAreaView style={{ flex: 1 }}>
         <PageScroll keyboardShouldPersistTaps="handled">
           <BackLink />
-          <Status loading={!edition && !error} error={error} onRetry={() => load(query)} skeleton="article" />
+          {(!edition && !error) || error ? <Status loading={!edition && !error} error={error} onRetry={() => load(query)} skeleton="article" /> : null}
           {edition ? (
             <>
               <View style={{ gap: 6 }}>
@@ -56,7 +56,7 @@ export default function EditionScreen() {
 function Towns({ towns }: { towns: string[] }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-      {towns.map((town) => <Text key={town} style={{ backgroundColor: "#efe6d6", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>{town}</Text>)}
+      {towns.map((town) => <Text key={town} style={{ backgroundColor: "#f4f4f5", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>{town}</Text>)}
     </View>
   );
 }

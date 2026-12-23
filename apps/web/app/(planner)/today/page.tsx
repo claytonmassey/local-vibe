@@ -30,7 +30,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </div>
       </div>
       <section className="theme-band">
-        <p className="eyebrow" style={{ color: "#e7d7b2" }}>Focus</p>
+        <p className="eyebrow" style={{ color: "#e5e5e5" }}>Focus</p>
         <h2>{home.theme.name}</h2>
         <p>{home.theme.prompt}</p>
       </section>

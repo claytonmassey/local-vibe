@@ -40,9 +40,9 @@ export default async function EditionPage({ searchParams }: { searchParams: Prom
             <div className="towns">{edition.edge.map((town) => <span key={town}>{town}</span>)}</div>
             <p className="meta">Distance is a straight line from the {edition.anchorZip} centroid until a method is approved. Unknown stays unknown.</p>
           </section>
-          <section className="card on-forest" style={{ background: "var(--forest-deep)", color: "#f6f1e7" }}>
-            <p className="eyebrow" style={{ color: "#e7d7b2" }}>Founding price</p>
-            <h2 style={{ fontSize: 56, color: "#f6f1e7" }}>{edition.priceLabel}</h2>
+          <section className="card on-forest" style={{ background: "var(--forest-deep)", color: "#ffffff" }}>
+            <p className="eyebrow" style={{ color: "#e5e5e5" }}>Founding price</p>
+            <h2 style={{ fontSize: 56, color: "#ffffff" }}>{edition.priceLabel}</h2>
             <ul>
               {edition.includes.map((item) => <li key={item}>{item}</li>)}
             </ul>

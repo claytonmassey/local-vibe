@@ -5,13 +5,18 @@ import { useEffect } from "react";
 
 const GRACE_MS = 12 * 60 * 60 * 1000;
 
+function noticeKey(date: string, at: Date) {
+  return `posternia-notified-${date}-${at.toISOString()}`;
+}
+
 export function NotificationWatcher() {
   useEffect(() => {
-    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    if (typeof Notification === "undefined") return;
     let timer = 0;
     let cancelled = false;
 
     async function arm() {
+      if (cancelled || Notification.permission !== "granted") return;
       const meResponse = await fetch("/api/v1/me", { credentials: "same-origin" });
       if (!meResponse.ok || cancelled) return;
       const me = await meResponse.json();
@@ -44,16 +49,23 @@ export function NotificationWatcher() {
         new Date(),
         { graceMs: GRACE_MS },
       );
-      const next = moments[0];
-      if (!next || cancelled) return;
-      const key = `posternia-notified-${next.date}-${next.at.toISOString()}`;
-      if (localStorage.getItem(key)) return;
-      const delay = Math.max(0, next.at.getTime() - Date.now());
+      const next = moments.find((moment) => !localStorage.getItem(noticeKey(moment.date, moment.at)));
       window.clearTimeout(timer);
+      if (!next || cancelled) return;
+      const key = noticeKey(next.date, next.at);
+      const delay = Math.max(0, next.at.getTime() - Date.now());
       timer = window.setTimeout(() => {
-        if (localStorage.getItem(key)) return;
-        new Notification(next.title, { body: next.body });
+        if (cancelled || localStorage.getItem(key)) {
+          arm().catch(() => undefined);
+          return;
+        }
+        try {
+          new Notification(next.title, { body: next.body });
+        } catch {
+          // The browser can refuse a notice even after permission is granted.
+        }
         localStorage.setItem(key, "1");
+        arm().catch(() => undefined);
       }, delay);
     }
 
@@ -62,10 +74,14 @@ export function NotificationWatcher() {
     }
     onRefresh();
     window.addEventListener("posternia-reminders", onRefresh);
+    window.addEventListener("focus", onRefresh);
+    document.addEventListener("visibilitychange", onRefresh);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
       window.removeEventListener("posternia-reminders", onRefresh);
+      window.removeEventListener("focus", onRefresh);
+      document.removeEventListener("visibilitychange", onRefresh);
     };
   }, []);
 

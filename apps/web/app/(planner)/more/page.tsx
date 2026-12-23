@@ -44,7 +44,7 @@ export default async function MorePage() {
       </section>
       <section className="card flat">
         <h2>Community</h2>
-        <p>See other businesses on Posternia, including where they work and what type of business they are.</p>
+        <p>Search the Posternia directory by service, town, or business type.</p>
         <p><Link href="/businesses">Open businesses</Link></p>
       </section>
       <section className="card flat">

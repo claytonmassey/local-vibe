@@ -20,7 +20,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
       <header>
         <p className="eyebrow">Post studio</p>
         <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)" }}>Write today’s post.</h1>
-        <p className="lede">The agent uses your business, today’s theme, the group rules, and any notes you type. It will not invent a discount or a customer quote.</p>
+        <p className="lede">Uses your business, today’s theme, the group rules, and any notes you type.</p>
       </header>
       {actor?.business ? (
         <Studio

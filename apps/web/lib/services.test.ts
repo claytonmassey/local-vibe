@@ -257,6 +257,15 @@ describe("publisher evidence and correction history", () => {
     expect(getGroup(buyer, "grp_montgomery").members).toEqual([]);
   });
 
+  it("searches groups by town, ZIP, category, and rule text", () => {
+    const byTown = listGroups(buyer, { q: "tomball" });
+    expect(byTown.items.some((group) => group.locationLabel.toLowerCase().includes("tomball") || group.city.toLowerCase().includes("tomball"))).toBe(true);
+    const byZip = listGroups(buyer, { q: "77354" });
+    expect(byZip.items.length).toBeGreaterThan(0);
+    const byRule = listGroups(buyer, { q: "personal items" });
+    expect(byRule.items.some((group) => group.id === "grp_buysell")).toBe(true);
+  });
+
   it("filters business type independently from community type and keeps all-business listings available", () => {
     updateStore((store) => {
       const template = store.groups[0];
@@ -286,7 +295,13 @@ describe("publisher evidence and correction history", () => {
     expect(recommended.items[0]?.reason.length).toBeGreaterThan(0);
     const directory = await listBusinesses(buyer);
     expect(directory.items.some((item) => item.name === "Wild Orchid Photography" && item.category === "Photography" && item.town === "Magnolia")).toBe(true);
+    expect(directory.items.some((item) => item.offerings.toLowerCase().includes("brand portraits"))).toBe(true);
     expect(JSON.stringify(directory)).not.toContain("@");
+    const byService = await listBusinesses(buyer, { q: "portraits" });
+    expect(byService.items.some((item) => item.name === "Wild Orchid Photography")).toBe(true);
+    const byTown = await listBusinesses(buyer, { town: "The Woodlands" });
+    expect(byTown.items.some((item) => item.id === "biz_sara")).toBe(true);
+    expect(byTown.filterOptions.categories).toContain("Photography");
   });
 
   it("reminds on a followed group's allowed days even without a saved personal schedule", () => {

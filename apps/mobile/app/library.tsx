@@ -58,7 +58,7 @@ export default function LibraryScreen() {
             <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>{entitled ? "Library" : "The edition is waiting."}</Text>
             {summary ? <Text style={{ color: colors.muted, lineHeight: 21 }}>{summary}</Text> : null}
           </View>
-          <Status loading={!orders && !error} error={error} onRetry={load} skeleton="list" />
+          {(!orders && !error) || error ? <Status loading={!orders && !error} error={error} onRetry={load} skeleton="list" /> : null}
           {orders && entitled ? assets.map((asset) => (
             <Card key={asset.id}>
               <Text style={{ color: colors.olive, fontWeight: "700", fontSize: 12 }}>{asset.kind === "pdf" ? "PDF" : "SPREADSHEET"}</Text>

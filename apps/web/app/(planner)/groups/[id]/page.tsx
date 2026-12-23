@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { addDays, assessEligibility, civilToday, civilWeekday, formatCivilDate } from "@marketmap/domain";
-import { AddSlot, CorrectionForm, FavoriteButton, GroupDetailsForm, PostingTimes } from "@/components/actions";
-import { GroupFact, GroupMembers, PostArt, RulesArt } from "@/components/group-detail";
+import { AddSlot, FavoriteButton } from "@/components/actions";
+import { CoverParallax } from "@/components/cover-parallax";
+import { GroupFact, GroupMembers, GroupRule, RulesArt } from "@/components/group-detail";
+import { GroupHelp } from "@/components/group-help";
 import { Pill, members } from "@/components/ui";
 import { currentActor } from "@/lib/current";
 import { getGroup } from "@/lib/services";
@@ -29,28 +31,31 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
   const source = readStore().groups.find((item) => item.id === id)!;
   const place = [group.locationLabel, group.county, group.region].filter(Boolean).join(" · ");
   return (
-    <div className="group-detail">
-      <p className="meta"><Link href="/groups">Facebook groups</Link></p>
-      <section className="group-detail-hero">
+    <div className="group-takeover">
+      <section className="group-takeover-cover">
         <img src={group.image} alt="" />
-        <div className="group-detail-hero-copy">
+        <CoverParallax />
+        <div className="group-takeover-bar">
+          <Link className="group-takeover-back" href="/groups">Groups</Link>
+          <GroupHelp groupId={group.id} history={group.history.map((item) => ({ at: formatCivilDate(item.at, false), text: item.text }))} />
+        </div>
+      </section>
+      <div className="group-takeover-body">
+      <section className="group-takeover-identity">
           <p className="eyebrow">{place || "Local group"}</p>
-          <div className="split-line">
-            <h1 className="display">{group.name}</h1>
-            <Pill status={group.promotionStatus}>{group.statusLabel}</Pill>
-          </div>
+          <p className="group-status"><Pill status={group.promotionStatus}>{group.statusLabel}</Pill></p>
+          <h1 className="display">{group.name}</h1>
           <p className="lede">{group.ruleSummary}</p>
-          {group.fixture ? <p className="notice">Fixture listing · demonstration data</p> : null}
+          {group.fixture ? <p className="meta">Fixture listing · demonstration data</p> : null}
           {source.submittedBy && source.listingStatus !== "published" ? (
             <p className="notice">{source.submittedBy === actor.user.id ? "Submitted by you · waiting for approval" : "Member submission · waiting for approval"}</p>
           ) : source.submittedBy ? <p className="meta">Approved · rules not verified</p> : null}
           {group.correction ? <p className="notice">{group.correction}</p> : null}
           <div className="btn-row">
-            {group.url ? <a className="btn primary" href={group.url} target="_blank" rel="noreferrer">Open on Facebook</a> : <span className="meta">The direct link is part of the paid edition.</span>}
-            <FavoriteButton groupId={group.id} favorite={group.favorite} />
-            {group.canEdit ? <a className="btn ghost" href="#update-group">Update group</a> : null}
+            <FavoriteButton groupId={group.id} favorite={group.favorite} primary />
+            {group.url ? <a className="btn ghost" href={group.url} target="_blank" rel="noreferrer">Facebook</a> : <span className="meta">The direct link is part of the paid edition.</span>}
+            <Link className="btn ghost" href={`/groups/${group.id}/settings`}>Settings</Link>
           </div>
-        </div>
       </section>
 
       <div className="group-facts">
@@ -60,45 +65,29 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
         <GroupFact icon="post" label="Posting" value={group.postingDays || group.schedule?.daysLabel || "Days not stated"} />
       </div>
 
-      <div className="group-detail-grid">
-        <section className="group-panel">
-          <div className="group-panel-head">
-            <RulesArt />
-            <div>
-              <h2>Rules</h2>
-              <p className="meta">What this group allows, and when it was last checked.</p>
-            </div>
+      <div className="group-takeover-split">
+      <section className="group-panel">
+        <div className="group-panel-head">
+          <RulesArt />
+          <div>
+            <h2>Rules</h2>
+            <p className="meta">What this group allows, and when it was last checked.</p>
           </div>
-          <p>{group.ruleSummary}</p>
-          <dl className="group-rules">
-            <div><dt>ZIP codes</dt><dd>{group.zips.join(", ") || "Unknown"}</dd></div>
-            <div><dt>Business categories</dt><dd>{group.categories.join(", ") || "Unknown"}</dd></div>
-            <div><dt>Community</dt><dd>{label(group.audience) || "Unknown"}</dd></div>
-            <div><dt>Frequency</dt><dd>{group.postingFrequency || "Not stated"}</dd></div>
-            <div><dt>Approval</dt><dd>{group.approvalRequired == null ? "Unknown" : group.approvalRequired ? "Required" : "Not required"}</dd></div>
-            <div><dt>Rules checked</dt><dd>{group.evidenceDate ? formatCivilDate(group.evidenceDate, false) : "Unknown"}</dd></div>
-          </dl>
-          <p className="meta">{group.evidenceSummary}</p>
-        </section>
-
-        <section className="group-panel">
-          <div className="group-panel-head">
-            <PostArt />
-            <div>
-              <h2>When you can post</h2>
-              <p className="meta">Join this group in Posternia, then set the days and times it allows a post.</p>
-            </div>
-          </div>
-          <PostingTimes
-            groupId={group.id}
-            joined={group.favorite}
-            schedule={group.schedule}
-            suggestion={group.windows[0] ? { weekdays: group.windows[0].weekdays, startLocal: group.windows[0].startLocal, endLocal: group.windows[0].endLocal } : null}
-          />
-        </section>
-      </div>
+        </div>
+        <p className="group-rule-summary">{group.ruleSummary}</p>
+        <div className="group-rules">
+          <GroupRule icon="zip" label="ZIP codes" value={group.zips.join(", ") || "Unknown"} />
+          <GroupRule icon="category" label="Business categories" value={group.categories.join(", ") || "Unknown"} />
+          <GroupRule icon="community" label="Community" value={label(group.audience) || "Unknown"} />
+          <GroupRule icon="frequency" label="Frequency" value={group.postingFrequency || "Not stated"} />
+          <GroupRule icon="approval" label="Approval" value={group.approvalRequired == null ? "Unknown" : group.approvalRequired ? "Required" : "Not required"} />
+          <GroupRule icon="checked" label="Rules checked" value={group.evidenceDate ? formatCivilDate(group.evidenceDate, false) : "Unknown"} />
+        </div>
+        <p className="meta">{group.evidenceSummary}</p>
+      </section>
 
       <GroupMembers members={group.members} facebookCount={members(group.memberCount)} />
+      </div>
 
       <section className="group-panel">
         <h2>Checked posting windows</h2>
@@ -123,42 +112,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
           })}
         </div>
       </section>
-
-      {group.canEdit ? (
-        <section className="group-panel group-edit" id="update-group">
-          <h2>Update group</h2>
-          <p className="meta">You added this group, so you can update its details, including when it allows a post.</p>
-          <GroupDetailsForm
-            groupId={group.id}
-            name={group.name}
-            city={group.city}
-            cities={group.cities}
-            details={{
-              county: group.county,
-              region: group.region,
-              zips: group.zips.join(", "),
-              memberCount: group.memberCount == null ? "" : String(group.memberCount),
-              category: group.categories[0] ?? "",
-              audience: group.audience,
-              promotion: group.promotionStatus === "confirmed_allowed" ? "yes" : group.promotionStatus === "restricted" ? "conditional" : group.promotionStatus === "not_allowed" ? "no" : "",
-              postingDays: group.postingDays,
-              postingFrequency: group.postingFrequency,
-              approvalRequired: group.approvalRequired == null ? "" : group.approvalRequired ? "yes" : "no",
-              privacy: group.privacy === "public" || group.privacy === "private" ? group.privacy : "",
-              rules: group.ruleSummary,
-              notes: group.notes,
-            }}
-          />
-        </section>
-      ) : null}
-
-      <section className="group-quiet">
-        <h2>Change history</h2>
-        {group.history.length === 0 ? <p className="muted">No buyer-visible changes yet.</p> : (
-          <ul>{group.history.map((item) => <li key={item.at + item.text}>{formatCivilDate(item.at, false)} — {item.text}</li>)}</ul>
-        )}
-        <CorrectionForm groupId={group.id} />
-      </section>
+      </div>
     </div>
   );
 }

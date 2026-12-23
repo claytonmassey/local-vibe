@@ -40,6 +40,7 @@ export function NotificationSettings({
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error?.message || "Could not save reminders.");
+      window.dispatchEvent(new Event("posternia-reminders"));
       setMessage(`Saved. Reminders use ${reminderTimeLabel(time)} in ${initial.timeZone}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save reminders.");
@@ -52,6 +53,7 @@ export function NotificationSettings({
     if (typeof Notification === "undefined") return;
     const permission = await Notification.requestPermission();
     setBrowser(permission);
+    if (permission === "granted") window.dispatchEvent(new Event("posternia-reminders"));
   }
 
   return (

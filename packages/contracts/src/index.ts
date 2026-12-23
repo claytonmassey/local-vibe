@@ -262,6 +262,7 @@ export type FollowedGroupDto = {
   city: string;
   postingLabel: string;
   fixture: boolean;
+  image: string;
 };
 
 export type RecommendedGroupDto = {
@@ -272,15 +273,28 @@ export type RecommendedGroupDto = {
   reason: string;
   favorite: boolean;
   fixture: boolean;
+  image: string;
 };
 
 export type BusinessDirectoryDto = {
   id: string;
   name: string;
+  ownerName: string;
   category: string;
   town: string;
+  zip: string;
+  offerings: string;
+  audience: string;
+  serviceArea: string;
+  hours: string;
   you: boolean;
   fixture: boolean;
+};
+
+export type BusinessDirectoryResult = {
+  items: BusinessDirectoryDto[];
+  total: number;
+  filterOptions: { towns: string[]; categories: string[] };
 };
 
 export type HomeDto = {

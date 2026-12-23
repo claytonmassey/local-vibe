@@ -1,6 +1,7 @@
 import type {
   AssetDto,
   BusinessDirectoryDto,
+  BusinessDirectoryResult,
   GroupCardDto,
   GroupDetailDto,
   HomeDto,
@@ -66,7 +67,13 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
     saveNotifications: (body: { enabled: boolean; windows: boolean; personal: boolean; time: string }) =>
       request<MeDto>("/api/v1/notifications", { method: "PATCH", body: JSON.stringify(body) }),
     home: (date?: string) => request<HomeDto>(`/api/v1/home${date ? `?date=${date}` : ""}`),
-    businesses: () => request<{ items: BusinessDirectoryDto[] }>("/api/v1/businesses"),
+    businesses: (query: Record<string, string | undefined> = {}) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
+      const suffix = params.toString();
+      return request<BusinessDirectoryResult>(`/api/v1/businesses${suffix ? `?${suffix}` : ""}`);
+    },
+    business: (id: string) => request<BusinessDirectoryDto>(`/api/v1/businesses/${id}`),
     recommendations: () => request<{ items: RecommendedGroupDto[] }>("/api/v1/recommendations"),
     groups: (query: Record<string, string | undefined>) => {
       const params = new URLSearchParams();

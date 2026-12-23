@@ -89,7 +89,7 @@ function MonthGrid({ anchor, markers, today }: { anchor: string; markers: Record
         {days.map((date) => {
           const marker = markers[date];
           return (
-            <Pressable key={date} onPress={() => router.push({ pathname: "/today", params: { date } })} style={{ width: "14.28%", minHeight: 64, padding: 4, backgroundColor: date === today ? "#e7efe8" : "transparent", borderRadius: 8 }}>
+            <Pressable key={date} onPress={() => router.push({ pathname: "/today", params: { date } })} style={{ width: "14.28%", minHeight: 64, padding: 4, backgroundColor: date === today ? "#f4f4f5" : "transparent", borderRadius: 8 }}>
               <Text style={{ fontWeight: "700", color: colors.ink }}>{Number(date.slice(8))}</Text>
               <View style={{ flexDirection: "row", gap: 3, marginTop: 4 }}>
                 {marker?.posts ? <Dot color={colors.forest} /> : null}
@@ -128,7 +128,7 @@ function YearList({ year, markers }: { year: string; markers: Record<string, Mar
         const hits = Object.entries(markers).filter(([date, marker]) => date.startsWith(key) && (marker.holiday || marker.campaign || marker.posts));
         return (
           <Pressable key={month.month} onPress={() => router.push({ pathname: "/today", params: { date: `${key}-01` } })} style={{ flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: colors.paper, borderRadius: 18, padding: 12 }}>
-            <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: "#e7efe8", alignItems: "center", justifyContent: "center" }}>
+            <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: "#f4f4f5", alignItems: "center", justifyContent: "center" }}>
               <Text style={{ color: colors.forest, fontWeight: "700" }}>{String(month.month).padStart(2, "0")}</Text>
             </View>
             <View style={{ flex: 1 }}>

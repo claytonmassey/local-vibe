@@ -26,14 +26,14 @@ export function Skeleton({ children, style }: { children: ReactNode; style?: Sty
 export function Bone({ width = "100%", height = 14, radius = 8, style }: { width?: DimensionValue; height?: number; radius?: number; style?: StyleProp<ViewStyle> }) {
   const sweep = useContext(Sweep);
   return (
-    <View style={[{ width, height, borderRadius: radius, backgroundColor: "#e6dccb", overflow: "hidden" }, style]}>
+    <View style={[{ width, height, borderRadius: radius, backgroundColor: "#e5e5e5", overflow: "hidden" }, style]}>
       {sweep ? <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, width: 70, backgroundColor: "rgba(255,252,246,0.72)", transform: [{ translateX: sweep }] }} /> : null}
     </View>
   );
 }
 
 function Card({ children }: { children: ReactNode }) {
-  return <View style={{ backgroundColor: "#fbf7f1", borderRadius: 22, padding: 16, gap: 10, borderWidth: 1, borderColor: "rgba(27,42,34,0.12)" }}>{children}</View>;
+  return <View style={{ backgroundColor: "#ffffff", borderRadius: 22, padding: 16, gap: 10, borderWidth: 1, borderColor: "rgba(17,17,17,0.12)" }}>{children}</View>;
 }
 
 export type SkeletonKind = "home" | "list" | "detail" | "form" | "calendar" | "studio" | "day" | "article" | "events" | "menu";
@@ -206,7 +206,7 @@ export function SkeletonScreen({ variant }: { variant: SkeletonKind }) {
         </View>
         <Bone height={46} radius={23} />
         {Array.from({ length: 3 }, (_, index) => (
-          <View key={index} style={{ flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: "#fbf7f1", borderRadius: 18, padding: 12 }}>
+          <View key={index} style={{ flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: "#ffffff", borderRadius: 18, padding: 12 }}>
             <Bone width={64} height={64} radius={14} />
             <View style={{ flex: 1, gap: 8 }}>
               <Bone width="74%" height={16} />

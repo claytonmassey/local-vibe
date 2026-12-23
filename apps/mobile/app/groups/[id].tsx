@@ -3,15 +3,14 @@ import { addDays, civilToday, civilWeekday } from "@marketmap/domain";
 import { Ionicons } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
-import { Image, Pressable, Text, View } from "react-native";
+import { Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { GroupDetailDto, GroupMemberDto } from "@marketmap/contracts";
 import { api, apiBase } from "@/lib/api";
 import { syncReminders } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
-import { BackLink, Button, Card, Chip, colors, Field, PageScroll, Pill, Screen, serif, Status } from "@/components/ui";
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+import { useReduceMotion } from "@/components/motion";
+import { Button, Card, colors, Field, Flow, Pill, Screen, Status, Tap } from "@/components/ui";
 
 export default function GroupDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -21,70 +20,77 @@ export default function GroupDetail() {
   const [message, setMessage] = useState<string | null>(null);
   const [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({});
   const [adding, setAdding] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const pendingAdd = useRef(false);
   const requestNumber = useRef(0);
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useReduceMotion();
   const { me } = useSession();
-  const [days, setDays] = useState<number[]>([]);
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const [notes, setNotes] = useState("");
-  const [savingTimes, setSavingTimes] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [towns, setTowns] = useState<string[]>([""]);
   const load = useCallback(async () => {
     if (!id) return;
     const request = ++requestNumber.current;
     setError(null);
     try {
       const next = await api.group(id);
-      if (request === requestNumber.current) {
-        setGroup(next);
-        setTowns(next.cities?.length ? next.cities : [next.city]);
-        const source = next.schedule ?? next.windows[0] ?? null;
-        setDays(source?.weekdays ?? []);
-        setStart(source?.startLocal ?? "");
-        setEnd(source?.endLocal ?? "");
-        setNotes(next.schedule?.notes ?? "");
-      }
+      if (request === requestNumber.current) setGroup(next);
     } catch (err) {
       if (request === requestNumber.current) setError(err instanceof Error ? err.message : "Could not open the group.");
     }
   }, [id]);
   useEffect(() => {
-    setGroup(null); setAcknowledged({}); setMessage(null); setEditing(false); void load();
+    setGroup(null); setAcknowledged({}); setMessage(null); void load();
     return () => { requestNumber.current += 1; };
   }, [load]);
 
   return (
     <Screen>
-      <SafeAreaView style={{ flex: 1 }}>
-        <PageScroll>
-          <BackLink label="Groups" />
-          <Status loading={!group && !error} error={error} onRetry={load} skeleton="detail" />
+      <Animated.ScrollView
+        contentContainerStyle={{ paddingBottom: 36 }}
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+      >
+        <Flow style={{ gap: 0 }}>
+          <View style={{ height: 240, backgroundColor: colors.forest, overflow: "hidden" }}>
+            {group ? <GroupCover name={group.name} city={group.city} image={group.image} tall scrollY={scrollY} reduceMotion={reduceMotion} /> : null}
+            <SafeAreaView edges={["top"]} style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 10 }}>
+                <Tap accessibilityRole="button" accessibilityLabel="Groups" onPress={() => router.back()} style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.94)" }}>
+                  <Text style={{ color: colors.ink, fontWeight: "700" }}>Groups</Text>
+                </Tap>
+                {group ? (
+                  <Tap accessibilityRole="button" accessibilityLabel="Change history and corrections" onPress={() => setHelpOpen(true)} style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.94)" }}>
+                    <Ionicons name="help" size={22} color={colors.forest} />
+                  </Tap>
+                ) : null}
+              </View>
+            </SafeAreaView>
+          </View>
+          <View style={{ paddingHorizontal: 20, paddingTop: 22, gap: 18, backgroundColor: colors.cream }}>
+          {(!group && !error) || error ? <Status loading={!group && !error} error={error} onRetry={load} skeleton="detail" /> : null}
           {group ? (
             <>
-              <View style={{ borderRadius: 24, overflow: "hidden", backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line }}>
-                <GroupCover name={group.name} city={group.city} image={group.image} />
-                <View style={{ padding: 16, gap: 10 }}>
+              <View style={{ gap: 12 }}>
                   <Text style={{ color: colors.olive, fontWeight: "700", letterSpacing: 1.4, textTransform: "uppercase", fontSize: 12 }}>{[group.locationLabel || group.city, group.county].filter(Boolean).join(" · ")}</Text>
-                  <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>{group.name}</Text>
                   <Pill label={group.statusLabel} tone={group.promotionStatus} />
-                  {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700" }}>Fixture listing · demonstration data</Text> : null}
+                  <Text style={{ fontSize: 32, lineHeight: 36, color: colors.ink, fontWeight: "700" }}>{group.name}</Text>
                   <Text style={{ lineHeight: 22 }}>{group.ruleSummary}</Text>
-                  {group.correction ? <Text style={{ backgroundColor: "#f6ead0", padding: 12, borderRadius: 12 }}>{group.correction}</Text> : null}
-                  {group.url ? <Button label="Open on Facebook" onPress={() => Linking.openURL(group.url)} /> : <Text>The direct link is part of the paid edition.</Text>}
-                  <Button label={group.favorite ? "Joined" : "Join"} kind="ghost" onPress={async () => {
-                    try {
-                      if (group.favorite) await api.unfavorite(group.id);
-                      else await api.favorite(group.id);
-                      if (me?.business) await syncReminders(me.business);
-                      load();
-                    } catch (err) {
-                      setMessage(err instanceof Error ? err.message : "Could not update this group.");
-                    }
-                  }} />
-                  {group.canEdit ? <Button label="Update group" onPress={() => setEditing(true)} /> : null}
-                </View>
+                  {group.fixture ? <Text style={{ color: colors.muted }}>Fixture listing · demonstration data</Text> : null}
+                  {group.correction ? <Text style={{ backgroundColor: "#f4f4f5", padding: 12, borderRadius: 12 }}>{group.correction}</Text> : null}
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    <DetailAction label={group.favorite ? "Joined" : "Join"} primary={!group.favorite} onPress={async () => {
+                      try {
+                        if (group.favorite) await api.unfavorite(group.id);
+                        else await api.favorite(group.id);
+                        if (me?.business) await syncReminders(me.business);
+                        load();
+                      } catch (err) {
+                        setMessage(err instanceof Error ? err.message : "Could not update this group.");
+                      }
+                    }} />
+                    {group.url ? <DetailAction label="Facebook" onPress={() => Linking.openURL(group.url)} /> : null}
+                    <DetailAction label="Settings" onPress={() => router.push({ pathname: "/groups/[id]/settings", params: { id: group.id } })} />
+                  </View>
+                  {!group.url ? <Text>The direct link is part of the paid edition.</Text> : null}
               </View>
 
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
@@ -100,53 +106,20 @@ export default function GroupDetail() {
                     <Ionicons name="document-text-outline" size={24} color={colors.forest} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontFamily: serif, fontSize: 22 }}>Rules</Text>
+                    <Text style={{ fontSize: 22, fontWeight: "700" }}>Rules</Text>
                     <Text style={{ color: colors.muted, lineHeight: 20 }}>What this group allows, and when it was last checked.</Text>
                   </View>
                 </View>
-                <Text style={{ lineHeight: 22 }}>{group.ruleSummary}</Text>
-                <Text style={{ color: colors.muted, lineHeight: 20 }}>ZIP codes: {group.zips.join(", ") || "Unknown"}</Text>
-                <Text style={{ color: colors.muted, lineHeight: 20 }}>Business categories: {group.categories.join(", ") || "Unknown"}</Text>
-                <Text style={{ color: colors.muted, lineHeight: 20 }}>Community: {label(group.audience) || "Unknown"}</Text>
-                <Text style={{ color: colors.muted, lineHeight: 20 }}>Frequency: {group.postingFrequency || "Not stated"}</Text>
-                <Text style={{ color: colors.muted, lineHeight: 20 }}>Approval: {group.approvalRequired == null ? "Unknown" : group.approvalRequired ? "Required" : "Not required"}</Text>
-                <Text style={{ color: colors.muted, lineHeight: 20 }}>Rules checked: {group.evidenceDate || "Unknown"}</Text>
+                <Text style={{ lineHeight: 22, backgroundColor: colors.forest, color: "#ffffff", padding: 12, borderRadius: 14 }}>{group.ruleSummary}</Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                  <RuleFact icon="location-outline" label="ZIP codes" value={group.zips.join(", ") || "Unknown"} />
+                  <RuleFact icon="storefront-outline" label="Business categories" value={group.categories.join(", ") || "Unknown"} />
+                  <RuleFact icon="people-outline" label="Community" value={label(group.audience) || "Unknown"} />
+                  <RuleFact icon="time-outline" label="Frequency" value={group.postingFrequency || "Not stated"} />
+                  <RuleFact icon="checkmark-circle-outline" label="Approval" value={group.approvalRequired == null ? "Unknown" : group.approvalRequired ? "Required" : "Not required"} />
+                  <RuleFact icon="calendar-outline" label="Rules checked" value={group.evidenceDate || "Unknown"} />
+                </View>
                 <Text style={{ color: colors.muted, lineHeight: 20 }}>{group.evidenceSummary}</Text>
-              </Card>
-
-              <Card>
-                <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-                  <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.wash, alignItems: "center", justifyContent: "center" }}>
-                    <Ionicons name="time-outline" size={24} color={colors.forest} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontFamily: serif, fontSize: 22 }}>When you can post</Text>
-                    <Text style={{ color: colors.muted, lineHeight: 20 }}>Join this group in Posternia, then set the days and times it allows a post.</Text>
-                  </View>
-                </View>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                  {WEEKDAYS.map((label, day) => (
-                    <Chip key={label} label={label} selected={days.includes(day)} onPress={() => setDays((current) => current.includes(day) ? current.filter((item) => item !== day) : [...current, day].sort((left, right) => left - right))} />
-                  ))}
-                </View>
-                <Field label="Start" value={start} onChangeText={setStart} placeholder="09:00" autoCapitalize="none" accessibilityLabel="Posting start time" />
-                <Field label="End" value={end} onChangeText={setEnd} placeholder="11:00" autoCapitalize="none" accessibilityLabel="Posting end time" />
-                <Field label="Notes" value={notes} onChangeText={setNotes} placeholder="What the group allows in that window" accessibilityLabel="Posting notes" />
-                <Button label={savingTimes ? "Saving…" : group.favorite ? "Save posting times" : "Join and save posting times"} disabled={savingTimes || days.length === 0} onPress={async () => {
-                  if (savingTimes || days.length === 0) return;
-                  setSavingTimes(true);
-                  setMessage(null);
-                  try {
-                    await api.saveSchedule(group.id, { weekdays: days, startLocal: start.trim() || null, endLocal: end.trim() || null, notes });
-                    await load();
-                    if (me?.business) await syncReminders(me.business);
-                    setMessage("Posting times saved. Reminders use these days.");
-                  } catch (err) {
-                    setMessage(err instanceof Error ? err.message : "Could not save the posting times.");
-                  } finally {
-                    setSavingTimes(false);
-                  }
-                }} />
               </Card>
 
               <Card>
@@ -155,7 +128,7 @@ export default function GroupDetail() {
                     <Ionicons name="people-outline" size={24} color={colors.forest} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontFamily: serif, fontSize: 22 }}>Members</Text>
+                    <Text style={{ fontSize: 22, fontWeight: "700" }}>Members</Text>
                     <Text style={{ color: colors.muted, lineHeight: 20 }}>{group.memberCount == null ? "Facebook count unknown" : `${group.memberCount.toLocaleString()} on Facebook`}. The list below is businesses that joined in Posternia.</Text>
                   </View>
                 </View>
@@ -173,7 +146,7 @@ export default function GroupDetail() {
                 const canAdd = group.promotionStatus === "confirmed_allowed" || restricted;
                 return (
                 <Card key={window.id}>
-                  <Text style={{ fontFamily: serif, fontSize: 22 }}>{window.timeLabel}</Text>
+                  <Text style={{ fontSize: 22, fontWeight: "700" }}>{window.timeLabel}</Text>
                   <Text style={{ color: colors.muted }}>{window.weekdays.map((day) => ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][day]).join(", ")} · {timeZone}</Text>
                   <Text style={{ color: colors.muted }}>Up to {window.maxPerWeek} {window.maxPerWeek === 1 ? "post" : "posts"} per week</Text>
                   <Text>{window.conditions}</Text>
@@ -204,96 +177,75 @@ export default function GroupDetail() {
                 );
               })}
 
-              {group.canEdit ? (
-                <Card>
-                  <Pressable accessibilityRole="button" onPress={() => setEditing((current) => !current)} style={{ minHeight: 44, justifyContent: "center" }}>
-                    <Text style={{ fontFamily: serif, fontSize: 22 }}>{editing ? "Hide group details" : "Edit group details"}</Text>
-                  </Pressable>
-                  {editing ? (
-                    <>
-                      <Text style={{ color: colors.muted, lineHeight: 20 }}>You added this group, so you can update its details, including when it allows a post.</Text>
-                      <Field label="Group name" value={group.name} onChangeText={(value) => setGroup({ ...group, name: value })} />
-                      {towns.map((town, index) => (
-                        <View key={index} style={{ gap: 8 }}>
-                          <Field label={index === 0 ? "Town" : `Town ${index + 1}`} value={town} onChangeText={(value) => setTowns((current) => current.map((item, itemIndex) => itemIndex === index ? value : item))} />
-                          {towns.length > 1 ? <Button label="Remove town" kind="ghost" onPress={() => setTowns((current) => current.filter((_, itemIndex) => itemIndex !== index))} /> : null}
-                        </View>
-                      ))}
-                      {towns.length < 12 ? <Button label="Add another town" kind="ghost" onPress={() => setTowns((current) => [...current, ""])} /> : null}
-                      <Field label="County" value={group.county} onChangeText={(value) => setGroup({ ...group, county: value })} />
-                      <Field label="Region" value={group.region} onChangeText={(value) => setGroup({ ...group, region: value })} />
-                      <Field label="Member count" value={group.memberCount == null ? "" : String(group.memberCount)} onChangeText={(value) => setGroup({ ...group, memberCount: value.trim() ? Number(value) : null })} keyboardType="number-pad" />
-                      <Field label="Business category" value={group.categories[0] ?? ""} onChangeText={(value) => setGroup({ ...group, categories: value.trim() ? [value] : [] })} />
-                      <Field label="Community / audience" value={group.audience} onChangeText={(value) => setGroup({ ...group, audience: value })} />
-                      <Field label="Allowed posting days" value={group.postingDays} onChangeText={(value) => setGroup({ ...group, postingDays: value })} />
-                      <Field label="Posting frequency" value={group.postingFrequency} onChangeText={(value) => setGroup({ ...group, postingFrequency: value })} />
-                      <Field label="Rules summary" value={group.ruleSummary} onChangeText={(value) => setGroup({ ...group, ruleSummary: value })} />
-                      <Field label="Research notes" value={group.notes} onChangeText={(value) => setGroup({ ...group, notes: value })} />
-                      <Button label="Save group details" onPress={async () => {
-                        try {
-                          await api.updateGroup(group.id, {
-                            name: group.name,
-                            city: towns.find((town) => town.trim()) ?? group.city,
-                            cities: towns.map((town) => town.trim()).filter(Boolean),
-                            county: group.county,
-                            region: group.region,
-                            memberCount: group.memberCount == null ? "" : String(group.memberCount),
-                            category: group.categories[0] ?? "",
-                            audience: group.audience,
-                            postingDays: group.postingDays,
-                            postingFrequency: group.postingFrequency,
-                            rules: group.ruleSummary,
-                            notes: group.notes,
-                          });
-                          await load();
-                          setMessage("Group details saved.");
-                        } catch (err) {
-                          setMessage(err instanceof Error ? err.message : "Could not save the group details.");
-                        }
-                      }} />
-                    </>
-                  ) : null}
-                </Card>
-              ) : null}
-
-              <View style={{ gap: 8, paddingTop: 4 }}>
-                <Text style={{ fontFamily: serif, fontSize: 26, color: colors.ink }}>Change history</Text>
-                {(group.history ?? []).length === 0 ? <Text style={{ color: colors.muted }}>No buyer-visible changes yet.</Text> : (group.history ?? []).map((item) => (
-                  <Text key={item.at + item.text} style={{ lineHeight: 20 }}>{item.at} — {item.text}</Text>
-                ))}
-              </View>
-              <Card>
-                <Text style={{ fontFamily: serif, fontSize: 22 }}>Send a correction</Text>
-                <Text style={{ color: colors.muted, lineHeight: 20 }}>Tell us what the current rules say. Eight characters or more.</Text>
-                <Field value={correction} onChangeText={setCorrection} multiline placeholder="What should be updated" />
-                <Button label="Send correction" disabled={correction.trim().length < 8} onPress={async () => {
-                  try {
-                    await api.correct(group.id, correction.trim());
-                    setCorrection("");
-                    setMessage("Correction sent. It waits in the publisher queue.");
-                  } catch (err) {
-                    setMessage(err instanceof Error ? err.message : "Could not send the correction.");
-                  }
-                }} />
-              </Card>
-              {message ? <Text>{message}</Text> : null}
+              {message && !helpOpen ? <Text>{message}</Text> : null}
             </>
           ) : null}
-        </PageScroll>
-      </SafeAreaView>
+          </View>
+        </Flow>
+      </Animated.ScrollView>
+        <Modal visible={helpOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setHelpOpen(false)}>
+          <SafeAreaView style={{ flex: 1, backgroundColor: colors.cream }}>
+            <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+              <View style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.olive, fontWeight: "700", letterSpacing: 1.4, textTransform: "uppercase", fontSize: 12 }}>Facebook groups</Text>
+                  <Text style={{ fontSize: 28, color: colors.ink, fontWeight: "700" }}>Change history</Text>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setHelpOpen(false)} style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper }}>
+                  <Ionicons name="close" size={22} color={colors.ink} />
+                </Pressable>
+              </View>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}>
+                {(group?.history ?? []).length === 0 ? <Text style={{ color: colors.muted }}>No buyer-visible changes yet.</Text> : (group?.history ?? []).map((item) => (
+                  <Text key={item.at + item.text} style={{ lineHeight: 20 }}>{item.at} — {item.text}</Text>
+                ))}
+                <Card>
+                  <Text style={{ fontSize: 22, fontWeight: "700" }}>Send a correction</Text>
+                  <Text style={{ color: colors.muted, lineHeight: 20 }}>Tell us what the current rules say. Eight characters or more.</Text>
+                  <Field value={correction} onChangeText={setCorrection} multiline placeholder="What should be updated" />
+                  <Button label="Send correction" disabled={!group || correction.trim().length < 8} onPress={async () => {
+                    if (!group) return;
+                    try {
+                      await api.correct(group.id, correction.trim());
+                      setCorrection("");
+                      setMessage("Correction sent. It waits in the publisher queue.");
+                    } catch (err) {
+                      setMessage(err instanceof Error ? err.message : "Could not send the correction.");
+                    }
+                  }} />
+                  {message ? <Text>{message}</Text> : null}
+                </Card>
+              </ScrollView>
+            </KeyboardAvoidingView>
+          </SafeAreaView>
+        </Modal>
     </Screen>
   );
 }
 
 const PALETTES = [
-  ["#1e4a37", "#e7d7b2"],
-  ["#5d6840", "#f3ecdf"],
-  ["#8c4638", "#f6ead0"],
-  ["#a67c3d", "#fbf7f1"],
-  ["#132e23", "#d7e4dc"],
+  ["#111111", "#e5e5e5"],
+  ["#525252", "#ffffff"],
+  ["#404040", "#f4f4f5"],
+  ["#525252", "#ffffff"],
+  ["#000000", "#e5e5e5"],
 ] as const;
 
-function GroupCover({ name, city, image }: { name: string; city: string; image: string }) {
+function GroupCover({
+  name,
+  city,
+  image,
+  tall = false,
+  scrollY,
+  reduceMotion = false,
+}: {
+  name: string;
+  city: string;
+  image: string;
+  tall?: boolean;
+  scrollY?: Animated.Value;
+  reduceMotion?: boolean;
+}) {
   const [photo, setPhoto] = useState<string | null>(null);
   const uri = image ? (image.startsWith("http") ? image : `${apiBase()}${image}`) : "";
   useEffect(() => {
@@ -306,14 +258,21 @@ function GroupCover({ name, city, image }: { name: string; city: string; image: 
     return () => { cancel = true; };
   }, [uri]);
   const [ground, ink] = PALETTES[hash(name + city) % PALETTES.length];
+  const height = tall ? 240 : 112;
+  const driftAmount = tall ? 18 : 0;
+  const drift = scrollY && !reduceMotion
+    ? scrollY.interpolate({ inputRange: [0, 280], outputRange: [0, -driftAmount], extrapolate: "clamp" })
+    : 0;
   return (
-    <View style={{ height: 188, backgroundColor: ground, justifyContent: "flex-end", padding: 16 }}>
-      {photo ? <Image source={{ uri: photo }} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} /> : (
-        <>
-          <Text style={{ fontFamily: serif, fontSize: 52, color: ink }}>{initials(name)}</Text>
-          <Text style={{ fontFamily: serif, fontSize: 18, color: ink }}>{city}</Text>
-        </>
-      )}
+    <View style={{ height, backgroundColor: ground, overflow: "hidden" }}>
+      <Animated.View style={{ position: "absolute", left: 0, right: 0, top: -driftAmount, height: height + driftAmount, justifyContent: "flex-end", paddingHorizontal: 20, paddingBottom: 22, transform: [{ translateY: drift }] }}>
+        {photo ? <Image source={{ uri: photo }} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} /> : (
+          <>
+            <Text style={{ fontSize: tall ? 52 : 36, lineHeight: tall ? 56 : 40, color: ink, fontWeight: "700" }}>{initials(name)}</Text>
+            {tall && city ? <Text style={{ marginTop: 6, color: ink, fontSize: 16, lineHeight: 20 }}>{city}</Text> : null}
+          </>
+        )}
+      </Animated.View>
     </View>
   );
 }
@@ -326,6 +285,24 @@ function hash(value: string) {
   let total = 0;
   for (const char of value) total = (total + char.charCodeAt(0) * 17) % 997;
   return total;
+}
+
+function DetailAction({ label, onPress, primary = false }: { label: string; onPress: () => void; primary?: boolean }) {
+  return (
+    <Tap accessibilityRole="button" onPress={onPress} style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: primary ? colors.forest : colors.paper, borderWidth: 1, borderColor: primary ? colors.forest : colors.line }}>
+      <Text style={{ color: primary ? "#ffffff" : colors.forest, fontWeight: "700" }}>{label}</Text>
+    </Tap>
+  );
+}
+
+function RuleFact({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }) {
+  return (
+    <View style={{ width: "47%", flexGrow: 1, backgroundColor: "#ffffff", borderRadius: 16, borderWidth: 1, borderColor: colors.line, padding: 12, gap: 8 }}>
+      <Ionicons name={icon} size={20} color={colors.forest} />
+      <Text style={{ color: colors.muted, fontSize: 12 }}>{label}</Text>
+      <Text style={{ color: colors.ink, fontWeight: "700", lineHeight: 20 }}>{value}</Text>
+    </View>
+  );
 }
 
 function Fact({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }) {

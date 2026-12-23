@@ -24,6 +24,19 @@ describe("reminder moments", () => {
     expect(zonedLocalToDate("2026-12-10", "08:00", "America/Chicago").toISOString()).toBe("2026-12-10T14:00:00.000Z");
   });
 
+  it("keeps the chosen minutes on the reminder instant", () => {
+    expect(zonedLocalToDate("2026-12-23", "13:31", "America/Chicago").toISOString()).toBe("2026-12-23T19:31:00.000Z");
+    const now = new Date("2026-12-23T19:20:00.000Z");
+    const moments = reminderMoments(
+      [{ ...item, date: "2026-12-23", timeLabel: "can take a post" }],
+      { enabled: true, windows: true, personal: false, time: "13:31" },
+      "America/Chicago",
+      now,
+    );
+    expect(moments).toHaveLength(1);
+    expect(moments[0].at.toISOString()).toBe("2026-12-23T19:31:00.000Z");
+  });
+
   it("schedules a planned posting window and skips finished or turned-off kinds", () => {
     const now = new Date("2026-12-09T15:00:00.000Z");
     const moments = reminderMoments(

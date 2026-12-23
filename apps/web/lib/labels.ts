@@ -1,5 +1,18 @@
 import { formatClock } from "@marketmap/domain";
 
+export function groupStatusLabel(status: string): string {
+  switch (status) {
+    case "confirmed_allowed":
+      return "Business posts allowed";
+    case "restricted":
+      return "Business posts restricted";
+    case "not_allowed":
+      return "Business posts not allowed";
+    default:
+      return "Rules not checked";
+  }
+}
+
 export function statusLabel(status: string): string {
   switch (status) {
     case "confirmed_allowed":

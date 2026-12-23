@@ -79,6 +79,7 @@ export function Flow({ children, replayKey = 0, style }: { children: ReactNode; 
 function flattenFlow(children: ReactNode): ReactNode[] {
   const items: ReactNode[] = [];
   Children.forEach(children, (child) => {
+    if (child == null || typeof child === "boolean") return;
     if (isValidElement(child) && child.type === Fragment) {
       items.push(...flattenFlow((child.props as { children?: ReactNode }).children));
       return;
