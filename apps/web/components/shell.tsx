@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SignOutButton } from "./actions";
-import { IconBook, IconCalendar, IconCheck, IconDots, IconHome, IconLeave, IconMenu, IconPen, IconPin, IconShop, IconSun, IconUsers } from "./icons";
+import { IconBook, IconCalendar, IconCheck, IconDots, IconGear, IconHome, IconLeave, IconMenu, IconPen, IconPin, IconShop, IconSun, IconUsers } from "./icons";
 import { Logo } from "./logo";
 import { NotificationWatcher } from "./notification-watcher";
 
@@ -18,6 +18,7 @@ const links: { href: string; label: string; icon: typeof IconHome; count?: numbe
   { href: "/today", label: "Today", icon: IconSun },
   { href: "/library", label: "Library", icon: IconBook },
   { href: "/more", label: "More", icon: IconDots },
+  { href: "/notifications", label: "Settings", icon: IconGear },
 ];
 
 export function Shell({

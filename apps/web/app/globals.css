@@ -191,8 +191,9 @@ dialog.modal::backdrop { background: rgba(27, 42, 34, 0.45); }
   flex-direction: column;
   gap: 2px;
   margin-top: 16px;
-  overflow: hidden;
+  overflow-y: auto;
   min-height: 0;
+  flex: 1;
 }
 .nav a {
   display: flex;
@@ -588,6 +589,82 @@ input, select, textarea {
 }
 textarea { min-height: 120px; resize: vertical; }
 .form-grid { display: grid; gap: 12px; }
+.field-label { font-size: 14px; font-weight: 650; margin: 0 0 6px; }
+.reminder-page { gap: 18px; max-width: 560px; }
+.reminder-page .display { font-size: clamp(36px, 5vw, 52px); }
+.reminder-page .lede { margin: 10px 0 0; font-size: 16.5px; color: var(--muted); }
+.reminder-card { display: grid; gap: 18px; padding: 20px; }
+.reminder-toggle {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 14px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: white;
+}
+.reminder-toggle input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin-top: 3px;
+  accent-color: var(--forest);
+}
+.reminder-toggle span { display: grid; gap: 2px; }
+.reminder-toggle strong { font-size: 15px; font-weight: 680; line-height: 1.35; }
+.reminder-toggle em { color: var(--muted); font-style: normal; font-size: 13.5px; font-weight: 500; }
+.reminder-time-block { display: grid; gap: 8px; }
+.time-clock {
+  display: grid;
+  grid-template-columns: 88px 18px minmax(132px, 156px) minmax(148px, 180px);
+  gap: 8px;
+  align-items: end;
+  justify-content: start;
+}
+.time-clock input { text-align: center; font-size: 22px; font-weight: 650; padding-inline: 8px; }
+.time-colon { padding-bottom: 10px; font-size: 24px; font-weight: 650; color: var(--muted); text-align: center; }
+.time-clock.is-disabled { opacity: 0.5; }
+.minute-counter {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  overflow: hidden;
+}
+.minute-counter button {
+  border: 0;
+  background: transparent;
+  color: var(--forest);
+  font-size: 22px;
+  font-weight: 680;
+  min-height: 46px;
+}
+.minute-counter strong {
+  text-align: center;
+  font-size: 22px;
+  font-weight: 650;
+}
+.period-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: #efe6d6;
+  border-radius: 14px;
+  padding: 4px;
+  min-height: 46px;
+}
+.period-toggle button {
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 680;
+}
+.period-toggle button.on { background: var(--forest); color: #f7f3ea; }
+.reminder-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
 .filters, .lookup { display: grid; gap: 10px; margin: 16px 0; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -770,6 +847,8 @@ textarea { min-height: 120px; resize: vertical; }
   .site-header { align-items: flex-start; }
   .group-panel-head { grid-template-columns: 1fr; }
   .group-facts { grid-template-columns: 1fr 1fr; }
+  .time-clock { grid-template-columns: minmax(0, 1fr) 18px minmax(132px, 1.4fr); }
+  .period-toggle { grid-column: 1 / -1; }
 }
 
 @media print {

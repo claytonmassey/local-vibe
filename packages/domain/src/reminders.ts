@@ -31,6 +31,35 @@ export function isReminderTime(value: string): boolean {
   return CLOCK.test(value);
 }
 
+export type ReminderClock = {
+  hour: number;
+  minute: number;
+  period: "AM" | "PM";
+};
+
+export function splitReminderTime(value: string): ReminderClock {
+  const safe = isReminderTime(value) ? value : "08:00";
+  const hour24 = Number(safe.slice(0, 2));
+  const minute = Number(safe.slice(3, 5));
+  return {
+    hour: hour24 % 12 || 12,
+    minute,
+    period: hour24 < 12 ? "AM" : "PM",
+  };
+}
+
+export function joinReminderTime(hour: number, minute: number, period: "AM" | "PM"): string {
+  const shownHour = Math.min(12, Math.max(1, Math.round(hour) || 12));
+  const shownMinute = Math.min(59, Math.max(0, Math.round(minute) || 0));
+  const hour24 = period === "AM" ? (shownHour === 12 ? 0 : shownHour) : (shownHour === 12 ? 12 : shownHour + 12);
+  return `${String(hour24).padStart(2, "0")}:${String(shownMinute).padStart(2, "0")}`;
+}
+
+export function reminderTimeLabel(value: string): string {
+  const clock = splitReminderTime(value);
+  return `${clock.hour}:${String(clock.minute).padStart(2, "0")} ${clock.period}`;
+}
+
 function zoneOffsetMs(instant: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,

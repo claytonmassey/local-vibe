@@ -38,7 +38,7 @@ export default function StudioScreen() {
       left -= 1;
       if (left === 0 && id === loadId.current) setReady(true);
     };
-    api.groups({}).then((result) => setGroups(result.items.map((group) => ({ id: group.id, name: group.name })))).catch(() => setGroups([])).finally(finish);
+    api.home(date).then((home) => setGroups(home.followed.map((group) => ({ id: group.id, name: group.name })))).catch(() => setGroups([])).finally(finish);
     api.latestDraft(date).then((found) => {
       if (!found) return;
       setDraft(found);
@@ -95,6 +95,7 @@ export default function StudioScreen() {
               <Chip label="No group yet" selected={groupId === ""} onPress={() => setGroupId("")} />
               {groups.map((group) => <Chip key={group.id} label={group.name} selected={groupId === group.id} onPress={() => setGroupId(group.id)} />)}
             </ScrollView>
+            {groups.length === 0 ? <Text style={{ color: colors.muted, lineHeight: 20 }}>Join a group and it will show here.</Text> : null}
           </View>
           <View style={{ gap: 8 }}>
             <Text style={{ fontWeight: "700" }}>Tone</Text>

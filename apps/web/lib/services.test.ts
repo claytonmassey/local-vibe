@@ -7,7 +7,7 @@ import type { GroupListing } from "@marketmap/domain";
 import { isoDate } from "@marketmap/contracts";
 import {
   commitImport, createPlanItem, getGroup, getHome, getOpportunities, getPlan, importGroupCsv,
-  getPublisherGroup, listBusinesses, listGroups, patchPlanItem, postingReminders, recommendedGroups, resolveCorrection,
+  getPublisherGroup, listBusinesses, listFollowedGroups, listGroups, patchPlanItem, postingReminders, recommendedGroups, resolveCorrection,
   savePublisherGroup, setFavorite, submitCorrection, type Actor,
 } from "./services";
 import { parseGroupWorkbook } from "./workbook-import";
@@ -274,6 +274,8 @@ describe("publisher evidence and correction history", () => {
   it("lists followed groups on home and recommends groups from town and business type", async () => {
     const home = getHome(buyer);
     expect(home.followed.some((item) => item.id === "grp_magnolia")).toBe(true);
+    expect(listFollowedGroups(buyer).map((group) => group.id)).toEqual(home.followed.map((group) => group.id));
+    expect(listFollowedGroups({ ...buyer, entitled: false }).map((group) => group.id)).toEqual(home.followed.map((group) => group.id));
     expect(home.counts.groups).toBe(home.followed.length);
     expect(home.counts.groups).toBeGreaterThan(0);
     expect(home.businessCategory).toBe("Photography");

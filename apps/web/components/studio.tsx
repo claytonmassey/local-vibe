@@ -95,10 +95,11 @@ export function Studio({
         </div>
         <label className="field">
           <span>Group, if you want the rules in the draft</span>
-          <select name="groupId" defaultValue={initialGroupId ?? ""}>
+          <select name="groupId" defaultValue={groups.some((group) => group.id === initialGroupId) ? initialGroupId : ""}>
             <option value="">No group yet</option>
             {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
           </select>
+          {groups.length === 0 ? <span className="meta">Join a group and it will show here.</span> : null}
         </label>
         <label className="field">
           <span>Tone</span>

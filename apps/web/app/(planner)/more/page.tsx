@@ -19,6 +19,11 @@ export default async function MorePage() {
         <p className="muted">{me.user.email} · {me.user.role === "super_admin" ? "Super admin" : me.user.role === "admin" ? "Admin" : me.user.role}</p>
       </header>
       <section className="card flat">
+        <h2>Settings</h2>
+        <p>Choose the hour and minutes for a notification when you can post in a group.</p>
+        <p><Link href="/notifications">Open reminder settings</Link></p>
+      </section>
+      <section className="card flat">
         <h2>Edition</h2>
         <p>{me.entitled ? `${edition.name} is on this account.` : "No paid edition yet."}</p>
         <Link href="/library">Open the library</Link>
@@ -46,7 +51,6 @@ export default async function MorePage() {
         <h2>Support</h2>
         <p>Corrections from a group page land in the publisher queue. Email {edition.supportEmail}.</p>
         <p><Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link></p>
-        <p><Link href="/notifications">Notification settings</Link></p>
       </section>
       <SignOutButton />
     </div>

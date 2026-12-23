@@ -1,19 +1,8 @@
 "use client";
 
+import { reminderTimeLabel } from "@marketmap/domain";
 import { useEffect, useState, type FormEvent } from "react";
-
-const HOURS = Array.from({ length: 15 }, (_, index) => index + 6);
-
-function clock(hour: number) {
-  return `${String(hour).padStart(2, "0")}:00`;
-}
-
-function clockLabel(value: string) {
-  const hour = Number(value.slice(0, 2));
-  const suffix = hour < 12 ? "AM" : "PM";
-  const shown = hour % 12 || 12;
-  return `${shown}:00 ${suffix}`;
-}
+import { ReminderTimeFields } from "./reminder-time";
 
 export function NotificationSettings({
   initial,
@@ -26,10 +15,8 @@ export function NotificationSettings({
     notifyPersonal: boolean;
   };
 }) {
-  const [enabled, setEnabled] = useState(initial.remindersOptIn);
-  const [windows, setWindows] = useState(initial.notifyWindows);
-  const [personal, setPersonal] = useState(initial.notifyPersonal);
-  const [time, setTime] = useState(HOURS.some((hour) => clock(hour) === initial.notificationTime) ? initial.notificationTime : "08:00");
+  const [enabled, setEnabled] = useState(initial.remindersOptIn && initial.notifyWindows);
+  const [time, setTime] = useState(initial.notificationTime || "08:00");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,11 +36,11 @@ export function NotificationSettings({
         method: "PATCH",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ enabled, windows, personal, time }),
+        body: JSON.stringify({ enabled, windows: true, personal: false, time }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error?.message || "Could not save reminders.");
-      setMessage(`Saved. Reminders use ${clockLabel(time)} in ${initial.timeZone}.`);
+      setMessage(`Saved. Reminders use ${reminderTimeLabel(time)} in ${initial.timeZone}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save reminders.");
     } finally {
@@ -68,33 +55,23 @@ export function NotificationSettings({
   }
 
   return (
-    <form className="stack" onSubmit={save} style={{ gap: 14, maxWidth: 560 }}>
-      <label className="check">
+    <form className="card reminder-card" onSubmit={save}>
+      <label className="reminder-toggle">
         <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
-        <span>Remind me about the plan</span>
+        <span>
+          <strong>Send a notification when I can post in a group</strong>
+          <em>On days a followed group allows a post.</em>
+        </span>
       </label>
-      <label className="check">
-        <input type="checkbox" checked={windows} onChange={(event) => setWindows(event.target.checked)} disabled={!enabled} />
-        <span>Posting days for joined groups</span>
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={personal} onChange={(event) => setPersonal(event.target.checked)} disabled={!enabled} />
-        <span>Personal reminders</span>
-      </label>
-      <label className="field">
-        <span>Time</span>
-        <select value={time} onChange={(event) => setTime(event.target.value)} disabled={!enabled}>
-          {HOURS.map((hour) => {
-            const value = clock(hour);
-            return <option key={value} value={value}>{clockLabel(value)}</option>;
-          })}
-        </select>
-      </label>
-      <p className="meta">Reminders arrive at the chosen time, in {initial.timeZone}, on posting days for groups you follow and for planned posts over the next two weeks. This browser can also notify while Posternia is open.</p>
-      <div className="btn-row">
+      <div className="reminder-time-block">
+        <p className="field-label">Notify at</p>
+        <ReminderTimeFields value={time} disabled={!enabled} onChange={setTime} />
+        <p className="meta">{initial.timeZone}</p>
+      </div>
+      <div className="reminder-actions">
         <button className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save reminders"}</button>
-        {browser === "granted" ? <span className="meta">Browser notifications are allowed.</span> : null}
-        {browser === "denied" ? <span className="meta">Browser notifications are blocked. Allow them for this site in the browser settings.</span> : null}
+        {browser === "granted" ? <span className="meta">This browser can notify while Posternia is open.</span> : null}
+        {browser === "denied" ? <span className="meta">Browser notifications are blocked for this site.</span> : null}
         {browser === "default" ? <button type="button" className="btn ghost" onClick={allowBrowser}>Allow in this browser</button> : null}
       </div>
       {message ? <p className="meta">{message}</p> : null}

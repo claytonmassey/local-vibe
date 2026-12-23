@@ -1,3 +1,4 @@
+import { reminderTimeLabel } from "@marketmap/domain";
 import { router } from "expo-router";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -37,7 +38,7 @@ export default function MoreScreen() {
 
           <Menu>
             <MenuRow label={me?.business ? "Business profile" : "Add your business"} onPress={() => router.push("/onboarding")} />
-            <MenuRow label="Notifications" detail={me?.business?.remindersOptIn ? `On · ${me.business.notificationTime}` : "Off"} onPress={() => router.push("/notifications")} last />
+            <MenuRow label="Settings" detail={me?.business?.remindersOptIn ? `On · ${reminderTimeLabel(me.business.notificationTime)}` : "Reminders off"} onPress={() => router.push("/notifications")} last />
           </Menu>
 
           <Menu>
@@ -48,7 +49,7 @@ export default function MoreScreen() {
           <Menu>
             <MenuRow label="Sign out" destructive last onPress={async () => { await signOut(); router.replace("/"); }} />
           </Menu>
-          <Text style={{ color: colors.muted, lineHeight: 20, fontSize: 13 }}>Reminders follow the notification settings and fire on this phone. Corrections from a group page land in the publisher queue.</Text>
+          <Text style={{ color: colors.muted, lineHeight: 20, fontSize: 13 }}>Settings holds the hour and minutes for a notification when you can post in a group. Corrections from a group page land in the publisher queue.</Text>
         </PageScroll>
       </SafeAreaView>
     </Screen>

@@ -144,7 +144,7 @@ export function OnboardingForm({ initial }: { initial?: { businessName: string; 
       </label>
       <label className="check">
         <input type="checkbox" name="remindersOptIn" defaultChecked={initial?.remindersOptIn} />
-        <span>Remind me about planned posts. The time and kinds live in notification settings.</span>
+        <span>Send a notification when I can post in a group. Set the exact time in Settings.</span>
       </label>
       <div>
         <button className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save and continue"}</button>

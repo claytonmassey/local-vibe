@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reminderMoments, zonedLocalToDate } from "./reminders";
+import { joinReminderTime, reminderMoments, reminderTimeLabel, splitReminderTime, zonedLocalToDate } from "./reminders";
 
 const item = {
   date: "2026-12-10",
@@ -9,6 +9,15 @@ const item = {
   timeLabel: "9–11 AM",
   notes: "",
 };
+
+describe("reminder clock", () => {
+  it("splits and joins an exact hour and minute", () => {
+    expect(splitReminderTime("13:07")).toEqual({ hour: 1, minute: 7, period: "PM" });
+    expect(joinReminderTime(1, 7, "PM")).toBe("13:07");
+    expect(joinReminderTime(12, 0, "AM")).toBe("00:00");
+    expect(reminderTimeLabel("13:07")).toBe("1:07 PM");
+  });
+});
 
 describe("reminder moments", () => {
   it("places 8:00 America/Chicago on the matching UTC instant in winter", () => {

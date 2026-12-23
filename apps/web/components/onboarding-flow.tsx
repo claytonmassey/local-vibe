@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { ReminderTimeFields } from "./reminder-time";
 
 const TYPES = ["Photography", "Bakery", "Landscaping", "Home services", "Retail", "Professional services", "Food", "Handmade"];
 const ZONES = [
@@ -10,7 +11,6 @@ const ZONES = [
   ["America/Denver", "Mountain"],
   ["America/Los_Angeles", "Pacific"],
 ] as const;
-const HOURS = Array.from({ length: 15 }, (_, index) => index + 6);
 
 type Recommendation = {
   id: string;
@@ -30,15 +30,6 @@ async function send(path: string, init?: RequestInit) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error?.message || "Try again.");
   return data;
-}
-
-function clock(hour: number) {
-  return `${String(hour).padStart(2, "0")}:00`;
-}
-
-function clockLabel(value: string) {
-  const hour = Number(value.slice(0, 2));
-  return `${hour % 12 || 12}:00 ${hour < 12 ? "AM" : "PM"}`;
 }
 
 export function OnboardingFlow({ towns }: { towns: string[] }) {
@@ -87,7 +78,7 @@ export function OnboardingFlow({ towns }: { towns: string[] }) {
       });
       await send("/api/v1/notifications", {
         method: "PATCH",
-        body: JSON.stringify({ enabled: reminders, windows: true, personal: true, time }),
+        body: JSON.stringify({ enabled: reminders, windows: true, personal: false, time }),
       });
       const recommended = await send("/api/v1/recommendations");
       setGroups(recommended.items ?? []);
@@ -179,20 +170,15 @@ export function OnboardingFlow({ towns }: { towns: string[] }) {
       {step === 2 ? (
         <>
           <h1 className="display" style={{ fontSize: "clamp(36px, 5vw, 52px)" }}>When should reminders arrive?</h1>
-          <p className="lede">On posting days for groups you join, Posternia can notify you at this time.</p>
+          <p className="lede">On days a group you join allows a post, Posternia can notify you at this hour and minute.</p>
           <label className="check">
             <input type="checkbox" checked={reminders} onChange={(event) => setReminders(event.target.checked)} />
-            <span>Remind me on posting days</span>
+            <span>Send a notification when I can post in a group</span>
           </label>
-          <label className="field">
-            <span>Time</span>
-            <select value={time} onChange={(event) => setTime(event.target.value)} disabled={!reminders}>
-              {HOURS.map((hour) => {
-                const value = clock(hour);
-                return <option key={value} value={value}>{clockLabel(value)}</option>;
-              })}
-            </select>
-          </label>
+          <div className="reminder-time-block">
+            <p className="field-label">Notify at</p>
+            <ReminderTimeFields value={time} disabled={!reminders} onChange={setTime} />
+          </div>
         </>
       ) : null}
       {error ? <p className="error" role="alert">{error}</p> : null}

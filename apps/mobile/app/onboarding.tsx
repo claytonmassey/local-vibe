@@ -97,7 +97,7 @@ export default function OnboardingScreen() {
             </View>
           </Section>
 
-          <CheckRow label="Remind me about planned posts. The time lives in Notifications." checked={reminders} onPress={() => setReminders((value) => !value)} />
+          <CheckRow label="Send a notification when I can post in a group. Set the exact time in Settings." checked={reminders} onPress={() => setReminders((value) => !value)} />
 
           {error ? <Text style={{ color: colors.clay }}>{error}</Text> : null}
           <Button

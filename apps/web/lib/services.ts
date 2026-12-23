@@ -511,6 +511,11 @@ function followedGroups(store: Store, actor: Actor): FollowedGroupDto[] {
   return items.sort((left, right) => left.name.localeCompare(right.name));
 }
 
+export function listFollowedGroups(actor: Actor | null): Array<{ id: string; name: string }> {
+  const current = requireActor(actor);
+  return followedGroups(readStore(), current).map((group) => ({ id: group.id, name: group.name }));
+}
+
 function categoryFits(group: GroupListing, category: string): boolean {
   const needle = category.trim().toLowerCase();
   if (!needle) return group.categories.some((item) => item.toLowerCase() === "all businesses");
@@ -823,7 +828,8 @@ export async function generateDraft(actor: Actor | null, input: { date: string; 
   const preview = readStore();
   const group = input.groupId ? preview.groups.find((item) => item.id === input.groupId) : undefined;
   if (input.groupId && !group) throw new ApiError(404, "not_found", "That group is not in this edition.");
-    if (group && !current.entitled && group.submittedBy !== current.user.id) requireEntitled(current);
+    const following = Boolean(group && business && preview.favorites.some((item) => item.businessId === business.id && item.groupId === group.id));
+    if (group && !following && !current.entitled && group.submittedBy !== current.user.id) requireEntitled(current);
   const theme = themeForDate(input.date);
   const window = group?.windows.find((item) => item.weekdays.includes(civilWeekday(input.date)));
   const facts = {

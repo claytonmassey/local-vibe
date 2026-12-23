@@ -5,6 +5,7 @@ import type { RecommendedGroupDto } from "@marketmap/contracts";
 import { api } from "@/lib/api";
 import { syncReminders } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
+import { ReminderTimeFields } from "@/components/reminder-time";
 import { Button, CheckRow, Chip, colors, Field, serif } from "@/components/ui";
 
 const TOWNS = ["Magnolia", "The Woodlands", "Tomball", "Montgomery", "Conroe"];
@@ -15,16 +16,6 @@ const ZONES = [
   ["America/Denver", "Mountain"],
   ["America/Los_Angeles", "Pacific"],
 ] as const;
-const HOURS = Array.from({ length: 15 }, (_, index) => index + 6);
-
-function clock(hour: number) {
-  return `${String(hour).padStart(2, "0")}:00`;
-}
-
-function clockLabel(value: string) {
-  const hour = Number(value.slice(0, 2));
-  return `${hour % 12 || 12}:00 ${hour < 12 ? "AM" : "PM"}`;
-}
 
 export function OnboardingFlow() {
   const { refresh } = useSession();
@@ -63,7 +54,7 @@ export function OnboardingFlow() {
         tone: "Friendly",
         remindersOptIn: reminders,
       });
-      const profile = await api.saveNotifications({ enabled: reminders, windows: true, personal: true, time });
+      const profile = await api.saveNotifications({ enabled: reminders, windows: true, personal: false, time });
       await refresh();
       if (profile.business) await syncReminders(profile.business);
       const recommended = await api.recommendations();
@@ -146,14 +137,9 @@ export function OnboardingFlow() {
       {step === 2 ? (
         <>
           <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>When should reminders arrive?</Text>
-          <Text style={{ color: colors.muted, lineHeight: 21 }}>On posting days for groups you join, Posternia can notify you at this time.</Text>
-          <CheckRow label="Remind me on posting days" checked={reminders} onPress={() => setReminders((value) => !value)} />
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {HOURS.map((hour) => {
-              const value = clock(hour);
-              return <Chip key={value} label={clockLabel(value)} selected={time === value} disabled={!reminders} onPress={() => setTime(value)} />;
-            })}
-          </View>
+          <Text style={{ color: colors.muted, lineHeight: 21 }}>On days a group you join allows a post, Posternia can notify you at this hour and minute.</Text>
+          <CheckRow label="Send a notification when I can post in a group" checked={reminders} onPress={() => setReminders((value) => !value)} />
+          <ReminderTimeFields value={time} disabled={!reminders} onChange={setTime} />
         </>
       ) : null}
       {error ? <Text style={{ color: colors.clay }}>{error}</Text> : null}
