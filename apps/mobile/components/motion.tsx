@@ -1,4 +1,4 @@
-import { Children, isValidElement, ReactNode, useEffect, useRef, useState } from "react";
+import { Children, Fragment, isValidElement, ReactNode, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
 
 export function useReduceMotion() {
@@ -61,9 +61,9 @@ export function Appear({ children, replayKey = 0, initial = true, fade = true, s
 
 export function Flow({ children, replayKey = 0, style }: { children: ReactNode; replayKey?: string | number; style?: StyleProp<ViewStyle> }) {
   const reduce = useReduceMotion();
-  const items = Children.toArray(children);
+  const items = flattenFlow(children);
   return (
-    <View style={[{ gap: 16, width: "100%" }, style]}>
+    <View style={[{ gap: 18, width: "100%" }, style]}>
       {items.map((child, index) => {
         const identity = isValidElement(child) && child.key != null ? String(child.key) : `slot-${index}`;
         return (
@@ -74,6 +74,18 @@ export function Flow({ children, replayKey = 0, style }: { children: ReactNode; 
       })}
     </View>
   );
+}
+
+function flattenFlow(children: ReactNode): ReactNode[] {
+  const items: ReactNode[] = [];
+  Children.forEach(children, (child) => {
+    if (isValidElement(child) && child.type === Fragment) {
+      items.push(...flattenFlow((child.props as { children?: ReactNode }).children));
+      return;
+    }
+    items.push(child);
+  });
+  return items;
 }
 
 function FlowItem({ index, reduce, children }: { index: number; reduce: boolean; children: ReactNode }) {

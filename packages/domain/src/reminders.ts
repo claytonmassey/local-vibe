@@ -7,6 +7,8 @@ export type ReminderCandidate = {
   groupName: string;
   timeLabel: string;
   notes: string;
+  /** Local clock for this reminder. Falls back to the account reminder time. */
+  notifyAt?: string | null;
 };
 
 export type ReminderPreferences = {
@@ -76,24 +78,26 @@ export function reminderMoments(
   const graceMs = options?.graceMs ?? 0;
   const start = civilToday(timeZone, now);
   const end = addDays(start, horizonDays);
-  const grouped = new Map<string, ReminderCandidate[]>();
+  const grouped = new Map<string, { date: string; time: string; items: ReminderCandidate[] }>();
   for (const item of items) {
     if (item.status !== "planned") continue;
     if (item.date < start || item.date > end) continue;
     if (item.kind === "verified" && !preferences.windows) continue;
     if (item.kind === "personal_reminder" && !preferences.personal) continue;
-    const list = grouped.get(item.date) ?? [];
-    list.push(item);
-    grouped.set(item.date, list);
+    const time = item.notifyAt && CLOCK.test(item.notifyAt) ? item.notifyAt : preferences.time;
+    const key = `${item.date}|${time}`;
+    const bucket = grouped.get(key) ?? { date: item.date, time, items: [] };
+    bucket.items.push(item);
+    grouped.set(key, bucket);
   }
   const moments: ReminderMoment[] = [];
-  for (const [date, dayItems] of grouped) {
-    const at = zonedLocalToDate(date, preferences.time, timeZone);
+  for (const bucket of grouped.values()) {
+    const at = zonedLocalToDate(bucket.date, bucket.time, timeZone);
     if (at.getTime() <= now.getTime() - graceMs) continue;
-    if (at.getTime() <= now.getTime() && date !== start) continue;
-    const first = line(dayItems[0]);
-    const body = dayItems.length === 1 ? first : `${dayItems.length} things are on the plan, including ${first}`;
-    moments.push({ date, at, title: "Posternia", body });
+    if (at.getTime() <= now.getTime() && bucket.date !== start) continue;
+    const first = line(bucket.items[0]);
+    const body = bucket.items.length === 1 ? first : `${bucket.items.length} things are ready, including ${first}`;
+    moments.push({ date: bucket.date, at, title: "Posternia", body });
   }
   moments.sort((left, right) => left.at.getTime() - right.at.getTime());
   return moments;

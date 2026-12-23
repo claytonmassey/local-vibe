@@ -23,9 +23,24 @@ export default async function MorePage() {
         <p>{me.entitled ? `${edition.name} is on this account.` : "No paid edition yet."}</p>
         <Link href="/library">Open the library</Link>
       </section>
+      <section className="card flat">
+        <h2>Business profile</h2>
+        {me.business ? (
+          <>
+            <p><strong>{me.business.name}</strong></p>
+            <p>{me.business.category}</p>
+            <p>{[me.business.town, me.business.zip].filter(Boolean).join(" · ")}</p>
+          </>
+        ) : <p>Add your location and business type so Posternia can recommend groups.</p>}
+      </section>
       <section>
-        <h2 className="serif">Business profile</h2>
+        <h2 className="serif">{me.business ? "Edit business profile" : "Business profile"}</h2>
         {me.business ? <OnboardingForm initial={{ ...me.business, businessName: me.business.name }} /> : <Link href="/onboarding">Add your business</Link>}
+      </section>
+      <section className="card flat">
+        <h2>Community</h2>
+        <p>See other businesses on Posternia, including where they work and what type of business they are.</p>
+        <p><Link href="/businesses">Open businesses</Link></p>
       </section>
       <section className="card flat">
         <h2>Support</h2>

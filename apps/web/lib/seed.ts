@@ -1,5 +1,6 @@
 import { composeDraft, opportunitiesForDate, themeForDate, civilToday, weekDates, type GroupListing, type PlanDraft } from "@marketmap/domain";
 import { SEED_VERSION, type Draft, type PlanItem, type Store } from "./model";
+import { directoryGroups } from "./directory-groups";
 
 const ZONE = "America/Chicago";
 
@@ -501,7 +502,7 @@ export function seedStore(now = new Date()): Store {
       },
     ],
     sessions: [],
-    groups,
+    groups: [...groups, ...directoryGroups],
     edition: {
       id: "ed_founding",
       name: "Greater Magnolia",

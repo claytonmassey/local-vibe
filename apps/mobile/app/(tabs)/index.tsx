@@ -20,6 +20,8 @@ export default function HomeScreen() {
 
   const openTasks = home ? () => router.push({ pathname: "/today", params: { date: home.today } }) : undefined;
   const tasks = home ? home.plan.filter((item) => item.status !== "done").length : 0;
+  const followed = home?.followed ?? [];
+  const recommended = home?.recommended ?? [];
 
   return (
     <Screen>
@@ -31,7 +33,7 @@ export default function HomeScreen() {
               <View>
                 <Text style={{ color: colors.olive, letterSpacing: 1.3, fontSize: 11, fontWeight: "700" }}>{prettyDate(home.today).toUpperCase()}</Text>
                 <Text style={{ fontFamily: serif, fontSize: 34, lineHeight: 38, color: colors.ink, marginTop: 4 }}>Hi {home.displayName}</Text>
-                <Text style={{ color: colors.muted, marginTop: 4 }}>{home.businessName ?? "Your marketing hub"}</Text>
+                <Text style={{ color: colors.muted, marginTop: 4 }}>{home.businessName ? [home.businessName, home.businessCategory, home.businessTown].filter(Boolean).join(" · ") : "Your marketing hub"}</Text>
               </View>
 
               <Tap onPress={openTasks} style={panel}>
@@ -44,7 +46,7 @@ export default function HomeScreen() {
               </Tap>
 
               <View style={[panel, { flexDirection: "row", paddingVertical: 6, paddingHorizontal: 0 }]}>
-                <Stat value={home.counts.groups} label="Groups" onPress={openTasks} />
+                <Stat value={followed.length} label="Groups" onPress={() => router.push("/(tabs)/groups")} />
                 <View style={{ width: 1, backgroundColor: colors.line, marginVertical: 12 }} />
                 <Stat value={home.counts.drafts} label="Drafts" onPress={() => router.push("/(tabs)/studio")} />
                 <View style={{ width: 1, backgroundColor: colors.line, marginVertical: 12 }} />
@@ -68,6 +70,38 @@ export default function HomeScreen() {
                   ))}
                 </View>
               </View>
+
+              <View style={{ gap: 10 }}>
+                <Text style={{ fontFamily: serif, fontSize: 24, color: colors.ink }}>Groups you follow</Text>
+                {followed.length === 0 ? (
+                  <Text style={{ color: colors.muted, lineHeight: 21 }}>Join a group and it will show here. Recommendations use your town and business type.</Text>
+                ) : (
+                  <View style={[panel, { padding: 0, overflow: "hidden" }]}>
+                    {followed.map((group, index) => (
+                      <Pressable key={group.id} onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })} style={{ padding: 14, gap: 4, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line }}>
+                        <Text style={{ fontFamily: serif, fontSize: 20, color: colors.ink }}>{group.name}</Text>
+                        <Text style={{ color: colors.muted, fontSize: 13 }}>{group.city} · {group.postingLabel}</Text>
+                        {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700" }}>Fixture listing · demonstration data</Text> : null}
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+              </View>
+
+              {followed.length === 0 && recommended.length > 0 ? (
+                <View style={{ gap: 10 }}>
+                  <Text style={{ fontFamily: serif, fontSize: 24, color: colors.ink }}>Recommended for you</Text>
+                  <View style={[panel, { padding: 0, overflow: "hidden" }]}>
+                    {recommended.map((group, index) => (
+                      <Pressable key={group.id} onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })} style={{ padding: 14, gap: 4, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line }}>
+                        <Text style={{ fontFamily: serif, fontSize: 20, color: colors.ink }}>{group.name}</Text>
+                        <Text style={{ color: colors.muted, fontSize: 13 }}>{group.city} · {group.reason}</Text>
+                        {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700" }}>Fixture listing · demonstration data</Text> : null}
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
 
               {home.plan.length === 0 ? (
                 <Text style={{ color: colors.muted, lineHeight: 21 }}>Nothing is on today’s plan yet.</Text>

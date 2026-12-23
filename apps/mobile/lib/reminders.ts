@@ -69,9 +69,10 @@ export async function syncReminders(business: MeDto["business"]): Promise<Remind
   const token = await getToken();
   if (!token) return permission;
   const today = civilToday(business.timeZone);
-  const plan = await api.plan(today, addDays(today, 14));
+  const through = addDays(today, 14);
+  const [plan, posting] = await Promise.all([api.plan(today, through), api.postingReminders(today, through).catch(() => ({ items: [] }))]);
   const moments = reminderMoments(
-    plan.items,
+    [...plan.items, ...posting.items],
     {
       enabled: true,
       windows: business.notifyWindows,

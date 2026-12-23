@@ -3,10 +3,17 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Store } from "./model";
 import { seedStore } from "./seed";
+import { directoryGroups } from "./directory-groups";
+import { getPool, hasDatabase } from "./accounts";
 
 const defaultFile = path.join(process.cwd(), "data", "runtime-store.json");
 const serverlessFile = path.join("/tmp", "postlocal-runtime-store.json");
-const globalStore = globalThis as unknown as { __postlocalStores?: Map<string, Store> };
+const SHARED_STORE_ID = "runtime";
+const globalStore = globalThis as unknown as {
+  __postlocalStores?: Map<string, Store>;
+  __postlocalStoreDirty?: boolean;
+  __postlocalStoreTable?: Promise<void>;
+};
 
 function storeFile(): string {
   const override = process.env.POSTLOCAL_STORE_PATH?.trim();
@@ -55,7 +62,24 @@ function load(file: string): Store {
   const parsed: unknown = JSON.parse(raw);
   validateStore(parsed);
   // A fixture revision is not a data migration. Keep all existing customer and group records.
-  return parsed;
+  return mergeDirectoryGroups(file, parsed);
+}
+
+function groupKey(url: string) {
+  return url.toLowerCase().replace(/\/about\/?$/, "").replace(/\/$/, "");
+}
+
+/** Add master-directory groups that are not already stored. Existing records stay as they are. */
+function mergeDirectoryGroups(file: string, store: Store): Store {
+  const known = new Set(store.groups.map((group) => groupKey(group.url)));
+  const missing = directoryGroups.filter((group) => !known.has(groupKey(group.url)) && !store.groups.some((item) => item.id === group.id));
+  if (missing.length === 0) return store;
+  store.groups.push(...structuredClone(missing));
+  try {
+    return persist(file, store);
+  } catch {
+    return store;
+  }
 }
 
 function persist(file: string, store: Store): Store {
@@ -87,7 +111,7 @@ function persist(file: string, store: Store): Store {
 export function readStore(): Store {
   const file = storeFile();
   const existing = cache().get(file);
-  if (existing) return existing;
+  if (existing) return mergeDirectoryGroups(file, existing);
   const store = load(file);
   cache().set(file, store);
   return store;
@@ -108,6 +132,7 @@ export function updateStore<T>(mutate: (store: Store) => T): T {
     throw new TypeError("Posternia store updates must use a synchronous callback.");
   }
   persist(file, candidate);
+  markDirty();
   return result;
 }
 
@@ -115,5 +140,97 @@ export function resetStore(): Store {
   if (process.env.NODE_ENV !== "development" && process.env.NODE_ENV !== "test") {
     throw new Error("Posternia store reset is only available in development and tests.");
   }
-  return persist(storeFile(), structuredClone(seedStore()));
+  const store = persist(storeFile(), structuredClone(seedStore()));
+  markDirty();
+  return store;
+}
+
+function markDirty() {
+  if (hasDatabase()) globalStore.__postlocalStoreDirty = true;
+}
+
+function ensureRuntimeStoreTable(): Promise<void> {
+  const db = getPool();
+  if (!db) return Promise.resolve();
+  if (!globalStore.__postlocalStoreTable) {
+    globalStore.__postlocalStoreTable = db.query(
+      `create table if not exists public.runtime_store (
+        id text primary key,
+        payload jsonb not null,
+        updated_at timestamptz not null default now()
+      )`,
+    ).then(() => undefined).catch((error: unknown) => {
+      globalStore.__postlocalStoreTable = undefined;
+      throw error;
+    });
+  }
+  return globalStore.__postlocalStoreTable;
+}
+
+async function readSharedPayload(): Promise<Store | null> {
+  const db = getPool();
+  if (!db) return null;
+  const result = await db.query<{ payload: unknown }>(
+    `select payload from public.runtime_store where id = $1`,
+    [SHARED_STORE_ID],
+  );
+  const payload = result.rows[0]?.payload;
+  if (payload == null) return null;
+  validateStore(payload);
+  return structuredClone(payload);
+}
+
+async function writeSharedPayload(store: Store): Promise<void> {
+  const db = getPool();
+  if (!db) return;
+  validateStore(store);
+  await db.query(
+    `insert into public.runtime_store (id, payload, updated_at)
+     values ($1, $2::jsonb, now())
+     on conflict (id) do update set payload = excluded.payload, updated_at = now()`,
+    [SHARED_STORE_ID, JSON.stringify(store)],
+  );
+}
+
+/** Load the shared planner store so local and deployed apps read the same groups and follows. */
+export async function hydrateStore(): Promise<void> {
+  if (!hasDatabase()) return;
+  await ensureRuntimeStoreTable();
+  const file = storeFile();
+  let store = await readSharedPayload();
+  if (!store) {
+    store = load(file);
+    const db = getPool();
+    if (db) {
+      await db.query(
+        `insert into public.runtime_store (id, payload) values ($1, $2::jsonb) on conflict (id) do nothing`,
+        [SHARED_STORE_ID, JSON.stringify(store)],
+      );
+      store = (await readSharedPayload()) ?? store;
+    }
+  }
+  const before = store.groups.length;
+  store = mergeDirectoryGroups(file, store);
+  cache().set(file, store);
+  globalStore.__postlocalStoreDirty = store.groups.length !== before;
+  if (globalStore.__postlocalStoreDirty) await flushStore();
+}
+
+export async function flushStore(): Promise<void> {
+  if (!hasDatabase() || !globalStore.__postlocalStoreDirty) return;
+  const store = cache().get(storeFile()) ?? readStore();
+  await writeSharedPayload(store);
+  globalStore.__postlocalStoreDirty = false;
+}
+
+export async function withSharedStore<T>(run: () => Promise<T> | T): Promise<T> {
+  await hydrateStore();
+  try {
+    const result = await run();
+    await flushStore();
+    return result;
+  } catch (error) {
+    await flushStore();
+    throw error;
+  }
 }

@@ -24,7 +24,7 @@ export const page = {
   paddingHorizontal: 20,
   paddingTop: 8,
   paddingBottom: 36,
-  gap: 16,
+  gap: 18,
 } as const;
 
 export const colors = {

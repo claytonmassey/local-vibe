@@ -1,8 +1,11 @@
 import type {
   AssetDto,
+  BusinessDirectoryDto,
   GroupCardDto,
+  GroupDetailDto,
   HomeDto,
   MeDto,
+  RecommendedGroupDto,
   OpportunityDto,
   OrderDto,
   PlanItemDto,
@@ -63,14 +66,43 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
     saveNotifications: (body: { enabled: boolean; windows: boolean; personal: boolean; time: string }) =>
       request<MeDto>("/api/v1/notifications", { method: "PATCH", body: JSON.stringify(body) }),
     home: (date?: string) => request<HomeDto>(`/api/v1/home${date ? `?date=${date}` : ""}`),
+    businesses: () => request<{ items: BusinessDirectoryDto[] }>("/api/v1/businesses"),
+    recommendations: () => request<{ items: RecommendedGroupDto[] }>("/api/v1/recommendations"),
     groups: (query: Record<string, string | undefined>) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
       const suffix = params.toString();
       return request<{ items: GroupCardDto[]; added: GroupCardDto[]; total: number; filterOptions: { cities: string[]; categories: string[]; audiences: string[] } }>(`/api/v1/editions/founding/groups${suffix ? `?${suffix}` : ""}`);
     },
-    submitGroup: (body: { name: string; url: string; city: string; note?: string; image?: string }) =>
-      request<{ id: string; name: string }>("/api/v1/groups", { method: "POST", body: JSON.stringify(body) }),
+    submitGroup: (body: {
+      name: string;
+      url: string;
+      city: string;
+      note?: string;
+      image?: string;
+      county?: string;
+      region?: string;
+      zips?: string;
+      memberCount?: string;
+      category?: string;
+      audience?: string;
+      promotion?: string;
+      postingDays?: string;
+      postingFrequency?: string;
+      approvalRequired?: string;
+      privacy?: string;
+      rules?: string;
+      notes?: string;
+    }) => request<{ id: string; name: string }>("/api/v1/groups", { method: "POST", body: JSON.stringify(body) }),
+    updateGroup: (id: string, body: Record<string, string>) =>
+      request<GroupCardDto>(`/api/v1/groups/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    importGroupCsv: (body: { csv: string; commit?: boolean }) =>
+      request<{
+        preview: { total: number; accepted: number; issues: Array<{ row: number; message: string }> };
+        committed: boolean;
+        inserted?: number;
+        existing?: number;
+      }>("/api/v1/groups/csv", { method: "POST", body: JSON.stringify(body) }),
     previewGroup: (url: string) =>
       request<{
         url: string;
@@ -81,9 +113,15 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
         version: string;
         reach: "group" | "login" | "unreachable" | "missing" | "rejected" | "blocked";
       }>("/api/v1/groups/preview", { method: "POST", body: JSON.stringify({ url }) }),
-    group: (id: string) => request<GroupCardDto>(`/api/v1/groups/${id}`),
+    group: (id: string) => request<GroupDetailDto>(`/api/v1/groups/${id}`),
     opportunities: (date: string) => request<{ items: OpportunityDto[] }>(`/api/v1/opportunities?date=${date}`),
     plan: (from: string, to: string) => request<{ items: PlanItemDto[] }>(`/api/v1/plans?from=${from}&to=${to}`),
+    postingReminders: (from: string, to: string) =>
+      request<{ items: Array<{ date: string; kind: "verified" | "personal_reminder"; status: "planned" | "done"; groupName: string; timeLabel: string; notes: string; notifyAt?: string | null }> }>(
+        `/api/v1/posting-reminders?from=${from}&to=${to}`,
+      ),
+    saveSchedule: (groupId: string, body: { weekdays: number[]; startLocal?: string | null; endLocal?: string | null; notes?: string }) =>
+      request<{ favorite: boolean; schedule: GroupCardDto["schedule"] }>(`/api/v1/groups/${groupId}/schedule`, { method: "POST", body: JSON.stringify(body) }),
     calendar: (from: string, to: string) =>
       request<{
         days: Array<{ date: string; posts: number; holiday: string | null; campaign: string | null }>;

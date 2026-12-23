@@ -37,6 +37,19 @@ describe("reminder moments", () => {
     expect(moments).toEqual([]);
   });
 
+  it("uses a group posting time when one is set", () => {
+    const now = new Date("2026-12-09T15:00:00.000Z");
+    const moments = reminderMoments(
+      [{ ...item, notifyAt: "09:00", timeLabel: "can take a post, 9:00–11:00" }],
+      { enabled: true, windows: true, personal: true, time: "08:00" },
+      "America/Chicago",
+      now,
+    );
+    expect(moments).toHaveLength(1);
+    expect(moments[0].at.toISOString()).toBe("2026-12-10T15:00:00.000Z");
+    expect(moments[0].body).toBe("Magnolia Neighbors, can take a post, 9:00–11:00");
+  });
+
   it("keeps a reminder from earlier today inside the grace window", () => {
     const now = new Date("2026-12-10T15:00:00.000Z");
     const moments = reminderMoments([item], { enabled: true, windows: true, personal: true, time: "08:00" }, "America/Chicago", now, { graceMs: 12 * 60 * 60 * 1000 });

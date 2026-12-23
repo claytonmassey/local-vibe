@@ -26,7 +26,7 @@ export default async function HomePage() {
         </span>
         <div>
           <h1>Hi {home.displayName}!</h1>
-          <p>{home.businessName ? `${home.businessName} · your marketing hub` : "Your business marketing hub"}</p>
+          <p>{home.businessName ? `${home.businessName}${home.businessCategory ? ` · ${home.businessCategory}` : ""}${home.businessTown ? ` · ${home.businessTown}` : ""}` : "Your business marketing hub"}</p>
         </div>
       </header>
 
@@ -50,10 +50,10 @@ export default async function HomePage() {
       </section>
 
       <section className="stat-tiles">
-        <Link href={`/today?date=${home.today}`}>
+        <Link href="/groups">
           <span className="glyph"><IconUsers /></span>
           <strong>{home.counts.groups}</strong>
-          <em>Groups to post in</em>
+          <em>Groups you follow</em>
         </Link>
         <Link href="/studio">
           <span className="glyph"><IconSpark /></span>
@@ -82,6 +82,47 @@ export default async function HomePage() {
       {home.notices.filter((notice) => notice.tone === "warning").map((notice) => (
         <p key={notice.id} className="notice">{notice.text} <Link href={notice.href}>Open</Link></p>
       ))}
+
+      <section className="stack">
+        <div className="section-head">
+          <h2 className="week-title">Groups you follow</h2>
+          <Link href="/groups">Find groups</Link>
+        </div>
+        {home.followed.length === 0 ? (
+          <p className="meta">Join a group and it will show here. Recommendations use your town and business type.</p>
+        ) : (
+          <div className="follow-list">
+            {home.followed.map((group) => (
+              <Link key={group.id} href={`/groups/${group.id}`} className="follow-row">
+                <div>
+                  <strong>{group.name}</strong>
+                  <p className="meta">{group.city} · {group.postingLabel}</p>
+                  {group.fixture ? <p className="meta"><strong>Fixture listing · demonstration data</strong></p> : null}
+                </div>
+                <IconChevron size={18} />
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {home.followed.length === 0 && home.recommended.length > 0 ? (
+        <section className="stack">
+          <h2 className="week-title">Recommended for you</h2>
+          <div className="follow-list">
+            {home.recommended.map((group) => (
+              <Link key={group.id} href={`/groups/${group.id}`} className="follow-row">
+                <div>
+                  <strong>{group.name}</strong>
+                  <p className="meta">{group.city} · {group.reason}</p>
+                  {group.fixture ? <p className="meta"><strong>Fixture listing · demonstration data</strong></p> : null}
+                </div>
+                <IconChevron size={18} />
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="stack">
         {home.plan.length === 0 ? <p className="meta">Nothing is on today’s plan yet. Open the day when you are ready to add a group.</p> : home.plan.map((item) => (

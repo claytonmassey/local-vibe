@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { jsonError, ApiError } from "@/lib/errors";
 import { fulfillStripeSession } from "@/lib/services";
+import { withSharedStore } from "@/lib/store";
 import { verifyStripeSignature } from "@/lib/stripe";
 
 export const runtime = "nodejs";
@@ -25,14 +26,15 @@ export async function POST(req: Request) {
     if (event.type !== "checkout.session.completed") {
       return Response.json({ received: true, ignored: event.type, requestId });
     }
+    const eventId = event.id;
     const session = event.data?.object;
-    const result = fulfillStripeSession({
-      eventId: event.id,
+    const result = await withSharedStore(() => fulfillStripeSession({
+      eventId,
       orderId: session?.client_reference_id ?? null,
       amountTotal: session?.amount_total ?? null,
       currency: session?.currency ?? null,
       paymentStatus: session?.payment_status ?? "unpaid",
-    });
+    }));
     return Response.json({ received: true, ...result, requestId });
   } catch (error) {
     const response = jsonError(error, requestId);

@@ -15,7 +15,7 @@ export default function PrivacyPage() {
         <h2 className="serif">What we store</h2>
         <p>When you create an account we store your name, email, and a hashed password. A session cookie keeps you signed in on this browser. The cookie is named <span className="meta">mm_session</span>, is not readable by page scripts, and lasts until you sign out or it expires.</p>
         <p>If you add a business, we store the name, category, town, ZIP, timezone, what you offer, who it is for, where else you work, hours, how people reach you, anything you asked us to leave out, and the tone you prefer. If you turn reminders on, we also store that choice, the local time, and whether posting windows and personal reminders are included. The phone schedules those reminders on the device. The website can show a browser notification while Posternia is open. We do not send reminder email.</p>
-        <p>The planner stores the groups you submit, including the link, town, notes, and a cover photo if you add one or if a public cover is available. It also stores your week plan, drafts, favorites, and corrections you send.</p>
+        <p>The planner stores the groups you submit, including the link, town, notes, and a cover photo if you add one or if a public cover is available. It also stores the groups you join, the days and times you say those groups can take a post, your week plan, drafts, and corrections you send.</p>
         <p>The menu remembers whether it is collapsed, in this browser only.</p>
       </section>
 

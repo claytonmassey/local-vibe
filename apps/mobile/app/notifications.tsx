@@ -59,9 +59,9 @@ export default function NotificationsScreen() {
           <BackLink />
           <Text style={{ color: colors.olive, letterSpacing: 1.4, fontSize: 11, fontWeight: "700" }}>NOTIFICATIONS</Text>
           <Text style={{ fontFamily: serif, fontSize: 32, color: colors.ink }}>Reminders</Text>
-          <Text style={{ color: colors.muted }}>Times use {business.timeZone}. Planned posts for the next two weeks are included.</Text>
+          <Text style={{ color: colors.muted }}>Times use {business.timeZone}. On posting days for groups you follow, this phone can notify you at the time you choose.</Text>
           <CheckRow label="Remind me about the plan" checked={enabled} onPress={() => setEnabled((value) => !value)} />
-          <CheckRow label="Posting windows" checked={windows} disabled={!enabled} onPress={() => setWindows((value) => !value)} />
+          <CheckRow label="Posting days for joined groups" checked={windows} disabled={!enabled} onPress={() => setWindows((value) => !value)} />
           <CheckRow label="Personal reminders" checked={personal} disabled={!enabled} onPress={() => setPersonal((value) => !value)} />
           <Text style={{ fontWeight: "700", marginTop: 6 }}>Time</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

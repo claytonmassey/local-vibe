@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PlanItemDto } from "@marketmap/contracts";
-import { PREVIEW_VERSION } from "@/lib/preview-version";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 async function send(path: string, init?: RequestInit) {
   const response = await fetch(path, {
@@ -366,192 +365,196 @@ export function FavoriteButton({ groupId, favorite }: { groupId: string; favorit
           try {
             if (favorite) await send(`/api/v1/favorites/${groupId}`, { method: "DELETE" });
             else await send("/api/v1/favorites", { method: "POST", body: JSON.stringify({ groupId }) });
+            window.dispatchEvent(new Event("posternia-reminders"));
             router.refresh();
           } catch (err) {
             setError(err instanceof Error ? err.message : "Try again.");
           }
         }}
       >
-        {favorite ? "Favorited" : "Favorite"}
+        {favorite ? "Joined" : "Join"}
       </button>
       {error ? <p className="error" role="alert">{error}</p> : null}
     </div>
   );
 }
 
-const groupLink = /(?:facebook|fb)\.com\/groups\/[^/?#\s]+/i;
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function AddGroupForm() {
+export function PostingTimes({
+  groupId,
+  joined,
+  schedule,
+  suggestion,
+}: {
+  groupId: string;
+  joined: boolean;
+  schedule: { weekdays: number[]; startLocal: string | null; endLocal: string | null; notes: string; daysLabel: string; timeLabel: string } | null;
+  suggestion: { weekdays: number[]; startLocal: string | null; endLocal: string | null } | null;
+}) {
   const router = useRouter();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const filled = useRef({ name: "", city: "", note: "" });
-  const request = useRef(0);
-  const picked = useRef(false);
-  const [url, setUrl] = useState("");
-  const [name, setName] = useState("");
-  const [city, setCity] = useState("");
-  const [note, setNote] = useState("");
-  const [image, setImage] = useState<string | null>(null);
-  const [hint, setHint] = useState<string | null>(null);
-  const [reading, setReading] = useState(false);
+  const starting = schedule ?? suggestion;
+  const [days, setDays] = useState<number[]>(starting?.weekdays ?? []);
+  const [start, setStart] = useState(starting?.startLocal ?? "");
+  const [end, setEnd] = useState(starting?.endLocal ?? "");
+  const [notes, setNotes] = useState(schedule?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  useEffect(() => {
-    const trimmed = url.trim();
-    if (!groupLink.test(trimmed)) return;
-    const ticket = ++request.current;
-    const timer = window.setTimeout(() => {
-      void readLink(trimmed, ticket);
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [url]);
-
-  function keepOrFill(current: string, previous: string, next: string | null) {
-    if (!next) return current;
-    if (current === "" || current === previous) return next;
-    return current;
-  }
-
-  async function readLink(value: string, ticket: number) {
-    setReading(true);
-    setHint(null);
-    try {
-      const page = await send("/api/v1/groups/preview", {
-        method: "POST",
-        body: JSON.stringify({ url: value }),
-      }) as { name: string | null; city: string | null; about: string | null; image: string | null; version?: string; reach?: "group" | "login" | "unreachable" | "missing" | "rejected" | "blocked"; debug?: string };
-      if (ticket !== request.current) return;
-      const previous = filled.current;
-      setName((current) => keepOrFill(current, previous.name, page.name));
-      setCity((current) => keepOrFill(current, previous.city, page.city));
-      setNote((current) => keepOrFill(current, previous.note, page.about));
-      if (!picked.current) setImage(page.image);
-      filled.current = {
-        name: page.name ?? previous.name,
-        city: page.city ?? previous.city,
-        note: page.about ?? previous.note,
-      };
-      const stamp = page.version === PREVIEW_VERSION ? `Preview v${PREVIEW_VERSION}.` : `Page is Preview v${PREVIEW_VERSION}. Server said ${page.version ?? "no version"}.`;
-      const parts = [page.name ? "name" : "", page.city ? "town" : "", page.about ? "about" : "", !picked.current && page.image ? "cover photo" : ""].filter(Boolean);
-      if (!page.name && !page.image) {
-        const why = page.reach === "blocked" || page.reach === "login"
-          ? "Facebook shows this server a login page."
-          : "The request did not get the group page back.";
-        setHint(`${why} Type the name and town, and add a cover photo. ${stamp}`);
-        return;
-      }
-      const missing = page.name ? "" : " Add the name and town yourself.";
-      const photo = picked.current || page.image ? "" : " Add a cover photo below.";
-      setHint(`Filled the ${parts.join(", ")}.${missing}${photo} ${stamp}`);
-    } catch (err) {
-      if (ticket !== request.current) return;
-      setHint(err instanceof Error ? err.message : "Could not read that link. You can still fill the form.");
-    } finally {
-      if (ticket === request.current) setReading(false);
-    }
-  }
-
-  function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setHint("Use a JPEG, PNG, or WebP photo.");
-      return;
-    }
-    if (file.size > 1_200_000) {
-      setHint("That photo is too large. Use one under 1.2 MB.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      if (!result.startsWith("data:image/")) {
-        setHint("Use a JPEG, PNG, or WebP photo.");
-        return;
-      }
-      picked.current = true;
-      setImage(result);
-      setHint("Using the photo you chose.");
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function clearForm() {
-    request.current += 1;
-    picked.current = false;
-    filled.current = { name: "", city: "", note: "" };
-    setUrl("");
-    setName("");
-    setCity("");
-    setNote("");
-    setImage(null);
-    setHint(null);
-    setReading(false);
-    setError(null);
+  function toggle(day: number) {
+    setDays((current) => current.includes(day) ? current.filter((item) => item !== day) : [...current, day].sort((left, right) => left - right));
   }
 
   return (
+    <form className="stack" onSubmit={async (event) => {
+      event.preventDefault();
+      setPending(true);
+      setError(null);
+      try {
+        await send(`/api/v1/groups/${groupId}/schedule`, {
+          method: "POST",
+          body: JSON.stringify({ weekdays: days, startLocal: start || null, endLocal: end || null, notes }),
+        });
+        window.dispatchEvent(new Event("posternia-reminders"));
+        router.refresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not save the posting times.");
+      } finally {
+        setPending(false);
+      }
+    }}>
+      <p className="meta">{joined ? "These times are for your reminders. They stay on your account." : "Saving these times joins the group and turns on reminders for those days."}</p>
+      <div className="day-row" role="group" aria-label="Days you can post">
+        {WEEKDAYS.map((label, day) => (
+          <button key={label} type="button" className={days.includes(day) ? "day on" : "day"} aria-pressed={days.includes(day)} onClick={() => toggle(day)}>{label}</button>
+        ))}
+      </div>
+      <div className="grid-2">
+        <label>Start<input type="time" value={start} onChange={(event) => setStart(event.target.value)} /></label>
+        <label>End<input type="time" value={end} onChange={(event) => setEnd(event.target.value)} /></label>
+      </div>
+      <label>Notes<textarea value={notes} maxLength={400} onChange={(event) => setNotes(event.target.value)} placeholder="What the group allows in that window" /></label>
+      <button className="btn primary" disabled={pending || days.length === 0}>{pending ? "Saving…" : joined ? "Save posting times" : "Join and save posting times"}</button>
+      {error ? <p className="error" role="alert">{error}</p> : null}
+    </form>
+  );
+}
+
+type GroupDetailsValue = {
+  county: string;
+  region: string;
+  zips: string;
+  memberCount: string;
+  category: string;
+  audience: string;
+  promotion: string;
+  postingDays: string;
+  postingFrequency: string;
+  approvalRequired: string;
+  privacy: string;
+  rules: string;
+  notes: string;
+};
+
+const emptyDetails: GroupDetailsValue = {
+  county: "",
+  region: "",
+  zips: "",
+  memberCount: "",
+  category: "",
+  audience: "",
+  promotion: "",
+  postingDays: "",
+  postingFrequency: "",
+  approvalRequired: "",
+  privacy: "",
+  rules: "",
+  notes: "",
+};
+
+function GroupDetailFields({ value, onChange }: { value: GroupDetailsValue; onChange: (next: GroupDetailsValue) => void }) {
+  function set<K extends keyof GroupDetailsValue>(key: K, next: string) {
+    onChange({ ...value, [key]: next });
+  }
+  return (
     <>
-      <button type="button" className="btn primary" onClick={() => dialog.current?.showModal()}>Add a group</button>
-      <dialog className="modal group-modal" ref={dialog} aria-labelledby="add-group-title" onClose={() => setError(null)}>
-        <form
-          className="stack"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            setError(null);
-            setPending(true);
-            try {
-              await send("/api/v1/groups", {
-                method: "POST",
-                body: JSON.stringify({ name, url, city, note, image: image ?? "" }),
-              });
-              clearForm();
-              dialog.current?.close();
-              router.refresh();
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Try again.");
-            } finally {
-              setPending(false);
-            }
-          }}
-        >
-          <div className="split-line">
-            <h2 id="add-group-title" className="serif" style={{ fontSize: 28, margin: 0 }}>Add a Facebook group</h2>
-            <button type="button" className="nav-toggle" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
-          </div>
-          <p className="meta">Paste the group link. Preview v{PREVIEW_VERSION}. The public name and about fill in when Facebook shares them. Add a cover photo when it does not.</p>
-          <label className="field">
-            <span>Facebook link</span>
-            <input
-              name="url"
-              required
-              value={url}
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="https://www.facebook.com/groups/…"
-              onChange={(event) => setUrl(event.target.value)}
-            />
-          </label>
-          {reading ? <p className="meta">Reading the Facebook page…</p> : null}
-          <label className="field">
-            <span>Cover photo</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={choosePhoto} />
-          </label>
-          {image ? <img className="preview-cover" src={image} alt="" /> : null}
-          {hint ? <p className="meta">{hint}</p> : null}
-          <label className="field"><span>Group name</span><input name="name" required minLength={2} value={name} placeholder="Magnolia Makers" onChange={(event) => setName(event.target.value)} /></label>
-          <label className="field"><span>Town</span><input name="city" required minLength={2} value={city} placeholder="Magnolia" onChange={(event) => setCity(event.target.value)} /></label>
-          <label className="field"><span>About and rules, optional</span><textarea name="note" value={note} placeholder="Filled from the page when Facebook shares it. Add promo days or anything else a publisher should check." onChange={(event) => setNote(event.target.value)} /></label>
-          <button className="btn primary" disabled={pending}>{pending ? "Adding…" : "Add group"}</button>
-          {error ? <p className="error" role="alert">{error}</p> : null}
-        </form>
-      </dialog>
+      <label className="field"><span>County</span><input value={value.county} onChange={(event) => set("county", event.target.value)} /></label>
+      <label className="field"><span>Region</span><input value={value.region} onChange={(event) => set("region", event.target.value)} /></label>
+      <label className="field"><span>ZIP codes</span><input value={value.zips} onChange={(event) => set("zips", event.target.value)} placeholder="77354, 77355" /></label>
+      <label className="field"><span>Member count</span><input value={value.memberCount} inputMode="numeric" onChange={(event) => set("memberCount", event.target.value)} /></label>
+      <label className="field"><span>Business category</span><input value={value.category} onChange={(event) => set("category", event.target.value)} /></label>
+      <label className="field"><span>Community / audience</span><input value={value.audience} onChange={(event) => set("audience", event.target.value)} /></label>
+      <label className="field"><span>Promotion allowed</span>
+        <select value={value.promotion} onChange={(event) => set("promotion", event.target.value)}>
+          <option value="">Unknown</option>
+          <option value="yes">Yes</option>
+          <option value="conditional">Conditional</option>
+          <option value="no">No</option>
+        </select>
+      </label>
+      <label className="field"><span>Allowed posting days</span><input value={value.postingDays} onChange={(event) => set("postingDays", event.target.value)} placeholder="Monday, Wednesday" /></label>
+      <label className="field"><span>Posting frequency</span><input value={value.postingFrequency} onChange={(event) => set("postingFrequency", event.target.value)} /></label>
+      <label className="field"><span>Approval required</span>
+        <select value={value.approvalRequired} onChange={(event) => set("approvalRequired", event.target.value)}>
+          <option value="">Unknown</option>
+          <option value="yes">Yes</option>
+          <option value="no">No</option>
+        </select>
+      </label>
+      <label className="field"><span>Privacy</span>
+        <select value={value.privacy} onChange={(event) => set("privacy", event.target.value)}>
+          <option value="">Unknown</option>
+          <option value="public">Public</option>
+          <option value="private">Private</option>
+        </select>
+      </label>
+      <label className="field"><span>Rules summary</span><textarea value={value.rules} onChange={(event) => set("rules", event.target.value)} /></label>
+      <label className="field"><span>Research notes</span><textarea value={value.notes} onChange={(event) => set("notes", event.target.value)} /></label>
     </>
   );
 }
+
+export function GroupDetailsForm({
+  groupId,
+  name,
+  city,
+  details,
+}: {
+  groupId: string;
+  name: string;
+  city: string;
+  details: GroupDetailsValue;
+}) {
+  const router = useRouter();
+  const [groupName, setGroupName] = useState(name);
+  const [town, setTown] = useState(city);
+  const [value, setValue] = useState(details);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  return (
+    <form className="stack" onSubmit={async (event) => {
+      event.preventDefault();
+      setPending(true);
+      setError(null);
+      try {
+        await send(`/api/v1/groups/${groupId}`, { method: "PATCH", body: JSON.stringify({ name: groupName, city: town, ...value }) });
+        router.refresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not save the group details.");
+      } finally {
+        setPending(false);
+      }
+    }}>
+      <label className="field"><span>Group name</span><input required minLength={2} value={groupName} onChange={(event) => setGroupName(event.target.value)} /></label>
+      <label className="field"><span>Town</span><input required minLength={2} value={town} onChange={(event) => setTown(event.target.value)} /></label>
+      <GroupDetailFields value={value} onChange={setValue} />
+      <button className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save group details"}</button>
+      {error ? <p className="error" role="alert">{error}</p> : null}
+    </form>
+  );
+}
+
+export { AddGroupForm } from "./add-group";
 
 export function CorrectionForm({ groupId }: { groupId: string }) {
   const router = useRouter();

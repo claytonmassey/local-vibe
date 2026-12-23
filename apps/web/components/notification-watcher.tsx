@@ -25,11 +25,15 @@ export function NotificationWatcher() {
       if (!business?.remindersOptIn || !business.timeZone || !business.notificationTime) return;
       const from = civilToday(business.timeZone);
       const to = addDays(from, 14);
-      const planResponse = await fetch(`/api/v1/plans?from=${from}&to=${to}`, { credentials: "same-origin" });
+      const [planResponse, postingResponse] = await Promise.all([
+        fetch(`/api/v1/plans?from=${from}&to=${to}`, { credentials: "same-origin" }),
+        fetch(`/api/v1/posting-reminders?from=${from}&to=${to}`, { credentials: "same-origin" }),
+      ]);
       if (!planResponse.ok || cancelled) return;
       const plan = await planResponse.json();
+      const posting = postingResponse.ok ? await postingResponse.json() : { items: [] };
       const moments = reminderMoments(
-        plan.items ?? [],
+        [...(plan.items ?? []), ...(posting.items ?? [])],
         {
           enabled: true,
           windows: business.notifyWindows !== false,
@@ -42,9 +46,10 @@ export function NotificationWatcher() {
       );
       const next = moments[0];
       if (!next || cancelled) return;
-      const key = `posternia-notified-${next.date}`;
+      const key = `posternia-notified-${next.date}-${next.at.toISOString()}`;
       if (localStorage.getItem(key)) return;
       const delay = Math.max(0, next.at.getTime() - Date.now());
+      window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         if (localStorage.getItem(key)) return;
         new Notification(next.title, { body: next.body });
@@ -52,10 +57,15 @@ export function NotificationWatcher() {
       }, delay);
     }
 
-    arm().catch(() => undefined);
+    function onRefresh() {
+      arm().catch(() => undefined);
+    }
+    onRefresh();
+    window.addEventListener("posternia-reminders", onRefresh);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      window.removeEventListener("posternia-reminders", onRefresh);
     };
   }, []);
 

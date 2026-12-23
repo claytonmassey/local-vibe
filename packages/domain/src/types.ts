@@ -53,6 +53,12 @@ export type GroupListing = {
   coverFile?: string | null;
   /** Original workbook values retained for publisher review and round-trip exports. */
   sourceFields?: Record<string, string>;
+  region?: string;
+  postingDays?: string;
+  postingFrequency?: string;
+  approvalRequired?: boolean | null;
+  nextReviewDate?: string | null;
+  verificationStatus?: string;
 };
 
 export type Eligibility =

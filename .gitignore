@@ -18,3 +18,4 @@ build-documents/_pages
 build-documents/_extracted.txt
 .DS_Store
 *.log
+.env*

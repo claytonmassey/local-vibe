@@ -162,6 +162,22 @@ export async function findUserById(id: string): Promise<(User & { passwordHash: 
   return { id: row.id, email: row.email, name: row.name, role: row.role, passwordHash: row.password_hash };
 }
 
+export async function listBusinessRecords(): Promise<Array<{ id: string; ownerId: string; name: string; category: string; town: string }>> {
+  const db = getPool();
+  if (!db) return [];
+  await ensureNotificationColumns();
+  const result = await db.query<{ id: string; owner_id: string; name: string; category: string; town: string | null }>(
+    `select id, owner_id, name, category, town from public.businesses order by lower(name)`,
+  );
+  return result.rows.map((row) => ({
+    id: row.id,
+    ownerId: row.owner_id,
+    name: row.name,
+    category: row.category ?? "",
+    town: row.town ?? "",
+  }));
+}
+
 export async function listAllUsers(): Promise<Array<{ id: string; email: string; name: string; role: Role }>> {
   const db = getPool();
   if (!db) return [];

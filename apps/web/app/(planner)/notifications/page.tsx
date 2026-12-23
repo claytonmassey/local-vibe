@@ -15,7 +15,7 @@ export default async function NotificationsPage() {
       <header>
         <p className="eyebrow">Notifications</p>
         <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)" }}>Reminders</h1>
-        <p className="lede">Choose what Posternia reminds you about, and when.</p>
+        <p className="lede">Choose when reminders arrive. Joined groups notify you on the days that group allows a post.</p>
       </header>
       {me.business ? (
         <NotificationSettings initial={me.business} />

@@ -12,15 +12,19 @@ import {
   onboardingBody,
   patchDraftBody,
   patchPlanBody,
+  postingScheduleBody,
   previewGroupBody,
   signInBody,
   signUpBody,
   submitGroupBody,
+  importGroupCsvBody,
+  updateGroupBody,
 } from "@marketmap/contracts";
 import { downloadAsset } from "@/lib/exports";
 import { MAX_WORKBOOK_BYTES } from "@/lib/workbook-import";
 import { groupVerificationBody, resolveCorrectionBody } from "@/lib/verification";
 import { jsonError, ApiError } from "@/lib/errors";
+import { withSharedStore } from "@/lib/store";
 import {
   actorFromToken,
   adminQueue,
@@ -44,7 +48,10 @@ import {
   getMe,
   getOpportunities,
   getPlan,
+  postingReminders,
+  listBusinesses,
   listGroups,
+  recommendedGroups,
   listOrders,
   latestDraft,
   matchQuery,
@@ -55,8 +62,11 @@ import {
   reconcileOrder,
   refundOrder,
   submitGroup,
+  importGroupCsv,
+  updateGroupDetails,
   saveBusiness,
   saveNotificationSettings,
+  savePostingSchedule,
   setFavorite,
   signIn,
   signOut,
@@ -76,7 +86,7 @@ async function handle(req: Request, context: Ctx): Promise<Response> {
   if (req.method === "OPTIONS") return withMeta(new Response(null, { status: 204 }), requestId);
   try {
     const { path } = await context.params;
-    const response = await dispatch(req, path);
+    const response = await withSharedStore(() => dispatch(req, path));
     return withMeta(response, requestId);
   } catch (error) {
     if (error instanceof ZodError) {
@@ -113,14 +123,17 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (key === "PATCH notifications") return Response.json(await saveNotificationSettings(actor, notificationSettingsBody.parse(await req.json())));
   if (key === "GET editions") return Response.json({ ...catalog(), match: query.q ? matchQuery(query.q) : null });
   if (key === "GET home") return Response.json(getHome(actor, query.date ? isoDate.parse(query.date) : undefined));
+  if (key === "GET businesses") return Response.json(await listBusinesses(actor));
+  if (key === "GET recommendations") return Response.json(recommendedGroups(actor));
   if (key === "GET editions/founding/groups" || (path[0] === "editions" && path[2] === "groups" && req.method === "GET")) {
     return Response.json(listGroups(actor, query));
   }
   if (path[0] === "groups" && path[1] && req.method === "GET") return Response.json(getGroup(actor, path[1]));
-  if (key === "GET calendar" || key === "GET plans") {
+  if (key === "GET calendar" || key === "GET plans" || key === "GET posting-reminders") {
     const from = isoDate.parse(query.from);
     const to = isoDate.parse(query.to);
     if (from > to) throw new ApiError(422, "invalid_range", "The end date must follow the start date.");
+    if (key === "GET posting-reminders") return Response.json(postingReminders(actor, from, to));
     return Response.json(key === "GET calendar" ? getCalendar(actor, from, to) : getPlan(actor, from, to));
   }
   if (key === "GET opportunities") return Response.json(getOpportunities(actor, isoDate.parse(query.date)));
@@ -138,6 +151,12 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
     return Response.json(setFavorite(actor, body.groupId, true));
   }
   if (path[0] === "favorites" && path[1] && req.method === "DELETE") return Response.json(setFavorite(actor, path[1], false));
+  if (path[0] === "groups" && path[1] && path[2] === "schedule" && (req.method === "POST" || req.method === "PUT")) {
+    return Response.json(savePostingSchedule(actor, path[1], postingScheduleBody.parse(await req.json())));
+  }
+  if (path[0] === "groups" && path[1] && !path[2] && req.method === "PATCH") {
+    return Response.json(updateGroupDetails(actor, path[1], updateGroupBody.parse(await req.json())));
+  }
   if (key === "POST checkout") {
     checkoutBody.parse(await req.json());
     return Response.json(createCheckout(actor), { status: 201 });
@@ -147,6 +166,10 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (path[0] === "orders" && path[2] === "refund" && req.method === "POST") return Response.json(refundOrder(actor, path[1]));
   if (key === "POST groups/preview") return Response.json(await previewGroup(actor, previewGroupBody.parse(await req.json()).url));
   if (key === "POST groups") return Response.json(await submitGroup(actor, submitGroupBody.parse(await req.json())), { status: 201 });
+  if (key === "POST groups/csv") {
+    const body = importGroupCsvBody.parse(await req.json());
+    return Response.json(importGroupCsv(actor, body), { status: body.commit ? 201 : 200 });
+  }
   if (key === "POST corrections") {
     const body = correctionBody.parse(await req.json());
     return Response.json(submitCorrection(actor, body.groupId, body.message), { status: 201 });
@@ -239,7 +262,7 @@ function withMeta(response: Response, requestId: string): Response {
   headers.set("x-request-id", requestId);
   headers.set("access-control-allow-origin", process.env.CORS_ORIGIN ?? "*");
   headers.set("access-control-allow-headers", "authorization, content-type");
-  headers.set("access-control-allow-methods", "GET,POST,PATCH,DELETE,OPTIONS");
+  headers.set("access-control-allow-methods", "GET,POST,PATCH,PUT,DELETE,OPTIONS");
   headers.set("cache-control", headers.get("cache-control") ?? "private, no-store");
   return new Response(response.body, { status: response.status, headers });
 }
@@ -247,5 +270,6 @@ function withMeta(response: Response, requestId: string): Response {
 export const GET = handle;
 export const POST = handle;
 export const PATCH = handle;
+export const PUT = handle;
 export const DELETE = handle;
 export const OPTIONS = handle;

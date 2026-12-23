@@ -18,6 +18,16 @@ export function IconMegaphone(props: IconProps) {
   );
 }
 
+export function IconShop(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4.5 10.2 6 5.5h12l1.5 4.7" />
+      <path d="M5 10.2h14v8.3H5z" />
+      <path d="M9.2 18.5v-4.2h5.6v4.2" />
+    </Svg>
+  );
+}
+
 export function IconUsers(props: IconProps) {
   return (
     <Svg {...props}>

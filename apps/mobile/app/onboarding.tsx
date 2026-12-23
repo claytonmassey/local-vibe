@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "@/lib/api";
 import { BackLink, Button, CheckRow, Chip, colors, Field, PageScroll, Screen, serif } from "@/components/ui";
+import { OnboardingFlow } from "@/components/onboarding-flow";
 import { useSession } from "@/lib/session";
 
 const tones = ["Friendly", "Professional", "Warm", "Direct"];
@@ -36,6 +37,18 @@ export default function OnboardingScreen() {
   function leave() {
     if (router.canGoBack()) router.back();
     else router.replace("/(tabs)");
+  }
+
+  if (!business) {
+    return (
+      <Screen>
+        <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
+          <PageScroll keyboardShouldPersistTaps="handled">
+            <OnboardingFlow />
+          </PageScroll>
+        </SafeAreaView>
+      </Screen>
+    );
   }
 
   return (

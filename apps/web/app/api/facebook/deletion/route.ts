@@ -1,4 +1,5 @@
 import { findDeletion, readFacebookUserId, recordFacebookDeletion } from "@/lib/facebook-deletion";
+import { withSharedStore } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
       detail: "Facebook sends a signed deletion request here. Open /deletion?code= to check one.",
     });
   }
-  const record = await findDeletion(code);
+  const record = await withSharedStore(() => findDeletion(code));
   if (!record) return Response.json({ error: "unknown_code" }, { status: 404 });
   return Response.json({ url: statusUrl(request, record.code), confirmation_code: record.code, status: record.status });
 }
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
   const signed = form?.get("signed_request");
   const userId = typeof signed === "string" ? readFacebookUserId(signed, secret) : null;
   if (!userId) return Response.json({ error: "invalid_signature" }, { status: 400 });
-  const record = await recordFacebookDeletion(userId);
+  const record = await withSharedStore(() => recordFacebookDeletion(userId));
   return Response.json({
     url: statusUrl(request, record.code),
     confirmation_code: record.code,

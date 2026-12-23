@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SEED_VERSION, type Store } from "./model";
 import { seedStore } from "./seed";
-import { readStore, resetStore, updateStore } from "./store";
+import { hydrateStore, readStore, resetStore, updateStore } from "./store";
 
 let directory: string;
 let file: string;
@@ -14,6 +14,7 @@ beforeEach(() => {
   file = path.join(directory, "runtime-store.json");
   vi.stubEnv("POSTLOCAL_STORE_PATH", file);
   vi.stubEnv("VERCEL", undefined);
+  vi.stubEnv("DATABASE_URL", "");
   vi.stubEnv("NODE_ENV", "test");
 });
 
@@ -54,9 +55,13 @@ describe("local store persistence", () => {
     existing.edition.version = "customer-edition-version";
     const source = JSON.stringify({ ...existing, futureMetadata: { keep: true } });
     fs.writeFileSync(file, source);
-    expect(readStore()).toEqual(JSON.parse(source));
-    expect(readStore().seedVersion).toBe(SEED_VERSION - 1);
-    expect(fs.readFileSync(file, "utf8")).toBe(source);
+    const loaded = readStore();
+    expect(loaded.seedVersion).toBe(SEED_VERSION - 1);
+    expect(loaded.users.some((user) => user.id === "kept_user")).toBe(true);
+    expect(loaded.groups[0].name).toBe("Publisher-edited group name");
+    expect(loaded.groups.some((group) => group.id === "kept_group")).toBe(true);
+    expect(loaded.edition.version).toBe("customer-edition-version");
+    expect(loaded.groups.some((group) => group.id === "grp_dir_oldmagnolia")).toBe(true);
   });
 
   it("leaves both cached and saved data unchanged when a callback fails after mutation", () => {
@@ -177,5 +182,11 @@ describe("local store persistence", () => {
     vi.stubEnv("NODE_ENV", "test");
     expect(resetStore().businesses[0].name).not.toBe("Changed business");
     expect(savedStore()).toEqual(readStore());
+  });
+
+  it("keeps using the file store when no database is configured", async () => {
+    updateStore((store) => { store.businesses[0].name = "File store business"; });
+    await hydrateStore();
+    expect(readStore().businesses[0].name).toBe("File store business");
   });
 });

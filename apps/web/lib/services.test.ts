@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GroupListing } from "@marketmap/domain";
 import { isoDate } from "@marketmap/contracts";
 import {
-  commitImport, createPlanItem, getHome, getOpportunities, getPlan,
-  getPublisherGroup, listGroups, patchPlanItem, resolveCorrection,
-  savePublisherGroup, submitCorrection, type Actor,
+  commitImport, createPlanItem, getGroup, getHome, getOpportunities, getPlan, importGroupCsv,
+  getPublisherGroup, listBusinesses, listGroups, patchPlanItem, postingReminders, recommendedGroups, resolveCorrection,
+  savePublisherGroup, setFavorite, submitCorrection, type Actor,
 } from "./services";
 import { parseGroupWorkbook } from "./workbook-import";
 import { groupVerificationBody, type GroupVerificationInput } from "./verification";
@@ -141,6 +141,29 @@ describe("publisher workbook import", () => {
   });
 });
 
+describe("group CSV import", () => {
+  it("lists a staff CSV import without marking it as a verified posting slot", () => {
+    const csv = [
+      "Group Name,Facebook Group URL,City,County,ZIP Code(s) Served,Promotion Allowed?",
+      "CSV Magnolia,https://www.facebook.com/groups/csv-magnolia,Magnolia,Montgomery,\"77354, 77355\",Conditional",
+    ].join("\n");
+    const preview = importGroupCsv(publisher, { csv, commit: false });
+    expect(preview.preview.accepted).toBe(1);
+    const result = importGroupCsv(publisher, { csv, commit: true });
+    expect(result).toMatchObject({ committed: true, inserted: 1, existing: 0 });
+    const group = readStore().groups.find((item) => item.url === "https://www.facebook.com/groups/csv-magnolia");
+    expect(group).toMatchObject({
+      listingStatus: "published",
+      promotionStatus: "restricted",
+      county: "Montgomery",
+      windows: [],
+      evidenceDate: null,
+      fixture: false,
+    });
+    expect(group?.zips).toEqual(["77354", "77355"]);
+  });
+});
+
 describe("manual posting plan integrity", () => {
   it("revalidates moved dates, duplicate windows and weekly limits without partially saving failed edits", () => {
     const item = createPlanItem(buyer, { groupId: "grp_magnolia", windowId: "win_magnolia", date: "2026-12-01", kind: "verified", notes: "Keep this note" });
@@ -218,6 +241,22 @@ describe("publisher evidence and correction history", () => {
     expect(readStore().history.at(-1)?.text).toContain("Checked the rules");
   });
 
+  it("lists businesses that joined a group without exposing account emails", () => {
+    const detail = getGroup(buyer, "grp_magnolia");
+    expect(detail.members).toEqual([
+      expect.objectContaining({
+        id: "biz_sara",
+        name: "Wild Orchid Photography",
+        town: "Magnolia",
+        category: "Photography",
+        you: true,
+        fixture: true,
+      }),
+    ]);
+    expect(JSON.stringify(detail.members)).not.toContain("@");
+    expect(getGroup(buyer, "grp_montgomery").members).toEqual([]);
+  });
+
   it("filters business type independently from community type and keeps all-business listings available", () => {
     updateStore((store) => {
       const template = store.groups[0];
@@ -230,5 +269,65 @@ describe("publisher evidence and correction history", () => {
     expect(listGroups(buyer, { category: "Photography" }).items.map((group) => group.id).sort()).toEqual(["all", "parents"]);
     expect(listGroups(buyer, { category: "Photography", audience: "Moms / Parents" }).items.map((group) => group.id)).toEqual(["parents"]);
     expect(listGroups(buyer, { category: "Photography" }).filterOptions.audiences).toContain("Moms / Parents");
+  });
+
+  it("lists followed groups on home and recommends groups from town and business type", async () => {
+    const home = getHome(buyer);
+    expect(home.followed.some((item) => item.id === "grp_magnolia")).toBe(true);
+    expect(home.counts.groups).toBe(home.followed.length);
+    expect(home.counts.groups).toBeGreaterThan(0);
+    expect(home.businessCategory).toBe("Photography");
+    expect(home.businessTown).toBe("Magnolia");
+    const recommended = recommendedGroups(buyer);
+    expect(recommended.items.every((item) => item.id !== "grp_magnolia")).toBe(true);
+    expect(recommended.items.length).toBeGreaterThan(0);
+    expect(recommended.items[0]?.reason.length).toBeGreaterThan(0);
+    const directory = await listBusinesses(buyer);
+    expect(directory.items.some((item) => item.name === "Wild Orchid Photography" && item.category === "Photography" && item.town === "Magnolia")).toBe(true);
+    expect(JSON.stringify(directory)).not.toContain("@");
+  });
+
+  it("reminds on a followed group's allowed days even without a saved personal schedule", () => {
+    updateStore((store) => { store.favorites = [{ businessId: "biz_sara", groupId: "grp_magnolia" }]; });
+    const reminders = postingReminders(buyer, "2026-12-22", "2026-12-25");
+    expect(reminders.items.map((item) => item.date)).toEqual(["2026-12-22", "2026-12-24"]);
+    expect(reminders.items.every((item) => item.notifyAt == null && item.groupName === "Magnolia Community Businesses")).toBe(true);
+    setFavorite(buyer, "grp_montgomery", true);
+    expect(getHome(buyer).followed.some((item) => item.id === "grp_montgomery")).toBe(true);
+    expect(getHome(buyer).counts.groups).toBe(2);
+  });
+
+  it("lets the person who added a group update it", async () => {
+    const { submitGroup, updateGroupDetails } = await import("./services");
+    const created = await submitGroup(buyer, {
+      name: "Oceanside Test Group",
+      url: "https://www.facebook.com/groups/oceanside-test-group",
+      city: "Oceanside",
+      note: "Member submission for edit check.",
+      image: "",
+      county: "",
+      region: "",
+      zips: "",
+      memberCount: "",
+      category: "",
+      audience: "",
+      promotion: "",
+      postingDays: "",
+      postingFrequency: "",
+      approvalRequired: "",
+      privacy: "",
+      rules: "",
+      notes: "",
+    });
+    expect(getGroup(buyer, created.id).canEdit).toBe(true);
+    const updated = updateGroupDetails(buyer, created.id, {
+      name: "Oceanside Test Group",
+      city: "Oceanside",
+      postingDays: "Wednesday",
+      rules: "Business posts on Wednesday.",
+    });
+    expect(updated.postingDays).toBe("Wednesday");
+    expect(updated.ruleSummary).toBe("Business posts on Wednesday.");
+    expect(getGroup(buyer, "grp_magnolia").canEdit).toBe(false);
   });
 });

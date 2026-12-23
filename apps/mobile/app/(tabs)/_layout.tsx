@@ -123,6 +123,8 @@ export default function TabsLayout() {
   const reduce = useReduceMotion();
   if (!ready) return null;
   if (!me) return <Redirect href="/" />;
+  const staff = me.user.role === "publisher" || me.user.role === "admin" || me.user.role === "super_admin";
+  if (!me.business && !staff) return <Redirect href="/onboarding" />;
   return (
     <Tabs
       screenOptions={{

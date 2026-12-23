@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { coverPath } from "@/lib/covers";
-import { readStore } from "@/lib/store";
+import { hydrateStore, readStore } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +24,7 @@ const PALETTES = [
 export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   if (!/^[\w-]+$/.test(id)) return new Response(null, { status: 404 });
+  await hydrateStore();
   const group = readStore().groups.find((item) => item.id === id);
   if (!group) return new Response(null, { status: 404 });
   const file = coverPath(id, group.coverFile);

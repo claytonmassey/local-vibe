@@ -75,7 +75,7 @@ export function NotificationSettings({
       </label>
       <label className="check">
         <input type="checkbox" checked={windows} onChange={(event) => setWindows(event.target.checked)} disabled={!enabled} />
-        <span>Posting windows</span>
+        <span>Posting days for joined groups</span>
       </label>
       <label className="check">
         <input type="checkbox" checked={personal} onChange={(event) => setPersonal(event.target.checked)} disabled={!enabled} />
@@ -90,7 +90,7 @@ export function NotificationSettings({
           })}
         </select>
       </label>
-      <p className="meta">The phone delivers this at the chosen time, in {initial.timeZone}, for the next two weeks of planned posts. This browser can also notify while Posternia is open.</p>
+      <p className="meta">Reminders arrive at the chosen time, in {initial.timeZone}, on posting days for groups you follow and for planned posts over the next two weeks. This browser can also notify while Posternia is open.</p>
       <div className="btn-row">
         <button className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save reminders"}</button>
         {browser === "granted" ? <span className="meta">Browser notifications are allowed.</span> : null}

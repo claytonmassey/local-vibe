@@ -1,0 +1,68 @@
+import { addDays, civilWeekday } from "./time";
+
+export type PostingSchedule = {
+  weekdays: number[];
+  startLocal: string | null;
+  endLocal: string | null;
+  timeZone: string;
+  notes: string;
+};
+
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+export function isPostingClock(value: string | null | undefined): boolean {
+  return value == null || value === "" || CLOCK.test(value);
+}
+
+export function normalizePostingSchedule(input: {
+  weekdays: number[];
+  startLocal?: string | null;
+  endLocal?: string | null;
+  timeZone?: string | null;
+  notes?: string | null;
+}): PostingSchedule {
+  const weekdays = [...new Set(input.weekdays)]
+    .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)
+    .sort((left, right) => left - right);
+  const startLocal = input.startLocal && CLOCK.test(input.startLocal) ? input.startLocal : null;
+  const endLocal = input.endLocal && CLOCK.test(input.endLocal) ? input.endLocal : null;
+  return {
+    weekdays,
+    startLocal,
+    endLocal,
+    timeZone: input.timeZone?.trim() || "America/Chicago",
+    notes: (input.notes ?? "").trim().slice(0, 400),
+  };
+}
+
+export function postingDaysLabel(weekdays: number[]): string {
+  return weekdays.map((day) => DAY_NAMES[day] ?? "").filter(Boolean).join(", ");
+}
+
+export function postingDates(schedule: PostingSchedule, from: string, to: string): string[] {
+  if (schedule.weekdays.length === 0 || from > to) return [];
+  const dates: string[] = [];
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    if (schedule.weekdays.includes(civilWeekday(date))) dates.push(date);
+  }
+  return dates;
+}
+
+const WEEKDAY_PATTERNS = [
+  /\b(sunday|sundays|sun)\b/i,
+  /\b(monday|mondays|mon)\b/i,
+  /\b(tuesday|tuesdays|tue|tues)\b/i,
+  /\b(wednesday|wednesdays|wed)\b/i,
+  /\b(thursday|thursdays|thu|thur|thurs)\b/i,
+  /\b(friday|fridays|fri)\b/i,
+  /\b(saturday|saturdays|sat)\b/i,
+];
+
+/** Weekly posting days named in a group listing. Monthly recurrences stay unknown. */
+export function weekdaysFromPostingDays(text: string | null | undefined): number[] {
+  const raw = (text ?? "").trim();
+  if (!raw) return [];
+  if (/\b(first|second|third|fourth|fifth|last)\b/i.test(raw) || /\bof the month\b/i.test(raw)) return [];
+  return WEEKDAY_PATTERNS.flatMap((pattern, day) => (pattern.test(raw) ? [day] : []));
+}

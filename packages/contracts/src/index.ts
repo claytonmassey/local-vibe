@@ -72,6 +72,13 @@ export const patchDraftBody = z.object({
 
 export const favoriteBody = z.object({ groupId: z.string().min(1) });
 
+export const postingScheduleBody = z.object({
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1, "Choose at least one day you can post."),
+  startLocal: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a start time like 09:00.").nullable().optional(),
+  endLocal: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use an end time like 11:00.").nullable().optional(),
+  notes: z.string().trim().max(400).optional().default(""),
+});
+
 export const correctionBody = z.object({
   groupId: z.string().min(1),
   message: z.string().min(8).max(2000),
@@ -81,12 +88,40 @@ export const previewGroupBody = z.object({
   url: z.string().trim().min(12, "Paste the Facebook group link.").max(400),
 });
 
+export const importGroupCsvBody = z.object({
+  csv: z.string().min(1, "Choose a CSV file with group rows.").max(1_000_000, "Upload a CSV no larger than 1 MB."),
+  commit: z.boolean().optional().default(false),
+});
+
+const groupDetailsFields = {
+  county: z.string().trim().max(80).optional().default(""),
+  region: z.string().trim().max(80).optional().default(""),
+  zips: z.string().trim().max(120).optional().default(""),
+  memberCount: z.string().trim().max(12).optional().default(""),
+  category: z.string().trim().max(80).optional().default(""),
+  audience: z.string().trim().max(80).optional().default(""),
+  promotion: z.enum(["", "yes", "conditional", "no", "unknown"]).optional().default(""),
+  postingDays: z.string().trim().max(160).optional().default(""),
+  postingFrequency: z.string().trim().max(160).optional().default(""),
+  approvalRequired: z.enum(["", "yes", "no"]).optional().default(""),
+  privacy: z.enum(["", "public", "private", "unknown"]).optional().default(""),
+  rules: z.string().trim().max(2000).optional().default(""),
+  notes: z.string().trim().max(1000).optional().default(""),
+};
+
 export const submitGroupBody = z.object({
   name: z.string().trim().min(2, "Enter the group name.").max(120),
   url: z.string().trim().min(12, "Paste the Facebook group link.").max(400),
   city: z.string().trim().min(2, "Enter the town.").max(80),
   note: z.string().trim().max(500).optional().default(""),
   image: z.string().trim().max(1_800_000).optional().default(""),
+  ...groupDetailsFields,
+});
+
+export const updateGroupBody = z.object({
+  name: z.string().trim().min(2, "Enter the group name.").max(120),
+  city: z.string().trim().min(2, "Enter the town.").max(80),
+  ...groupDetailsFields,
 });
 
 export const checkoutBody = z.object({
@@ -108,11 +143,30 @@ export type WindowDto = {
   maxPerWeek: number;
 };
 
+export type PostingScheduleDto = {
+  weekdays: number[];
+  startLocal: string | null;
+  endLocal: string | null;
+  timeZone: string;
+  notes: string;
+  daysLabel: string;
+  timeLabel: string;
+};
+
 export type GroupCardDto = {
   id: string;
   name: string;
   city: string;
   county: string;
+  region: string;
+  zips: string[];
+  postingDays: string;
+  postingFrequency: string;
+  approvalRequired: boolean | null;
+  nextReviewDate: string | null;
+  verificationStatus: string;
+  notes: string;
+  canEdit: boolean;
   url: string;
   locality: string;
   distanceLabel: string;
@@ -132,9 +186,24 @@ export type GroupCardDto = {
   windows: WindowDto[];
   correction: string | null;
   favorite: boolean;
+  schedule: PostingScheduleDto | null;
   sample: boolean;
   fixture: boolean;
   image: string;
+};
+
+export type GroupMemberDto = {
+  id: string;
+  name: string;
+  town: string;
+  category: string;
+  you: boolean;
+  fixture: boolean;
+};
+
+export type GroupDetailDto = GroupCardDto & {
+  history: { at: string; text: string }[];
+  members: GroupMemberDto[];
 };
 
 export type PlanItemDto = {
@@ -174,10 +243,39 @@ export type OpportunityDto = {
 
 export type NoticeDto = { id: string; tone: "info" | "warning"; text: string; href: string };
 
+export type FollowedGroupDto = {
+  id: string;
+  name: string;
+  city: string;
+  postingLabel: string;
+  fixture: boolean;
+};
+
+export type RecommendedGroupDto = {
+  id: string;
+  name: string;
+  city: string;
+  categories: string[];
+  reason: string;
+  favorite: boolean;
+  fixture: boolean;
+};
+
+export type BusinessDirectoryDto = {
+  id: string;
+  name: string;
+  category: string;
+  town: string;
+  you: boolean;
+  fixture: boolean;
+};
+
 export type HomeDto = {
   greeting: string;
   displayName: string;
   businessName: string | null;
+  businessCategory: string | null;
+  businessTown: string | null;
   timezone: string;
   edition: { id: string; name: string; version: string; publishedOn: string; anchorZip: string } | null;
   entitled: boolean;
@@ -188,6 +286,8 @@ export type HomeDto = {
   plan: PlanItemDto[];
   suggestions: OpportunityDto[];
   notices: NoticeDto[];
+  followed: FollowedGroupDto[];
+  recommended: RecommendedGroupDto[];
 };
 
 export type SessionDto = {

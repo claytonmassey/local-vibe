@@ -22,12 +22,13 @@ export default function MoreScreen() {
 
           <View style={{ backgroundColor: colors.paper, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: colors.line, gap: 4 }}>
             <Text style={{ color: colors.ink, fontWeight: "700" }}>{me?.business ? me.business.name : "No business profile yet"}</Text>
-            <Text style={{ color: colors.muted }}>{me?.business ? [me.business.category, me.business.town || me.business.zip].filter(Boolean).join(" · ") : "Add one so drafts have facts to use."}</Text>
+            <Text style={{ color: colors.muted }}>{me?.business ? [me.business.category, me.business.town, me.business.zip].filter(Boolean).join(" · ") : "Add your location and business type so groups can be recommended."}</Text>
             <Text style={{ color: colors.muted }}>{roleLabel}{me?.entitled ? ` · ${me.editionName}` : " · No paid edition yet"}</Text>
           </View>
 
           <Menu>
             <MenuRow label="Today" onPress={() => router.push("/today")} />
+            <MenuRow label="Businesses" detail="See other owners and their business type" onPress={() => router.push("/businesses")} />
             <MenuRow label="Networking and events" onPress={() => router.push("/events")} />
             <MenuRow label="Library" onPress={() => router.push("/library")} />
             <MenuRow label="The edition" detail={me?.entitled ? "On this account" : "Not unlocked"} onPress={() => router.push("/edition")} last={!staffRoles.has(role)} />

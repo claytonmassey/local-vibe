@@ -20,7 +20,7 @@ export default function PrivacyScreen() {
       <Heading>What we store</Heading>
       <Text style={body}>When you create an account we store your name, email, and a hashed password. A session keeps you signed in on this device until you sign out.</Text>
       <Text style={body}>If you add a business, we store the name, category, town, ZIP, timezone, what you offer, who it is for, where else you work, hours, how people reach you, anything you asked us to leave out, and the tone you prefer. If you turn reminders on, we also store that choice, the local time, and whether posting windows and personal reminders are included. This phone schedules those reminders on the device. We do not send reminder email.</Text>
-      <Text style={body}>The planner stores the groups you submit, including the link, town, notes, and a cover photo if you add one or if a public cover is available. It also stores your week plan, drafts, favorites, and corrections you send.</Text>
+      <Text style={body}>The planner stores the groups you submit, including the link, town, notes, and a cover photo if you add one or if a public cover is available. It also stores the groups you join, the days and times you say those groups can take a post, your week plan, drafts, and corrections you send.</Text>
       <Heading>Facebook</Heading>
       <Text style={body}>When you paste a public Facebook group link, the server requests that page and reads the public name, about text, and cover photo when Facebook includes them. It does not use your Facebook login, and it cannot publish, comment, or message anyone. From some networks Facebook returns a login page instead, and those details are left for you to add.</Text>
       <Heading>Payments</Heading>

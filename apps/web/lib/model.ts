@@ -99,7 +99,15 @@ export type Draft = {
   createdAt: string;
 };
 
-export type Favorite = { businessId: string; groupId: string };
+export type PostingSchedule = {
+  weekdays: number[];
+  startLocal: string | null;
+  endLocal: string | null;
+  timeZone: string;
+  notes: string;
+};
+
+export type Favorite = { businessId: string; groupId: string; schedule?: PostingSchedule | null };
 
 export type Correction = {
   id: string;
