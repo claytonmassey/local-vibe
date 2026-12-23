@@ -2,10 +2,12 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { addDays, assessEligibility, civilToday, civilWeekday, formatCivilDate } from "@marketmap/domain";
 import { AddSlot, FavoriteButton } from "@/components/actions";
-import { CoverParallax } from "@/components/cover-parallax";
 import { GroupFact, GroupMembers, GroupRule, RulesArt } from "@/components/group-detail";
+import { IconBack, IconFacebook, IconGear } from "@/components/icons";
 import { GroupHelp } from "@/components/group-help";
+import { GroupProfile } from "@/components/group-profile";
 import { Pill, members } from "@/components/ui";
+import { readGroupCover } from "@/lib/covers";
 import { currentActor } from "@/lib/current";
 import { getGroup } from "@/lib/services";
 import { ApiError } from "@/lib/errors";
@@ -29,22 +31,30 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
     throw error;
   }
   const source = readStore().groups.find((item) => item.id === id)!;
+  const photo = await readGroupCover(id, source.coverFile);
+  const initials = group.name.split(/\s+/).map((word) => word.replace(/[^A-Za-z]/g, "")[0] ?? "").filter(Boolean).slice(0, 2).join("").toUpperCase() || "PL";
   const place = [group.locationLabel, group.county, group.region].filter(Boolean).join(" · ");
   return (
     <div className="group-takeover">
-      <section className="group-takeover-cover">
-        <img src={group.image} alt="" />
-        <CoverParallax />
-        <div className="group-takeover-bar">
-          <Link className="group-takeover-back" href="/groups">Groups</Link>
-          <GroupHelp groupId={group.id} history={group.history.map((item) => ({ at: formatCivilDate(item.at, false), text: item.text }))} />
+      <GroupProfile>
+        <div className="group-profile-bar">
+          <Link className="group-profile-icon" href="/groups" aria-label="Back to groups"><IconBack size={22} /></Link>
+          <div className="group-profile-tools">
+            <GroupHelp compact groupId={group.id} history={group.history.map((item) => ({ at: formatCivilDate(item.at, false), text: item.text }))} />
+            <Link className="group-profile-icon" href={`/groups/${group.id}/settings`} aria-label="Settings"><IconGear size={22} /></Link>
+          </div>
         </div>
-      </section>
+        <div className="group-profile-stage">
+          <div className="group-profile-photo">
+            {photo ? <img src={group.image} alt="" /> : <span className="group-profile-fallback" aria-hidden="true">{initials}</span>}
+            <Pill status={group.promotionStatus}>{group.statusLabel}</Pill>
+          </div>
+          <h1 className="display group-profile-title">{group.name}</h1>
+          <p className="group-profile-place">{group.locationLabel || group.city || place || "Local group"}</p>
+        </div>
+      </GroupProfile>
       <div className="group-takeover-body">
       <section className="group-takeover-identity">
-          <p className="eyebrow">{place || "Local group"}</p>
-          <p className="group-status"><Pill status={group.promotionStatus}>{group.statusLabel}</Pill></p>
-          <h1 className="display">{group.name}</h1>
           <p className="lede">{group.ruleSummary}</p>
           {group.fixture ? <p className="meta">Fixture listing · demonstration data</p> : null}
           {source.submittedBy && source.listingStatus !== "published" ? (
@@ -53,8 +63,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
           {group.correction ? <p className="notice">{group.correction}</p> : null}
           <div className="btn-row">
             <FavoriteButton groupId={group.id} favorite={group.favorite} primary />
-            {group.url ? <a className="btn ghost" href={group.url} target="_blank" rel="noreferrer">Facebook</a> : <span className="meta">The direct link is part of the paid edition.</span>}
-            <Link className="btn ghost" href={`/groups/${group.id}/settings`}>Settings</Link>
+            {group.url ? <a className="btn ghost" href={group.url} target="_blank" rel="noreferrer"><IconFacebook size={16} />Facebook</a> : <span className="meta">The direct link is part of the paid edition.</span>}
           </div>
       </section>
 

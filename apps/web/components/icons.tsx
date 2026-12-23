@@ -163,6 +163,14 @@ export function IconChevron(props: IconProps) {
   );
 }
 
+export function IconBack(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="m15 6-6 6 6 6" />
+    </Svg>
+  );
+}
+
 export function IconSearch(props: IconProps) {
   return (
     <Svg {...props}>
@@ -184,6 +192,14 @@ export function IconClose(props: IconProps) {
   return (
     <Svg {...props}>
       <path d="M7 7l10 10M17 7 7 17" />
+    </Svg>
+  );
+}
+
+export function IconFacebook(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M14.2 8.2h2.1V5.4h-2.1c-2.3 0-3.8 1.5-3.8 3.9v1.6H8.2v2.8h2.2V20h3v-6.3h2.3l.5-2.8h-2.8V9.6c0-.8.4-1.4 1.3-1.4Z" />
     </Svg>
   );
 }

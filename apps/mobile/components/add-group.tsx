@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "@/lib/api";
+import { TownSearch } from "@/components/town-search";
 import { Button, colors, Field, serif } from "@/components/ui";
 
 const SAMPLE_HINT = "Group Name, Facebook Group URL, City, County, Region, ZIP codes, posting days, and rules.";
@@ -240,7 +241,7 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
                   <Field label="Group name" value={name} onChangeText={setName} placeholder="Magnolia Makers" accessibilityLabel="Group name" />
                   {towns.map((town, index) => (
                     <View key={index} style={{ gap: 8 }}>
-                      <Field label={index === 0 ? "Town" : `Town ${index + 1}`} value={town} onChangeText={(value) => setTowns((current) => current.map((item, itemIndex) => itemIndex === index ? value : item))} placeholder={index === 0 ? "Magnolia" : "Another town"} accessibilityLabel={index === 0 ? "Group town" : `Group town ${index + 1}`} />
+                      <TownSearch label={index === 0 ? "Town" : `Town ${index + 1}`} value={town} placeholder={index === 0 ? "Search a town" : "Search another town"} onChange={(value) => setTowns((current) => current.map((item, itemIndex) => itemIndex === index ? value : item))} />
                       {towns.length > 1 ? <Button label="Remove town" kind="ghost" onPress={() => setTowns((current) => current.filter((_, itemIndex) => itemIndex !== index))} /> : null}
                     </View>
                   ))}

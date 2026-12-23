@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { AddGroupForm } from "@/components/add-group";
 import { IconClose, IconSearch } from "@/components/icons";
+import { TownSearch } from "@/components/town-search";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const STATUSES = [
@@ -32,6 +33,7 @@ export function GroupsToolbar({
   filterOptions: { cities: string[]; categories: string[]; audiences: string[] };
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [city, setCity] = useState(filters.city ?? "");
   const active = activeFilters(filters);
 
   return (
@@ -64,13 +66,7 @@ export function GroupsToolbar({
             <input name="q" defaultValue={filters.q} placeholder="Name, town, ZIP, category, or rule" autoFocus />
           </label>
           <div className="groups-search-grid">
-            <label className="field">
-              <span>Town</span>
-              <select name="city" defaultValue={filters.city ?? ""}>
-                <option value="">Any town</option>
-                {filterOptions.cities.map((city) => <option key={city} value={city}>{city}</option>)}
-              </select>
-            </label>
+            <TownSearch label="Town" name="city" value={city} placeholder="Search a town" onChange={setCity} />
             <label className="field">
               <span>Posting status</span>
               <select name="status" defaultValue={filters.status ?? ""}>

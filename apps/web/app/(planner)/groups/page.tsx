@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FavoriteButton } from "@/components/actions";
 import { GroupCard } from "@/components/group-card";
+import { IconGear } from "@/components/icons";
 import { GroupsToolbar } from "@/components/groups-search";
 import { members } from "@/components/ui";
 import { currentActor } from "@/lib/current";
@@ -31,7 +32,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           {result.added.map((group) => (
             <GroupCard key={group.id} id={group.id} name={group.name} meta={`${group.locationLabel} · Waiting for approval`} summary={group.ruleSummary} status="unknown" statusLabel="Waiting for review" href={`/groups/${group.id}`} external={group.url} fixture={group.fixture} note={group.favorite ? (group.schedule ? `You can post ${group.schedule.daysLabel} · ${group.schedule.timeLabel}` : "Set posting times after you join") : null}>
               <FavoriteButton groupId={group.id} favorite={group.favorite} primary />
-              <Link className="btn ghost" href={`/groups/${group.id}/settings`}>Settings</Link>
+              <Link className="btn ghost" href={`/groups/${group.id}/settings`}><IconGear size={16} />Settings</Link>
             </GroupCard>
           ))}
           {result.items.map((group) => (
@@ -49,7 +50,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
               note={group.schedule ? `You can post ${group.schedule.daysLabel} · ${group.schedule.timeLabel}` : null}
             >
               <FavoriteButton groupId={group.id} favorite={group.favorite} primary />
-              <Link className="btn ghost" href={`/groups/${group.id}/settings`}>Settings</Link>
+              <Link className="btn ghost" href={`/groups/${group.id}/settings`}><IconGear size={16} />Settings</Link>
             </GroupCard>
           ))}
         </div>

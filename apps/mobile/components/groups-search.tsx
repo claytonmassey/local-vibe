@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { TownSearch } from "@/components/town-search";
 import { Button, colors, Field } from "@/components/ui";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -84,11 +85,11 @@ export function GroupsSearchModal({
             accessibilityLabel="Search groups"
             returnKeyType="search"
           />
-          <FilterBlock
-            title="Town"
-            values={["Any town", ...filterOptions.cities]}
-            selected={draft.city || "Any town"}
-            onSelect={(city) => setDraft((current) => ({ ...current, city: city === "Any town" || current.city === city ? "" : city }))}
+          <TownSearch
+            label="Town"
+            value={draft.city}
+            placeholder="Search a town"
+            onChange={(city) => setDraft((current) => ({ ...current, city }))}
           />
           <FilterBlock
             title="Posting status"

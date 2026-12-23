@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { IconPlus } from "@/components/icons";
+import { TownSearch } from "@/components/town-search";
 
 const groupLink = /(?:facebook|fb)\.com\/groups\/[^/?#\s]+/i;
 const SAMPLE_CSV = `Group Name,Facebook Group URL,City,County,Region,ZIP Code(s) Served,Member Count,Business Category,Community / Audience Type,Promotion Allowed?,Allowed Posting Days,Posting Frequency,Approval Required?,Rules Summary,Group Privacy,Research Source / Notes
@@ -428,13 +429,16 @@ function TownFields({ towns, onChange }: { towns: string[]; onChange: (towns: st
   return (
     <div className="town-list">
       {towns.map((town, index) => (
-        <label className="field" key={index}>
-          <span>{index === 0 ? "Town" : `Town ${index + 1}`}</span>
-          <div className="town-row">
-            <input required={index === 0} minLength={2} value={town} placeholder={index === 0 ? "Magnolia" : "Another town"} onChange={(event) => onChange(towns.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} />
-            {towns.length > 1 ? <button type="button" className="btn ghost" onClick={() => onChange(towns.filter((_, itemIndex) => itemIndex !== index))}>Remove</button> : null}
-          </div>
-        </label>
+        <div className="town-row" key={index}>
+          <TownSearch
+            label={index === 0 ? "Town" : `Town ${index + 1}`}
+            value={town}
+            required={index === 0}
+            placeholder={index === 0 ? "Search a town" : "Search another town"}
+            onChange={(value) => onChange(towns.map((item, itemIndex) => itemIndex === index ? value : item))}
+          />
+          {towns.length > 1 ? <button type="button" className="btn ghost" onClick={() => onChange(towns.filter((_, itemIndex) => itemIndex !== index))}>Remove</button> : null}
+        </div>
       ))}
       {towns.length < 12 ? <button type="button" className="btn ghost" onClick={() => onChange([...towns, ""])}>Add another town</button> : null}
     </div>

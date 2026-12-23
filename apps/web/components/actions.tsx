@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PlanItemDto } from "@marketmap/contracts";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { TownSearch } from "@/components/town-search";
+import { IconCheck, IconPlus } from "@/components/icons";
 
 async function send(path: string, init?: RequestInit) {
   const response = await fetch(path, {
@@ -372,6 +374,7 @@ export function FavoriteButton({ groupId, favorite, primary = false }: { groupId
           }
         }}
       >
+        {favorite ? <IconCheck size={16} /> : <IconPlus size={16} />}
         {favorite ? "Joined" : "Join"}
       </button>
       {error ? <p className="error" role="alert">{error}</p> : null}
@@ -550,13 +553,15 @@ export function GroupDetailsForm({
       <label className="field"><span>Group name</span><input required minLength={2} value={groupName} onChange={(event) => setGroupName(event.target.value)} /></label>
       <div className="town-list">
         {towns.map((town, index) => (
-          <label className="field" key={index}>
-            <span>{index === 0 ? "Town" : `Town ${index + 1}`}</span>
-            <div className="town-row">
-              <input required={index === 0} minLength={2} value={town} onChange={(event) => setTowns(towns.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} />
-              {towns.length > 1 ? <button type="button" className="btn ghost" onClick={() => setTowns(towns.filter((_, itemIndex) => itemIndex !== index))}>Remove</button> : null}
-            </div>
-          </label>
+          <div className="town-row" key={index}>
+            <TownSearch
+              label={index === 0 ? "Town" : `Town ${index + 1}`}
+              value={town}
+              required={index === 0}
+              onChange={(value) => setTowns(towns.map((item, itemIndex) => itemIndex === index ? value : item))}
+            />
+            {towns.length > 1 ? <button type="button" className="btn ghost" onClick={() => setTowns(towns.filter((_, itemIndex) => itemIndex !== index))}>Remove</button> : null}
+          </div>
         ))}
         {towns.length < 12 ? <button type="button" className="btn ghost" onClick={() => setTowns([...towns, ""])}>Add another town</button> : null}
       </div>

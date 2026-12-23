@@ -1,5 +1,4 @@
-import { readFile } from "node:fs/promises";
-import { coverPath } from "@/lib/covers";
+import { readGroupCover } from "@/lib/covers";
 import { hydrateStore, readStore } from "@/lib/store";
 
 export const runtime = "nodejs";
@@ -27,19 +26,14 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
   await hydrateStore();
   const group = readStore().groups.find((item) => item.id === id);
   if (!group) return new Response(null, { status: 404 });
-  const file = coverPath(id, group.coverFile);
-  if (file) {
-    try {
-      const bytes = await readFile(file);
-      return new Response(bytes, {
-        headers: {
-          "content-type": TYPES[group.coverFile ?? ""] ?? "application/octet-stream",
-          "cache-control": "private, max-age=86400",
-        },
-      });
-    } catch {
-      // The saved file is gone. Fall through to the drawn cover.
-    }
+  const saved = await readGroupCover(id, group.coverFile);
+  if (saved) {
+    return new Response(saved.bytes, {
+      headers: {
+        "content-type": TYPES[saved.ext] ?? "application/octet-stream",
+        "cache-control": "private, max-age=86400",
+      },
+    });
   }
   return new Response(drawnCover(group.name, group.city), {
     headers: {
@@ -63,8 +57,8 @@ function drawnCover(name: string, city: string) {
   <rect width="800" height="450" fill="${ground}"/>
   <circle cx="690" cy="60" r="150" fill="${ink}" opacity="0.16"/>
   <circle cx="70" cy="420" r="180" fill="${ink}" opacity="0.1"/>
-  <text x="78" y="208" fill="${ink}" font-family="Helvetica, Arial, sans-serif" font-size="84" font-weight="700">${escapeXml(initials)}</text>
-  <text x="80" y="248" fill="${ink}" font-family="Helvetica, Arial, sans-serif" font-size="26">${escapeXml(city)}</text>
+  <text x="400" y="214" text-anchor="middle" fill="${ink}" font-family="Helvetica, Arial, sans-serif" font-size="84" font-weight="700">${escapeXml(initials)}</text>
+  <text x="400" y="258" text-anchor="middle" fill="${ink}" font-family="Helvetica, Arial, sans-serif" font-size="26">${escapeXml(city)}</text>
 </svg>`;
 }
 

@@ -7,16 +7,18 @@ import { IconHelp } from "@/components/icons";
 export function GroupHelp({
   groupId,
   history,
+  compact = false,
 }: {
   groupId: string;
   history: { at: string; text: string }[];
+  compact?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   return (
     <>
-      <button type="button" className="icon-btn" aria-label="Change history and corrections" onClick={() => dialog.current?.showModal()}>
-        <IconHelp />
+      <button type="button" className={compact ? "icon-btn compact" : "icon-btn"} aria-label="Change history and corrections" onClick={() => dialog.current?.showModal()}>
+        <IconHelp size={compact ? 14 : 22} />
       </button>
       <dialog className="modal" ref={dialog} aria-labelledby="group-help-title">
         <div className="group-help">

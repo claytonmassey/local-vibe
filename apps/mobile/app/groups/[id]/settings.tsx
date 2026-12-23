@@ -6,6 +6,7 @@ import type { GroupDetailDto } from "@marketmap/contracts";
 import { api } from "@/lib/api";
 import { syncReminders } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
+import { TownSearch } from "@/components/town-search";
 import { BackLink, Button, Card, Chip, colors, Field, PageScroll, Screen, serif, Status } from "@/components/ui";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -100,7 +101,7 @@ export default function GroupSettings() {
                   <Field label="Group name" value={group.name} onChangeText={(value) => setGroup({ ...group, name: value })} />
                   {towns.map((town, index) => (
                     <View key={index} style={{ gap: 8 }}>
-                      <Field label={index === 0 ? "Town" : `Town ${index + 1}`} value={town} onChangeText={(value) => setTowns((current) => current.map((item, itemIndex) => itemIndex === index ? value : item))} />
+                      <TownSearch label={index === 0 ? "Town" : `Town ${index + 1}`} value={town} onChange={(value) => setTowns((current) => current.map((item, itemIndex) => itemIndex === index ? value : item))} />
                       {towns.length > 1 ? <Button label="Remove town" kind="ghost" onPress={() => setTowns((current) => current.filter((_, itemIndex) => itemIndex !== index))} /> : null}
                     </View>
                   ))}

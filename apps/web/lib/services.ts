@@ -19,6 +19,7 @@ import {
   groupCities,
   locationLabel,
   normalizeCities,
+  sameTown,
   monthKey,
   opportunitiesForDate,
   startOfWeekMonday,
@@ -740,7 +741,7 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   if (query.status) items = items.filter((group) => group.promotionStatus === query.status);
   if (query.locality) items = items.filter((group) => group.locality === query.locality);
   if (query.category) items = items.filter((group) => group.categories.includes(query.category!) || group.categories.includes("All businesses"));
-  if (query.city) items = items.filter((group) => groupCities(group).includes(query.city!));
+  if (query.city) items = items.filter((group) => groupCities(group).some((town) => sameTown(town, query.city!)));
   if (query.audience) items = items.filter((group) => group.audience === query.audience);
   if (query.day) items = items.filter((group) => group.windows.some((window) => window.weekdays.includes(Number(query.day))));
   if (query.membership === "under-5000") items = items.filter((group) => group.memberCount != null && group.memberCount < 5000);
@@ -749,7 +750,7 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   items = [...items].sort((a, b) => (a.distanceMiles ?? 999) - (b.distanceMiles ?? 999));
   let added = store.groups.filter((group) => group.submittedBy === current.user.id && group.listingStatus !== "published");
   if (q) added = added.filter((group) => groupSearchText(group).includes(q));
-  if (query.city) added = added.filter((group) => groupCities(group).includes(query.city!));
+  if (query.city) added = added.filter((group) => groupCities(group).some((town) => sameTown(town, query.city!)));
   if (query.category) added = added.filter((group) => group.categories.includes(query.category!) || group.categories.includes("All businesses"));
   if (query.audience) added = added.filter((group) => group.audience === query.audience);
   return {

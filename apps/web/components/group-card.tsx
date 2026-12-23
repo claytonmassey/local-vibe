@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { IconFacebook, IconGear } from "./icons";
 import { Pill } from "./ui";
 
 export function GroupCard({
@@ -50,7 +51,7 @@ export function GroupCard({
         {external || children ? (
           <div className="group-card-actions">
             {children}
-            {external ? <a className="btn ghost" href={external} target="_blank" rel="noreferrer">Facebook</a> : null}
+            {external ? <a className="btn ghost" href={external} target="_blank" rel="noreferrer"><IconFacebook size={16} />Facebook</a> : null}
           </div>
         ) : null}
       </div>

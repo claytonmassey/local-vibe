@@ -24,6 +24,7 @@ import { downloadAsset } from "@/lib/exports";
 import { MAX_WORKBOOK_BYTES } from "@/lib/workbook-import";
 import { groupVerificationBody, resolveCorrectionBody } from "@/lib/verification";
 import { jsonError, ApiError } from "@/lib/errors";
+import { searchTowns } from "@/lib/towns";
 import { withSharedStore } from "@/lib/store";
 import {
   actorFromToken,
@@ -124,6 +125,10 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (key === "PATCH notifications") return Response.json(await saveNotificationSettings(actor, notificationSettingsBody.parse(await req.json())));
   if (key === "GET editions") return Response.json({ ...catalog(), match: query.q ? matchQuery(query.q) : null });
   if (key === "GET home") return Response.json(getHome(actor, query.date ? isoDate.parse(query.date) : undefined));
+  if (key === "GET towns") {
+    if (!actor) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
+    return Response.json({ items: await searchTowns(query.q ?? "") });
+  }
   if (key === "GET businesses") return Response.json(await listBusinesses(actor, query));
   if (path[0] === "businesses" && path[1] && req.method === "GET") return Response.json(await getBusiness(actor, path[1]));
   if (key === "GET recommendations") return Response.json(recommendedGroups(actor));

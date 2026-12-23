@@ -180,19 +180,19 @@ function GroupCard({
     <View style={{ backgroundColor: colors.paper, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: colors.line }}>
       <Tap accessibilityRole="button" onPress={onOpen}>
         <GroupCover name={group.name} city={group.city} image={group.image} scrollY={scrollY} reduceMotion={reduceMotion} />
-        <View style={{ padding: 16, gap: 8 }}>
-          <Text style={{ fontSize: 22, lineHeight: 26, color: colors.ink, fontWeight: "700" }}>{group.name}</Text>
+        <View style={{ padding: 12, gap: 4 }}>
+          <Text style={{ fontSize: 18, lineHeight: 22, color: colors.ink, fontWeight: "700" }}>{group.name}</Text>
           <Pill label={pending ? "Waiting for review" : group.statusLabel} tone={pending ? "unknown" : group.promotionStatus} />
           <Text style={{ color: colors.muted }}>{meta}</Text>
-          {group.ruleSummary ? <Text style={{ lineHeight: 20 }} numberOfLines={2}>{group.ruleSummary}</Text> : null}
+          {group.ruleSummary ? <Text style={{ lineHeight: 20 }} numberOfLines={1}>{group.ruleSummary}</Text> : null}
           {group.schedule ? <Text style={{ color: colors.forest, fontWeight: "700" }}>You can post {group.schedule.daysLabel} · {group.schedule.timeLabel}</Text> : null}
           {group.fixture ? <Text style={{ color: colors.muted }}>Fixture listing · demonstration data</Text> : null}
         </View>
       </Tap>
-      <View style={{ paddingHorizontal: 16, paddingBottom: 16, flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {onFollow ? <CardAction label={group.favorite ? "Joined" : "Join"} primary={!group.favorite} onPress={onFollow} /> : null}
-        {group.url ? <CardAction label="Facebook" onPress={() => { void Linking.openURL(group.url); }} /> : null}
-        <CardAction label="Settings" onPress={() => router.push({ pathname: "/groups/[id]/settings", params: { id: group.id } })} />
+      <View style={{ paddingHorizontal: 12, paddingBottom: 12, flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {onFollow ? <CardAction label={group.favorite ? "Joined" : "Join"} icon={group.favorite ? "checkmark" : "add"} primary={!group.favorite} onPress={onFollow} /> : null}
+        {group.url ? <CardAction label="Facebook" icon="logo-facebook" onPress={() => { void Linking.openURL(group.url); }} /> : null}
+        <CardAction label="Settings" icon="settings-outline" onPress={() => router.push({ pathname: "/groups/[id]/settings", params: { id: group.id } })} />
       </View>
     </View>
   );
@@ -206,9 +206,10 @@ const PALETTES = [
   ["#000000", "#e5e5e5"],
 ] as const;
 
-function CardAction({ label, onPress, primary = false }: { label: string; onPress: () => void; primary?: boolean }) {
+function CardAction({ label, icon, onPress, primary = false }: { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void; primary?: boolean }) {
   return (
-    <Tap accessibilityRole="button" onPress={onPress} style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: primary ? colors.forest : colors.paper, borderWidth: 1, borderColor: primary ? colors.forest : colors.line }}>
+    <Tap accessibilityRole="button" onPress={onPress} style={{ minHeight: 34, paddingHorizontal: 10, borderRadius: 999, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, backgroundColor: primary ? colors.forest : colors.paper, borderWidth: 1, borderColor: primary ? colors.forest : colors.line }}>
+      <Ionicons name={icon} size={16} color={primary ? "#ffffff" : colors.forest} />
       <Text style={{ color: primary ? "#ffffff" : colors.forest, fontWeight: "700" }}>{label}</Text>
     </Tap>
   );
@@ -241,15 +242,15 @@ function GroupCover({
   const [ground, ink] = PALETTES[hash(name + city) % PALETTES.length];
   const drift = reduceMotion ? 0 : scrollY.interpolate({ inputRange: [0, 480], outputRange: [0, -14], extrapolate: "clamp" });
   return (
-    <View style={{ height: 180, backgroundColor: ground, overflow: "hidden" }}>
-      <Animated.View style={{ position: "absolute", left: 0, right: 0, top: -14, height: 194, justifyContent: "flex-end", paddingHorizontal: 18, paddingBottom: 16, transform: [{ translateY: drift }] }}>
-        {photo ? <Image source={{ uri: photo }} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }} /> : (
-          <>
-            <Text style={{ fontSize: 36, lineHeight: 40, color: ink, fontWeight: "700" }}>{initials(name)}</Text>
-            {city ? <Text style={{ marginTop: 4, color: ink, fontSize: 14, lineHeight: 18 }}>{city}</Text> : null}
-          </>
-        )}
-      </Animated.View>
+    <View style={{ height: 72, backgroundColor: ground, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
+      {photo ? (
+        <Animated.Image source={{ uri: photo }} style={{ position: "absolute", top: -10, right: 0, left: 0, height: 82, transform: [{ translateY: drift }] }} />
+      ) : (
+        <>
+          <Text style={{ fontSize: 22, lineHeight: 26, color: ink, fontWeight: "700", textAlign: "center" }}>{initials(name)}</Text>
+          {city ? <Text style={{ marginTop: 2, color: ink, fontSize: 13, lineHeight: 16, textAlign: "center" }}>{city}</Text> : null}
+        </>
+      )}
     </View>
   );
 }

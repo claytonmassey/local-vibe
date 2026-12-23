@@ -74,6 +74,7 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       return request<BusinessDirectoryResult>(`/api/v1/businesses${suffix ? `?${suffix}` : ""}`);
     },
     business: (id: string) => request<BusinessDirectoryDto>(`/api/v1/businesses/${id}`),
+    towns: (q: string) => request<{ items: Array<{ name: string; state: string; label: string }> }>(`/api/v1/towns?q=${encodeURIComponent(q)}`),
     recommendations: () => request<{ items: RecommendedGroupDto[] }>("/api/v1/recommendations"),
     groups: (query: Record<string, string | undefined>) => {
       const params = new URLSearchParams();
