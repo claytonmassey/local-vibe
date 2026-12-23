@@ -22,6 +22,8 @@ export type GroupListing = {
   name: string;
   url: string;
   city: string;
+  /** Every town this group serves. The first town is also stored in `city`. */
+  cities?: string[];
   county: string;
   zips: string[];
   locality: Locality;

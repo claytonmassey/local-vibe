@@ -9,7 +9,7 @@ Magnolia Makers,https://www.facebook.com/groups/magnolia-makers,Magnolia,Montgom
 
 const STEPS = [
   { id: "link", label: "Link", hint: "Paste the Facebook group." },
-  { id: "place", label: "Place", hint: "Name the group and town." },
+  { id: "place", label: "Place", hint: "Name the group and every town it serves." },
   { id: "area", label: "Area", hint: "County, region, and ZIP codes." },
   { id: "rules", label: "Rules", hint: "When posting is allowed." },
   { id: "review", label: "Review", hint: "Check the details, then add it." },
@@ -67,7 +67,7 @@ export function AddGroupForm() {
   const [step, setStep] = useState(0);
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
-  const [city, setCity] = useState("");
+  const [towns, setTowns] = useState([""]);
   const [details, setDetails] = useState<Details>(emptyDetails);
   const [image, setImage] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
@@ -106,7 +106,12 @@ export function AddGroupForm() {
       if (ticket !== request.current) return;
       const previous = filled.current;
       setName((current) => keepOrFill(current, previous.name, page.name));
-      setCity((current) => keepOrFill(current, previous.city, page.city));
+      setTowns((current) => {
+        const next = page.city;
+        if (!next) return current;
+        if (current[0] === "" || current[0] === previous.city) return [next, ...current.slice(1)];
+        return current;
+      });
       setDetails((current) => ({ ...current, rules: keepOrFill(current.rules, previous.note, page.about) }));
       setImage(page.image);
       filled.current = {
@@ -134,7 +139,7 @@ export function AddGroupForm() {
     setStep(0);
     setUrl("");
     setName("");
-    setCity("");
+    setTowns([""]);
     setDetails(emptyDetails);
     setImage(null);
     setHint(null);
@@ -153,7 +158,7 @@ export function AddGroupForm() {
 
   function canContinue() {
     if (step === 0) return groupLink.test(url.trim());
-    if (step === 1) return name.trim().length >= 2 && city.trim().length >= 2;
+    if (step === 1) return name.trim().length >= 2 && towns.some((town) => town.trim().length >= 2);
     return true;
   }
 
@@ -288,7 +293,7 @@ export function AddGroupForm() {
                 event.preventDefault();
                 if (step < STEPS.length - 1) {
                   if (!canContinue()) {
-                    setError(step === 0 ? "Paste a facebook.com/groups link." : "Enter the group name and town.");
+                    setError(step === 0 ? "Paste a facebook.com/groups link." : "Enter the group name and at least one town.");
                     return;
                   }
                   setError(null);
@@ -300,7 +305,7 @@ export function AddGroupForm() {
                 try {
                   await send("/api/v1/groups", {
                     method: "POST",
-                    body: JSON.stringify({ name, url, city, note: details.rules, image: image ?? "", ...details }),
+                    body: JSON.stringify({ name, url, city: towns.find((town) => town.trim()) ?? "", cities: towns.map((town) => town.trim()).filter(Boolean), note: details.rules, image: image ?? "", ...details }),
                   });
                   dialog.current?.close();
                   router.refresh();
@@ -341,9 +346,9 @@ export function AddGroupForm() {
               {step === 0 && hint ? <p className="meta">{hint}</p> : null}
 
               {step === 1 ? (
-                <div className="form-grid two">
+                <div className="form-grid">
                   <label className="field"><span>Group name</span><input required minLength={2} value={name} placeholder="Magnolia Makers" onChange={(event) => setName(event.target.value)} /></label>
-                  <label className="field"><span>Town</span><input required minLength={2} value={city} placeholder="Magnolia" onChange={(event) => setCity(event.target.value)} /></label>
+                  <TownFields towns={towns} onChange={setTowns} />
                 </div>
               ) : null}
 
@@ -394,7 +399,7 @@ export function AddGroupForm() {
                   <ReviewArt />
                   <dl>
                     <div><dt>Group</dt><dd>{name || "—"}</dd></div>
-                    <div><dt>Town</dt><dd>{city || "—"}</dd></div>
+                    <div><dt>Towns</dt><dd>{towns.map((town) => town.trim()).filter(Boolean).join(" · ") || "—"}</dd></div>
                     <div><dt>Link</dt><dd>{url || "—"}</dd></div>
                     <div><dt>Area</dt><dd>{[details.county, details.region, details.zips].filter(Boolean).join(" · ") || "Not added yet"}</dd></div>
                     <div><dt>Posting</dt><dd>{[details.postingDays, details.postingFrequency].filter(Boolean).join(" · ") || "Not added yet"}</dd></div>
@@ -413,6 +418,23 @@ export function AddGroupForm() {
         </div>
       </dialog>
     </>
+  );
+}
+
+function TownFields({ towns, onChange }: { towns: string[]; onChange: (towns: string[]) => void }) {
+  return (
+    <div className="town-list">
+      {towns.map((town, index) => (
+        <label className="field" key={index}>
+          <span>{index === 0 ? "Town" : `Town ${index + 1}`}</span>
+          <div className="town-row">
+            <input required={index === 0} minLength={2} value={town} placeholder={index === 0 ? "Magnolia" : "Another town"} onChange={(event) => onChange(towns.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} />
+            {towns.length > 1 ? <button type="button" className="btn ghost" onClick={() => onChange(towns.filter((_, itemIndex) => itemIndex !== index))}>Remove</button> : null}
+          </div>
+        </label>
+      ))}
+      {towns.length < 12 ? <button type="button" className="btn ghost" onClick={() => onChange([...towns, ""])}>Add another town</button> : null}
+    </div>
   );
 }
 

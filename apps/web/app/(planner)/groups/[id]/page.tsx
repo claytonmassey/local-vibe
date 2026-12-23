@@ -27,7 +27,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
     throw error;
   }
   const source = readStore().groups.find((item) => item.id === id)!;
-  const place = [group.city, group.county, group.region].filter(Boolean).join(" · ");
+  const place = [group.locationLabel, group.county, group.region].filter(Boolean).join(" · ");
   return (
     <div className="group-detail">
       <p className="meta"><Link href="/groups">Facebook groups</Link></p>
@@ -55,7 +55,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
 
       <div className="group-facts">
         <GroupFact icon="members" label="Facebook members" value={members(group.memberCount)} />
-        <GroupFact icon="place" label="Place" value={`${group.city} · ${group.distanceLabel}`} />
+        <GroupFact icon="place" label="Place" value={`${group.locationLabel} · ${group.distanceLabel}`} />
         <GroupFact icon="privacy" label="Access" value={`${label(group.privacy)} · ${label(group.joinAccess)}`} />
         <GroupFact icon="post" label="Posting" value={group.postingDays || group.schedule?.daysLabel || "Days not stated"} />
       </div>
@@ -132,6 +132,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
             groupId={group.id}
             name={group.name}
             city={group.city}
+            cities={group.cities}
             details={{
               county: group.county,
               region: group.region,

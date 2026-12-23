@@ -109,19 +109,30 @@ const groupDetailsFields = {
   notes: z.string().trim().max(1000).optional().default(""),
 };
 
+const townName = z.string().trim().min(2, "Enter the town.").max(80);
+const townsField = z.array(townName).max(12, "Add at most 12 towns.").optional();
+
 export const submitGroupBody = z.object({
   name: z.string().trim().min(2, "Enter the group name.").max(120),
   url: z.string().trim().min(12, "Paste the Facebook group link.").max(400),
-  city: z.string().trim().min(2, "Enter the town.").max(80),
+  city: z.string().trim().max(200).optional().default(""),
+  cities: townsField,
   note: z.string().trim().max(500).optional().default(""),
   image: z.string().trim().max(1_800_000).optional().default(""),
   ...groupDetailsFields,
+}).refine((value) => value.city.trim().length >= 2 || (value.cities?.length ?? 0) > 0, {
+  message: "Enter at least one town.",
+  path: ["city"],
 });
 
 export const updateGroupBody = z.object({
   name: z.string().trim().min(2, "Enter the group name.").max(120),
-  city: z.string().trim().min(2, "Enter the town.").max(80),
+  city: z.string().trim().max(200).optional().default(""),
+  cities: townsField,
   ...groupDetailsFields,
+}).refine((value) => value.city.trim().length >= 2 || (value.cities?.length ?? 0) > 0, {
+  message: "Enter at least one town.",
+  path: ["city"],
 });
 
 export const checkoutBody = z.object({
@@ -157,6 +168,8 @@ export type GroupCardDto = {
   id: string;
   name: string;
   city: string;
+  cities: string[];
+  locationLabel: string;
   county: string;
   region: string;
   zips: string[];

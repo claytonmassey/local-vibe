@@ -26,6 +26,14 @@ describe("group CSV import", () => {
     expect(parsed.accepted[0]?.memberCount).toBe("9700");
   });
 
+  it("keeps several towns in the city column", () => {
+    const parsed = parseGroupCsv([
+      "Group Name,Facebook Group URL,City",
+      "North County,https://www.facebook.com/groups/north-county,\"Oceanside, Carlsbad\"",
+    ].join("\n"));
+    expect(parsed.accepted[0]?.city).toBe("Oceanside, Carlsbad");
+  });
+
   it("keeps a bad row out of the accepted list", () => {
     const parsed = parseGroupCsv([
       "Group Name,Facebook Group URL,City",

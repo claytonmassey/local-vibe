@@ -16,6 +16,9 @@ import {
   postingDates,
   postingDaysLabel,
   weekdaysFromPostingDays,
+  groupCities,
+  locationLabel,
+  normalizeCities,
   monthKey,
   opportunitiesForDate,
   startOfWeekMonday,
@@ -159,7 +162,7 @@ function memberWaiting(store: Store) {
 }
 
 function waitingCard(group: GroupListing) {
-  return { id: group.id, name: group.name, city: group.city, url: group.url, note: group.ruleSummary };
+  return { id: group.id, name: group.name, city: locationLabel(group), url: group.url, note: group.ruleSummary };
 }
 
 export function approvalCount() {
@@ -428,7 +431,7 @@ export function matchQuery(query: string) {
   if (zip === store.edition.anchorZip || store.groups.some((group) => group.zips.includes(zip) && group.locality === "core")) {
     return { matched: true, area: "core" as const, reason: `${query.toUpperCase()} sits in the Greater Magnolia founding edition.` };
   }
-  const edge = store.edition.edge.find((town) => town.toLowerCase() === q) || store.groups.find((group) => group.locality === "edge" && (group.city.toLowerCase() === q || group.zips.includes(zip)));
+  const edge = store.edition.edge.find((town) => town.toLowerCase() === q) || store.groups.find((group) => group.locality === "edge" && (groupCities(group).some((town) => town.toLowerCase() === q) || group.zips.includes(zip)));
   if (edge) return { matched: true, area: "edge" as const, reason: `${query} is an edge market. It is labeled separately and only included where the research is current.` };
   const core = store.edition.coverage.find((town) => town.toLowerCase() === q);
   if (core) return { matched: true, area: "core" as const, reason: `${core} is one of the core towns in this edition.` };
@@ -500,7 +503,7 @@ function followedGroups(store: Store, actor: Actor): FollowedGroupDto[] {
     items.push({
       id: group.id,
       name: group.name,
-      city: group.city,
+      city: locationLabel(group),
       postingLabel: postingLabel(group, join.schedule),
       fixture: Boolean(group.fixture),
     });
@@ -528,7 +531,7 @@ function recommendedFor(store: Store, actor: Actor): RecommendedGroupDto[] {
     .map((group) => {
       let score = 0;
       const reasons: string[] = [];
-      if (town && group.city.trim().toLowerCase() === town) {
+      if (town && groupCities(group).some((item) => item.toLowerCase() === town)) {
         score += 4;
         reasons.push(`Near ${business.town.trim()}`);
       }
@@ -541,7 +544,7 @@ function recommendedFor(store: Store, actor: Actor): RecommendedGroupDto[] {
         reasons.push(group.categories.some((item) => item.toLowerCase() === "all businesses") ? "Open to local businesses" : `Fits ${business.category}`);
       }
       if (group.locality === "core") score += 1;
-      return { group, score, reason: reasons.join(" · ") || `${group.city} listing` };
+      return { group, score, reason: reasons.join(" · ") || `${locationLabel(group)} listing` };
     })
     .filter((item) => item.score >= 3)
     .sort((left, right) => right.score - left.score || (left.group.distanceMiles ?? 999) - (right.group.distanceMiles ?? 999));
@@ -549,11 +552,11 @@ function recommendedFor(store: Store, actor: Actor): RecommendedGroupDto[] {
     .filter((group) => !joined.has(group.id))
     .sort((left, right) => (left.distanceMiles ?? 999) - (right.distanceMiles ?? 999))
     .slice(0, 8)
-    .map((group) => ({ group, score: 0, reason: `${group.city} listing` }));
+    .map((group) => ({ group, score: 0, reason: `${locationLabel(group)} listing` }));
   return picked.slice(0, 8).map(({ group, reason }) => ({
     id: group.id,
     name: group.name,
-    city: group.city,
+    city: locationLabel(group),
     categories: group.categories,
     reason,
     favorite: false,
@@ -632,12 +635,12 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   let items = store.groups.filter((group) => (publisher && query.scope === "all" ? true : group.listingStatus === "published"));
   const choices = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const filterOptions = {
-    cities: choices(items.map((group) => group.city)),
+    cities: choices(items.flatMap((group) => groupCities(group))),
     categories: choices(items.flatMap((group) => group.categories)),
     audiences: choices(items.map((group) => group.audience)),
   };
   const q = query.q?.trim().toLowerCase();
-  if (q) items = items.filter((group) => `${group.name} ${group.city} ${group.ruleSummary}`.toLowerCase().includes(q));
+  if (q) items = items.filter((group) => `${group.name} ${locationLabel(group)} ${group.ruleSummary}`.toLowerCase().includes(q));
   if (query.chip === "business_ads") items = items.filter((group) => group.audience === "business_ads");
   if (query.chip === "local") items = items.filter((group) => group.locality === "core");
   if (query.chip === "favorites") {
@@ -648,7 +651,7 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   if (query.status) items = items.filter((group) => group.promotionStatus === query.status);
   if (query.locality) items = items.filter((group) => group.locality === query.locality);
   if (query.category) items = items.filter((group) => group.categories.includes(query.category!) || group.categories.includes("All businesses"));
-  if (query.city) items = items.filter((group) => group.city === query.city);
+  if (query.city) items = items.filter((group) => groupCities(group).includes(query.city!));
   if (query.audience) items = items.filter((group) => group.audience === query.audience);
   if (query.day) items = items.filter((group) => group.windows.some((window) => window.weekdays.includes(Number(query.day))));
   if (query.membership === "under-5000") items = items.filter((group) => group.memberCount != null && group.memberCount < 5000);
@@ -1059,6 +1062,7 @@ export async function previewGroup(actor: Actor | null, rawUrl: string) {
 type GroupDetailsInput = {
   name?: string;
   city?: string;
+  cities?: string[];
   county?: string;
   region?: string;
   zips?: string;
@@ -1085,7 +1089,11 @@ function promotionFrom(value: string | undefined): GroupListing["promotionStatus
 
 function applyGroupDetails(group: GroupListing, input: GroupDetailsInput) {
   if (input.name?.trim()) group.name = input.name.trim();
-  if (input.city?.trim()) group.city = input.city.trim();
+  const towns = normalizeCities(input.city, input.cities);
+  if (towns.length) {
+    group.cities = towns;
+    group.city = towns[0];
+  }
   if (input.county != null) group.county = input.county.trim();
   if (input.region != null) group.region = input.region.trim();
   if (input.zips != null) group.zips = input.zips.split(/[,;\s]+/).map((item) => item.trim()).filter((item) => /^\d{5}$/.test(item));
@@ -1113,7 +1121,7 @@ function canEditGroup(actor: Actor, group: GroupListing) {
   return Boolean(actor.user.id) && (isStaff(actor.user.role) || group.submittedBy === actor.user.id);
 }
 
-export async function submitGroup(actor: Actor | null, input: { name: string; url: string; city: string; note: string; image: string } & GroupDetailsInput) {
+export async function submitGroup(actor: Actor | null, input: { name: string; url: string; city: string; cities?: string[]; note: string; image: string } & GroupDetailsInput) {
   const current = requireActor(actor);
   const url = facebookGroupUrl(input.url);
   if (!url) throw new ApiError(422, "invalid_input", "Paste a facebook.com/groups link.");
@@ -1127,7 +1135,8 @@ export async function submitGroup(actor: Actor | null, input: { name: string; ur
       id,
       name: input.name.trim(),
       url,
-      city: input.city.trim(),
+      city: normalizeCities(input.city, input.cities)[0] ?? input.city.trim(),
+      cities: normalizeCities(input.city, input.cities),
       county: "",
       zips: [],
       locality: "unknown",
@@ -1190,7 +1199,8 @@ export function importGroupCsv(actor: Actor | null, input: { csv: string; commit
         id: `grp_${randomUUID()}`,
         name: row.name.trim(),
         url: row.url,
-        city: row.city.trim(),
+        city: normalizeCities(row.city)[0] ?? row.city.trim(),
+        cities: normalizeCities(row.city),
         county: "",
         zips: [],
         locality: "unknown",
@@ -1240,7 +1250,7 @@ export function importGroupCsv(actor: Actor | null, input: { csv: string; commit
   });
 }
 
-export function updateGroupDetails(actor: Actor | null, groupId: string, input: GroupDetailsInput & { name: string; city: string }) {
+export function updateGroupDetails(actor: Actor | null, groupId: string, input: GroupDetailsInput & { name: string; city: string; cities?: string[] }) {
   const current = requireActor(actor);
   return updateStore((store) => {
     const group = store.groups.find((item) => item.id === groupId);
@@ -1281,7 +1291,7 @@ export function adminQueue(actor: Actor | null) {
     queue: queue.map((group) => ({
       id: group.id,
       name: group.name,
-      city: group.city,
+      city: locationLabel(group),
       reason: group.submittedBy
         ? "Member submission, not verified"
         : group.ambiguousRecurrence
@@ -1296,7 +1306,7 @@ export function adminQueue(actor: Actor | null) {
                 ? "Promotion status unknown"
                 : group.listingStatus,
     })),
-    records: store.groups.map((group) => ({ id: group.id, name: group.name, city: group.city })),
+    records: store.groups.map((group) => ({ id: group.id, name: group.name, city: locationLabel(group) })),
     corrections: store.corrections.filter((item) => item.status === "open").map((item) => ({ ...item, groupName: store.groups.find((group) => group.id === item.groupId)?.name ?? "Saved group" })),
     history: store.history.filter((item) => item.groupId == null),
   };
@@ -1339,6 +1349,9 @@ export function savePublisherGroup(actor: Actor | null, id: string, input: Group
       ambiguousRecurrence: null,
       sourceFields: { ...previous.sourceFields, "evidence source type": input.sourceType, "evidence source url": input.sourceUrl },
     };
+    const towns = normalizeCities(group.city, previous.cities?.length ? [group.city, ...previous.cities] : undefined);
+    group.cities = towns;
+    group.city = towns[0] ?? group.city;
     if (new Set(group.windows.map((window) => window.id)).size !== group.windows.length || verifiedWindows(group).length !== group.windows.length) {
       throw new ApiError(422, "invalid_windows", "Check each posting window's days, time range, timezone and frequency.");
     }
@@ -1565,6 +1578,8 @@ function toGroup(store: Store, group: GroupListing, businessId: string | null, s
     id: group.id,
     name: group.name,
     city: group.city,
+    cities: groupCities(group),
+    locationLabel: locationLabel(group),
     county: group.county,
     region: group.region ?? "",
     zips: group.zips ?? [],
@@ -1635,7 +1650,7 @@ function toPlanItem(store: Store, item: PlanItem): PlanItemDto {
     conditions,
     notes: item.notes,
     draftId: draft?.id ?? null,
-    city: group?.city ?? "",
+    city: group ? locationLabel(group) : "",
     distanceLabel: distanceLabel(group?.distanceMiles ?? null),
   };
 }
@@ -1650,7 +1665,7 @@ function toOpportunity(opportunity: ReturnType<typeof opportunitiesForDate>[numb
     promotionStatus: opportunity.group.promotionStatus,
     statusLabel: statusLabel(opportunity.group.promotionStatus),
     conditions: opportunity.window.conditions,
-    city: opportunity.group.city,
+    city: locationLabel(opportunity.group),
     distanceLabel: distanceLabel(opportunity.group.distanceMiles),
     needsConfirmation: opportunity.group.promotionStatus === "restricted",
   };

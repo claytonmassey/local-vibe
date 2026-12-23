@@ -78,6 +78,7 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       name: string;
       url: string;
       city: string;
+      cities?: string[];
       note?: string;
       image?: string;
       county?: string;
@@ -94,7 +95,7 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       rules?: string;
       notes?: string;
     }) => request<{ id: string; name: string }>("/api/v1/groups", { method: "POST", body: JSON.stringify(body) }),
-    updateGroup: (id: string, body: Record<string, string>) =>
+    updateGroup: (id: string, body: Record<string, string | string[]>) =>
       request<GroupCardDto>(`/api/v1/groups/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     importGroupCsv: (body: { csv: string; commit?: boolean }) =>
       request<{

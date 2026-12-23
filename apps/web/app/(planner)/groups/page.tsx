@@ -27,7 +27,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
       {result.items.length === 0 && result.added.length === 0 ? <div className="empty"><h2>No groups match</h2><p>Try another name or town.</p></div> : (
         <div className="group-grid">
           {result.added.map((group) => (
-            <GroupCard key={group.id} id={group.id} name={group.name} meta={`${group.city} · Waiting for approval`} summary={group.ruleSummary} status="unknown" statusLabel="Not verified" href={`/groups/${group.id}`} external={group.url}>
+            <GroupCard key={group.id} id={group.id} name={group.name} meta={`${group.locationLabel} · Waiting for approval`} summary={group.ruleSummary} status="unknown" statusLabel="Not verified" href={`/groups/${group.id}`} external={group.url}>
               <FavoriteButton groupId={group.id} favorite={group.favorite} />
               {group.canEdit ? <Link href={`/groups/${group.id}#update-group`}>Update group</Link> : null}
               {group.favorite ? <Link href={`/groups/${group.id}`}>{group.schedule ? `${group.schedule.daysLabel} · ${group.schedule.timeLabel}` : "Set posting times"}</Link> : null}
@@ -38,7 +38,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
               key={group.id}
               id={group.id}
               name={group.name}
-              meta={`${group.city} · ${group.distanceLabel} · ${members(group.memberCount)}${group.favorite ? " · Joined" : ""}`}
+              meta={`${group.locationLabel} · ${group.distanceLabel} · ${members(group.memberCount)}${group.favorite ? " · Joined" : ""}`}
               summary={group.ruleSummary}
               status={group.promotionStatus}
               statusLabel={group.statusLabel}

@@ -147,6 +147,9 @@ dialog.modal::backdrop { background: rgba(27, 42, 34, 0.45); }
 .add-group-review dd { margin: 2px 0 0; }
 .add-group-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .form-grid.two .span-2 { grid-column: 1 / -1; }
+.town-list { display: grid; gap: 10px; }
+.town-row { display: flex; gap: 8px; align-items: center; }
+.town-row input { flex: 1; }
 @media (max-width: 720px) {
   dialog.modal.group-modal { width: calc(100% - 16px); max-height: calc(100dvh - 16px); }
   .add-group-choices, .add-group-review { grid-template-columns: 1fr; }

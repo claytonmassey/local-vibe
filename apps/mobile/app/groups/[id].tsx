@@ -30,6 +30,7 @@ export default function GroupDetail() {
   const [notes, setNotes] = useState("");
   const [savingTimes, setSavingTimes] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [towns, setTowns] = useState<string[]>([""]);
   const load = useCallback(async () => {
     if (!id) return;
     const request = ++requestNumber.current;
@@ -38,6 +39,7 @@ export default function GroupDetail() {
       const next = await api.group(id);
       if (request === requestNumber.current) {
         setGroup(next);
+        setTowns(next.cities?.length ? next.cities : [next.city]);
         const source = next.schedule ?? next.windows[0] ?? null;
         setDays(source?.weekdays ?? []);
         setStart(source?.startLocal ?? "");
@@ -64,7 +66,7 @@ export default function GroupDetail() {
               <View style={{ borderRadius: 24, overflow: "hidden", backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line }}>
                 <GroupCover name={group.name} city={group.city} image={group.image} />
                 <View style={{ padding: 16, gap: 10 }}>
-                  <Text style={{ color: colors.olive, fontWeight: "700", letterSpacing: 1.4, textTransform: "uppercase", fontSize: 12 }}>{[group.city, group.county].filter(Boolean).join(" · ")}</Text>
+                  <Text style={{ color: colors.olive, fontWeight: "700", letterSpacing: 1.4, textTransform: "uppercase", fontSize: 12 }}>{[group.locationLabel || group.city, group.county].filter(Boolean).join(" · ")}</Text>
                   <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>{group.name}</Text>
                   <Pill label={group.statusLabel} tone={group.promotionStatus} />
                   {group.fixture ? <Text style={{ color: colors.clay, fontWeight: "700" }}>Fixture listing · demonstration data</Text> : null}
@@ -87,7 +89,7 @@ export default function GroupDetail() {
 
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                 <Fact icon="people-outline" label="Facebook members" value={group.memberCount == null ? "Count unknown" : `${group.memberCount.toLocaleString()} members`} />
-                <Fact icon="location-outline" label="Place" value={`${group.city} · ${group.distanceLabel}`} />
+                <Fact icon="location-outline" label="Place" value={`${group.locationLabel || group.city} · ${group.distanceLabel}`} />
                 <Fact icon="lock-closed-outline" label="Access" value={`${label(group.privacy)} · ${label(group.joinAccess)}`} />
                 <Fact icon="calendar-outline" label="Posting" value={group.postingDays || group.schedule?.daysLabel || "Days not stated"} />
               </View>
@@ -211,7 +213,13 @@ export default function GroupDetail() {
                     <>
                       <Text style={{ color: colors.muted, lineHeight: 20 }}>You added this group, so you can update its details, including when it allows a post.</Text>
                       <Field label="Group name" value={group.name} onChangeText={(value) => setGroup({ ...group, name: value })} />
-                      <Field label="Town" value={group.city} onChangeText={(value) => setGroup({ ...group, city: value })} />
+                      {towns.map((town, index) => (
+                        <View key={index} style={{ gap: 8 }}>
+                          <Field label={index === 0 ? "Town" : `Town ${index + 1}`} value={town} onChangeText={(value) => setTowns((current) => current.map((item, itemIndex) => itemIndex === index ? value : item))} />
+                          {towns.length > 1 ? <Button label="Remove town" kind="ghost" onPress={() => setTowns((current) => current.filter((_, itemIndex) => itemIndex !== index))} /> : null}
+                        </View>
+                      ))}
+                      {towns.length < 12 ? <Button label="Add another town" kind="ghost" onPress={() => setTowns((current) => [...current, ""])} /> : null}
                       <Field label="County" value={group.county} onChangeText={(value) => setGroup({ ...group, county: value })} />
                       <Field label="Region" value={group.region} onChangeText={(value) => setGroup({ ...group, region: value })} />
                       <Field label="Member count" value={group.memberCount == null ? "" : String(group.memberCount)} onChangeText={(value) => setGroup({ ...group, memberCount: value.trim() ? Number(value) : null })} keyboardType="number-pad" />
@@ -225,7 +233,8 @@ export default function GroupDetail() {
                         try {
                           await api.updateGroup(group.id, {
                             name: group.name,
-                            city: group.city,
+                            city: towns.find((town) => town.trim()) ?? group.city,
+                            cities: towns.map((town) => town.trim()).filter(Boolean),
                             county: group.county,
                             region: group.region,
                             memberCount: group.memberCount == null ? "" : String(group.memberCount),

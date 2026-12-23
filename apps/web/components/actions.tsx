@@ -518,16 +518,18 @@ export function GroupDetailsForm({
   groupId,
   name,
   city,
+  cities,
   details,
 }: {
   groupId: string;
   name: string;
   city: string;
+  cities?: string[];
   details: GroupDetailsValue;
 }) {
   const router = useRouter();
   const [groupName, setGroupName] = useState(name);
-  const [town, setTown] = useState(city);
+  const [towns, setTowns] = useState(cities?.length ? cities : [city]);
   const [value, setValue] = useState(details);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -537,7 +539,7 @@ export function GroupDetailsForm({
       setPending(true);
       setError(null);
       try {
-        await send(`/api/v1/groups/${groupId}`, { method: "PATCH", body: JSON.stringify({ name: groupName, city: town, ...value }) });
+        await send(`/api/v1/groups/${groupId}`, { method: "PATCH", body: JSON.stringify({ name: groupName, city: towns.find((town) => town.trim()) ?? "", cities: towns.map((town) => town.trim()).filter(Boolean), ...value }) });
         router.refresh();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not save the group details.");
@@ -546,7 +548,18 @@ export function GroupDetailsForm({
       }
     }}>
       <label className="field"><span>Group name</span><input required minLength={2} value={groupName} onChange={(event) => setGroupName(event.target.value)} /></label>
-      <label className="field"><span>Town</span><input required minLength={2} value={town} onChange={(event) => setTown(event.target.value)} /></label>
+      <div className="town-list">
+        {towns.map((town, index) => (
+          <label className="field" key={index}>
+            <span>{index === 0 ? "Town" : `Town ${index + 1}`}</span>
+            <div className="town-row">
+              <input required={index === 0} minLength={2} value={town} onChange={(event) => setTowns(towns.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} />
+              {towns.length > 1 ? <button type="button" className="btn ghost" onClick={() => setTowns(towns.filter((_, itemIndex) => itemIndex !== index))}>Remove</button> : null}
+            </div>
+          </label>
+        ))}
+        {towns.length < 12 ? <button type="button" className="btn ghost" onClick={() => setTowns([...towns, ""])}>Add another town</button> : null}
+      </div>
       <GroupDetailFields value={value} onChange={setValue} />
       <button className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save group details"}</button>
       {error ? <p className="error" role="alert">{error}</p> : null}

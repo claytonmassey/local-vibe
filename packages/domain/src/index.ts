@@ -7,5 +7,6 @@ export * from "./planning";
 export * from "./drafts";
 export * from "./reminders";
 export * from "./posting";
+export * from "./locations";
 export * from "./distance";
 export * from "./import";

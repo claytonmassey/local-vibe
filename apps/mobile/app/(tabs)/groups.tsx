@@ -74,7 +74,7 @@ export default function GroupsScreen() {
                 <GroupCard
                   key={group.id}
                   group={group}
-                  meta={`${group.city} · Waiting for approval${group.favorite ? " · Joined" : ""}`}
+                  meta={`${group.locationLabel || group.city} · Waiting for approval${group.favorite ? " · Joined" : ""}`}
                   pending
                   onOpen={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })}
                   onFollow={async () => {
@@ -94,7 +94,7 @@ export default function GroupsScreen() {
                 <GroupCard
                   key={group.id}
                   group={group}
-                  meta={`${group.city} · ${group.distanceLabel} · ${members(group.memberCount)}${group.favorite ? " · Joined" : ""}`}
+                  meta={`${group.locationLabel || group.city} · ${group.distanceLabel} · ${members(group.memberCount)}${group.favorite ? " · Joined" : ""}`}
                   onOpen={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })}
                   onFollow={async () => {
                     setFollowError(null);

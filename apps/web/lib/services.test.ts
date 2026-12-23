@@ -330,4 +330,33 @@ describe("publisher evidence and correction history", () => {
     expect(updated.ruleSummary).toBe("Business posts on Wednesday.");
     expect(getGroup(buyer, "grp_magnolia").canEdit).toBe(false);
   });
+
+  it("saves every town on a group and finds it by any of those towns", async () => {
+    const { submitGroup } = await import("./services");
+    const created = await submitGroup(buyer, {
+      name: "North County Makers",
+      url: "https://www.facebook.com/groups/north-county-makers",
+      city: "Oceanside",
+      cities: ["Oceanside", "Carlsbad", "Oceanside"],
+      note: "Serves more than one town.",
+      image: "",
+      county: "",
+      region: "",
+      zips: "",
+      memberCount: "",
+      category: "",
+      audience: "",
+      promotion: "",
+      postingDays: "",
+      postingFrequency: "",
+      approvalRequired: "",
+      privacy: "",
+      rules: "",
+      notes: "",
+    });
+    const saved = getGroup(buyer, created.id);
+    expect(saved.cities).toEqual(["Oceanside", "Carlsbad"]);
+    expect(saved.locationLabel).toBe("Oceanside · Carlsbad");
+    expect(listGroups(publisher, { q: "Carlsbad", scope: "all" }).items.some((item) => item.id === created.id)).toBe(true);
+  });
 });

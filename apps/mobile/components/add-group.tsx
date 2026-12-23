@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import * as DocumentPicker from "expo-document-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -20,7 +19,7 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
   const [step, setStep] = useState(0);
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
-  const [city, setCity] = useState("");
+  const [towns, setTowns] = useState([""]);
   const [county, setCounty] = useState("");
   const [region, setRegion] = useState("");
   const [zips, setZips] = useState("");
@@ -52,7 +51,7 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
       api.previewGroup(value).then((page) => {
         if (ticket !== previewTicket.current) return;
         if (page.name) setName((current) => current.trim() ? current : page.name!);
-        if (page.city) setCity((current) => current.trim() ? current : page.city!);
+        if (page.city) setTowns((current) => current[0]?.trim() ? current : [page.city!, ...current.slice(1)]);
         if (page.about) setRules((current) => current.trim() ? current : page.about!);
         if (page.image) setImage(page.image);
         setHint(!page.name && !page.image ? "Type the name and town. Facebook did not share the public page." : "Filled what Facebook shared.");
@@ -69,7 +68,7 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
     setStep(0);
     setUrl("");
     setName("");
-    setCity("");
+    setTowns([""]);
     setCounty("");
     setRegion("");
     setZips("");
@@ -117,13 +116,19 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
 
   async function pickCsv() {
     try {
+      // The current TestFlight binary does not include this native module. Load it only when
+      // someone uploads a file so opening Groups does not crash.
+      const DocumentPicker = await import("expo-document-picker");
       const picked = await DocumentPicker.getDocumentAsync({ type: ["text/csv", "text/comma-separated-values", "text/plain"], copyToCacheDirectory: true });
       if (picked.canceled || !picked.assets?.[0]) return;
       const asset = picked.assets[0];
       const text = await fetch(asset.uri).then((response) => response.text());
       await readCsv(text, asset.name || "groups.csv");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open that file. Paste the CSV instead.");
+      const message = err instanceof Error ? err.message : "";
+      setError(message.includes("ExpoDocumentPicker") || message.includes("native module")
+        ? "File upload needs the next TestFlight build. Paste the CSV instead."
+        : message || "Could not open that file. Paste the CSV instead.");
     }
   }
 
@@ -233,7 +238,13 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
               {step === 1 ? (
                 <>
                   <Field label="Group name" value={name} onChangeText={setName} placeholder="Magnolia Makers" accessibilityLabel="Group name" />
-                  <Field label="Town" value={city} onChangeText={setCity} placeholder="Magnolia" accessibilityLabel="Group town" />
+                  {towns.map((town, index) => (
+                    <View key={index} style={{ gap: 8 }}>
+                      <Field label={index === 0 ? "Town" : `Town ${index + 1}`} value={town} onChangeText={(value) => setTowns((current) => current.map((item, itemIndex) => itemIndex === index ? value : item))} placeholder={index === 0 ? "Magnolia" : "Another town"} accessibilityLabel={index === 0 ? "Group town" : `Group town ${index + 1}`} />
+                      {towns.length > 1 ? <Button label="Remove town" kind="ghost" onPress={() => setTowns((current) => current.filter((_, itemIndex) => itemIndex !== index))} /> : null}
+                    </View>
+                  ))}
+                  {towns.length < 12 ? <Button label="Add another town" kind="ghost" onPress={() => setTowns((current) => [...current, ""])} /> : null}
                 </>
               ) : null}
               {step === 2 ? (
@@ -263,7 +274,7 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
                     <Ionicons name="checkmark-circle-outline" size={28} color={colors.forest} />
                     <Text style={{ fontFamily: serif, fontSize: 24 }}>Review</Text>
                   </View>
-                  <Text>{name || "No name yet"} · {city || "No town yet"}</Text>
+                  <Text>{name || "No name yet"} · {towns.map((town) => town.trim()).filter(Boolean).join(" · ") || "No town yet"}</Text>
                   <Text style={{ color: colors.muted }}>{url}</Text>
                   <Text>{[county, region, zips].filter(Boolean).join(" · ") || "Area details can wait."}</Text>
                   <Text>{[postingDays, postingFrequency].filter(Boolean).join(" · ") || "Posting times can wait."}</Text>
@@ -282,8 +293,8 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
                         setError("Paste a facebook.com/groups link.");
                         return;
                       }
-                      if (step === 1 && (name.trim().length < 2 || city.trim().length < 2)) {
-                        setError("Enter the group name and town.");
+                      if (step === 1 && (name.trim().length < 2 || !towns.some((town) => town.trim().length >= 2))) {
+                        setError("Enter the group name and at least one town.");
                         return;
                       }
                       if (step < STEPS.length - 1) {
@@ -297,7 +308,8 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
                         await api.submitGroup({
                           name,
                           url,
-                          city,
+                          city: towns.find((town) => town.trim()) ?? "",
+                          cities: towns.map((town) => town.trim()).filter(Boolean),
                           note: rules,
                           image,
                           county,
