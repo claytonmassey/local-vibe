@@ -92,11 +92,20 @@ export type Draft = {
   businessId: string;
   planItemId: string | null;
   groupId: string | null;
+  date?: string | null;
+  imageFile?: string | null;
   title: string;
   body: string;
   reminders: string[];
   revision: number;
   createdAt: string;
+  updatedAt?: string;
+  moderation?: {
+    allowed: boolean;
+    summary: string;
+    issues: string[];
+    source: "agent" | "rules";
+  } | null;
 };
 
 export type PostingSchedule = {

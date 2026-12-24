@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composeDraft, unsupportedClaims } from "./drafts";
+import { cleanPostBody, composeDraft, unsupportedClaims } from "./drafts";
 import { assessDirectoryQualification, assessEligibility, isFacebookGroupUrl, verifiedWindows } from "./eligibility";
 import { ZIP_77354_CENTROID, haversineMiles } from "./distance";
 import { mapPromotionCell, validateFacebookGroupRows } from "./import";
@@ -277,6 +277,21 @@ describe("drafts", () => {
     expect(draft.body.toLowerCase()).not.toContain("testimonial:");
     expect(draft.reminders.join(" ")).toMatch(/No testimonial was provided/);
     expect(draft.body).toContain("Family sessions and brand portraits.");
+    expect(draft.body).not.toContain("Notes from you:");
+    expect(draft.body).not.toContain("Written for");
+    expect(draft.body).not.toContain("Group conditions:");
+  });
+
+  it("strips template notes so the preview is just the post", () => {
+    expect(cleanPostBody([
+      "Thankful Thursday for Clay's Hut.",
+      "",
+      "Notes from you:",
+      "This is a new post",
+      "",
+      "Written for Moms of SPRING.",
+      "Group conditions: Be respectful.",
+    ].join("\n"))).toBe("Thankful Thursday for Clay's Hut.\n\nThis is a new post");
   });
 
   it("includes only the profile facts that were saved", () => {

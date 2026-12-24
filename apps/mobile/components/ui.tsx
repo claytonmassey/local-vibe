@@ -242,9 +242,9 @@ export function CheckRow({ label, checked, disabled, onPress }: { label: string;
   );
 }
 
-export function Pill({ label, tone }: { label: string; tone: string }) {
-  const background = tone === "confirmed_allowed" ? "#f4f4f5" : tone === "restricted" ? "#f4f4f5" : tone === "not_allowed" ? "#f4f4f5" : "#f4f4f5";
-  const color = tone === "confirmed_allowed" ? "#111111" : tone === "restricted" ? "#404040" : tone === "not_allowed" ? "#404040" : "#525252";
+export function Pill({ label, tone, inverted = false }: { label: string; tone: string; inverted?: boolean }) {
+  const background = inverted ? "rgba(255,255,255,0.14)" : tone === "confirmed_allowed" ? "#f4f4f5" : tone === "restricted" ? "#f4f4f5" : tone === "not_allowed" ? "#f4f4f5" : "#f4f4f5";
+  const color = inverted ? "#ffffff" : tone === "confirmed_allowed" ? "#111111" : tone === "restricted" ? "#404040" : tone === "not_allowed" ? "#404040" : "#525252";
   return (
     <View style={[styles.pill, { backgroundColor: background }]}>
       <Text style={{ color, fontWeight: "700", fontSize: 12 }}>{label}</Text>

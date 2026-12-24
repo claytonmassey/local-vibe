@@ -32,6 +32,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
           initialGroupId={params.group}
           planItemId={params.plan}
           initial={initial}
+          businessName={actor.business.name}
         />
       ) : (
         <div className="empty"><p>Add a business profile before drafting.</p></div>

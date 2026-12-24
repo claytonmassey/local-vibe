@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ChoiceRow, CoverageTowns, DayChips, FREQUENCIES } from "@/components/group-fields";
 import { IconPlus } from "@/components/icons";
 import { TownSearch } from "@/components/town-search";
 
@@ -11,8 +12,8 @@ Magnolia Makers,https://www.facebook.com/groups/magnolia-makers,Magnolia,Montgom
 
 const STEPS = [
   { id: "link", label: "Link", hint: "Paste the Facebook group." },
-  { id: "place", label: "Place", hint: "Name the group and every town it serves." },
-  { id: "area", label: "Area", hint: "County, region, and ZIP codes." },
+  { id: "place", label: "Place", hint: "Name the group, set a coverage radius, and add the towns it serves." },
+  { id: "area", label: "Area", hint: "County, region, ZIP codes, and who the group is for." },
   { id: "rules", label: "Rules", hint: "When posting is allowed." },
   { id: "review", label: "Review", hint: "Check the details, then add it." },
 ] as const;
@@ -60,7 +61,7 @@ async function send(path: string, init?: RequestInit) {
   return data;
 }
 
-export function AddGroupForm() {
+export function AddGroupForm({ label }: { label?: string }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const filled = useRef({ name: "", city: "", note: "" });
@@ -70,9 +71,11 @@ export function AddGroupForm() {
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [towns, setTowns] = useState([""]);
+  const [coverage, setCoverage] = useState("15");
   const [details, setDetails] = useState<Details>(emptyDetails);
   const [image, setImage] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  const [duplicate, setDuplicate] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [csv, setCsv] = useState("");
   const [fileName, setFileName] = useState("");
@@ -83,7 +86,11 @@ export function AddGroupForm() {
 
   useEffect(() => {
     const trimmed = url.trim();
-    if (!groupLink.test(trimmed)) return;
+    if (!groupLink.test(trimmed)) {
+      setReading(false);
+      setDuplicate(null);
+      return;
+    }
     const ticket = ++request.current;
     const timer = window.setTimeout(() => {
       void readLink(trimmed, ticket);
@@ -100,12 +107,18 @@ export function AddGroupForm() {
   async function readLink(value: string, ticket: number) {
     setReading(true);
     setHint(null);
+    setDuplicate(null);
     try {
       const page = await send("/api/v1/groups/preview", {
         method: "POST",
         body: JSON.stringify({ url: value }),
-      }) as { name: string | null; city: string | null; about: string | null; image: string | null };
+      }) as { name: string | null; city: string | null; about: string | null; image: string | null; existing: { message: string } | null };
       if (ticket !== request.current) return;
+      if (page.existing) {
+        setDuplicate(page.existing.message);
+        setHint(null);
+        return;
+      }
       const previous = filled.current;
       setName((current) => keepOrFill(current, previous.name, page.name));
       setTowns((current) => {
@@ -142,9 +155,11 @@ export function AddGroupForm() {
     setUrl("");
     setName("");
     setTowns([""]);
+    setCoverage("15");
     setDetails(emptyDetails);
     setImage(null);
     setHint(null);
+    setDuplicate(null);
     setReading(false);
     setCsv("");
     setFileName("");
@@ -159,7 +174,7 @@ export function AddGroupForm() {
   }
 
   function canContinue() {
-    if (step === 0) return groupLink.test(url.trim());
+    if (step === 0) return groupLink.test(url.trim()) && !reading && !duplicate;
     if (step === 1) return name.trim().length >= 2 && towns.some((town) => town.trim().length >= 2);
     return true;
   }
@@ -186,10 +201,13 @@ export function AddGroupForm() {
     }
   }
 
+  const selectedTowns = towns.map((town) => town.trim()).filter(Boolean);
+  const originTown = selectedTowns[0] ?? "";
+
   return (
     <>
-      <button type="button" className="icon-btn primary" aria-label="Add a group" onClick={() => { reset(); dialog.current?.showModal(); }}>
-        <IconPlus />
+      <button type="button" className={label ? "btn primary" : "icon-btn primary"} aria-label="Add a group" onClick={() => { reset(); dialog.current?.showModal(); }}>
+        {label ? label : <IconPlus />}
       </button>
       <dialog className="modal group-modal" ref={dialog} aria-labelledby="add-group-title" onClose={reset}>
         <div className="add-group">
@@ -198,7 +216,7 @@ export function AddGroupForm() {
             <div>
               <p className="eyebrow">Facebook groups</p>
               <h2 id="add-group-title" className="serif">Add a Facebook group</h2>
-              <p>Upload a CSV of directory rows, or walk through one group a step at a time. New groups stay not verified until the rules are checked.</p>
+              <p>Add one group or a CSV. New groups stay not verified until the rules are checked.</p>
             </div>
             <button type="button" className="nav-toggle" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
           </header>
@@ -213,7 +231,7 @@ export function AddGroupForm() {
               <button type="button" className="add-group-choice" onClick={() => setPath("steps")}>
                 <StepsArt />
                 <strong>Add step by step</strong>
-                <span>Paste one link, then fill the place, posting rules, and notes in order.</span>
+                <span>Paste one link, then fill the place, coverage, posting rules, and notes.</span>
               </button>
             </div>
           ) : null}
@@ -297,7 +315,7 @@ export function AddGroupForm() {
                 event.preventDefault();
                 if (step < STEPS.length - 1) {
                   if (!canContinue()) {
-                    setError(step === 0 ? "Paste a facebook.com/groups link." : "Enter the group name and at least one town.");
+                    setError(step === 0 ? (duplicate || (reading ? "Checking that group…" : "Paste a facebook.com/groups link.")) : "Enter the group name and at least one town.");
                     return;
                   }
                   setError(null);
@@ -320,6 +338,7 @@ export function AddGroupForm() {
                 }
               }}
             >
+              <div className="add-group-scroll">
               <button type="button" className="text-back" onClick={() => { setPath("choose"); setStep(0); setError(null); }}>Back to choices</button>
               <ol className="add-group-steps">
                 {STEPS.map((item, index) => (
@@ -342,59 +361,48 @@ export function AddGroupForm() {
                     autoCorrect="off"
                     spellCheck={false}
                     placeholder="https://www.facebook.com/groups/…"
-                    onChange={(event) => setUrl(event.target.value)}
+                    onChange={(event) => { setUrl(event.target.value); setDuplicate(null); setError(null); }}
                   />
                 </label>
               ) : null}
-              {step === 0 && reading ? <p className="meta">Reading the Facebook page…</p> : null}
+              {step === 0 && reading ? <p className="meta">Checking that group…</p> : null}
+              {step === 0 && duplicate ? <p className="error" role="alert">{duplicate}</p> : null}
               {step === 0 && hint ? <p className="meta">{hint}</p> : null}
 
               {step === 1 ? (
-                <div className="form-grid">
+                <div className="add-group-place">
                   <label className="field"><span>Group name</span><input required minLength={2} value={name} placeholder="Magnolia Makers" onChange={(event) => setName(event.target.value)} /></label>
                   <TownFields towns={towns} onChange={setTowns} />
+                  <CoverageTowns
+                    towns={towns}
+                    coverage={coverage}
+                    onCoverage={setCoverage}
+                    onAddTown={(town) => setTowns((current) => [...current.filter((item) => item.trim()), town])}
+                  />
                 </div>
               ) : null}
 
               {step === 2 ? (
                 <div className="form-grid two">
-                  <label className="field"><span>County</span><input value={details.county} onChange={(event) => setDetail("county", event.target.value)} /></label>
-                  <label className="field"><span>Region</span><input value={details.region} onChange={(event) => setDetail("region", event.target.value)} /></label>
+                  <label className="field"><span>County</span><input value={details.county} placeholder="Montgomery" onChange={(event) => setDetail("county", event.target.value)} /></label>
+                  <label className="field"><span>Region</span><input value={details.region} placeholder="North Houston" onChange={(event) => setDetail("region", event.target.value)} /></label>
                   <label className="field"><span>ZIP codes</span><input value={details.zips} placeholder="77354, 77355" onChange={(event) => setDetail("zips", event.target.value)} /></label>
-                  <label className="field"><span>Member count</span><input value={details.memberCount} inputMode="numeric" onChange={(event) => setDetail("memberCount", event.target.value)} /></label>
-                  <label className="field"><span>Business category</span><input value={details.category} onChange={(event) => setDetail("category", event.target.value)} /></label>
-                  <label className="field"><span>Community / audience</span><input value={details.audience} onChange={(event) => setDetail("audience", event.target.value)} /></label>
+                  <label className="field"><span>Member count</span><input value={details.memberCount} inputMode="numeric" placeholder="1200" onChange={(event) => setDetail("memberCount", event.target.value)} /></label>
+                  <label className="field"><span>Business category</span><input value={details.category} placeholder="Handmade goods" onChange={(event) => setDetail("category", event.target.value)} /></label>
+                  <label className="field"><span>Community / audience</span><input value={details.audience} placeholder="Local makers" onChange={(event) => setDetail("audience", event.target.value)} /></label>
                 </div>
               ) : null}
 
               {step === 3 ? (
-                <div className="form-grid two">
-                  <label className="field"><span>Promotion allowed</span>
-                    <select value={details.promotion} onChange={(event) => setDetail("promotion", event.target.value)}>
-                      <option value="">Unknown</option>
-                      <option value="yes">Yes</option>
-                      <option value="conditional">Conditional</option>
-                      <option value="no">No</option>
-                    </select>
-                  </label>
-                  <label className="field"><span>Allowed posting days</span><input value={details.postingDays} placeholder="Monday, Wednesday" onChange={(event) => setDetail("postingDays", event.target.value)} /></label>
-                  <label className="field"><span>Posting frequency</span><input value={details.postingFrequency} onChange={(event) => setDetail("postingFrequency", event.target.value)} /></label>
-                  <label className="field"><span>Approval required</span>
-                    <select value={details.approvalRequired} onChange={(event) => setDetail("approvalRequired", event.target.value)}>
-                      <option value="">Unknown</option>
-                      <option value="yes">Yes</option>
-                      <option value="no">No</option>
-                    </select>
-                  </label>
-                  <label className="field"><span>Privacy</span>
-                    <select value={details.privacy} onChange={(event) => setDetail("privacy", event.target.value)}>
-                      <option value="">Unknown</option>
-                      <option value="public">Public</option>
-                      <option value="private">Private</option>
-                    </select>
-                  </label>
-                  <label className="field span-2"><span>Rules summary</span><textarea value={details.rules} onChange={(event) => setDetail("rules", event.target.value)} /></label>
-                  <label className="field span-2"><span>Research notes</span><textarea value={details.notes} onChange={(event) => setDetail("notes", event.target.value)} /></label>
+                <div className="add-group-rules">
+                  <ChoiceRow label="Promotion allowed" value={details.promotion} options={[["", "Unknown"], ["yes", "Yes"], ["conditional", "Conditional"], ["no", "No"]]} onChange={(value) => setDetail("promotion", value)} />
+                  <DayChips value={details.postingDays} onChange={(value) => setDetail("postingDays", value)} />
+                  <ChoiceRow label="Posting frequency" value={FREQUENCIES.includes(details.postingFrequency) ? details.postingFrequency : ""} options={[["", "Unknown"], ...FREQUENCIES.map((item) => [item, item] as [string, string])]} onChange={(value) => setDetail("postingFrequency", value)} />
+                  {details.postingFrequency && !FREQUENCIES.includes(details.postingFrequency) ? <label className="field"><span>Posting frequency</span><input value={details.postingFrequency} onChange={(event) => setDetail("postingFrequency", event.target.value)} /></label> : null}
+                  <ChoiceRow label="Approval required" value={details.approvalRequired} options={[["", "Unknown"], ["yes", "Yes"], ["no", "No"]]} onChange={(value) => setDetail("approvalRequired", value)} />
+                  <ChoiceRow label="Privacy" value={details.privacy} options={[["", "Unknown"], ["public", "Public"], ["private", "Private"]]} onChange={(value) => setDetail("privacy", value)} />
+                  <label className="field"><span>Rules summary</span><textarea value={details.rules} placeholder="What the group allows" onChange={(event) => setDetail("rules", event.target.value)} /></label>
+                  <label className="field"><span>Research notes</span><textarea value={details.notes} placeholder="Anything a reviewer should know" onChange={(event) => setDetail("notes", event.target.value)} /></label>
                 </div>
               ) : null}
 
@@ -403,7 +411,8 @@ export function AddGroupForm() {
                   <ReviewArt />
                   <dl>
                     <div><dt>Group</dt><dd>{name || "—"}</dd></div>
-                    <div><dt>Towns</dt><dd>{towns.map((town) => town.trim()).filter(Boolean).join(" · ") || "—"}</dd></div>
+                    <div><dt>Towns</dt><dd>{selectedTowns.join(" · ") || "—"}</dd></div>
+                    <div><dt>Coverage</dt><dd>{originTown ? `Within ${coverage} miles of ${originTown}` : "Not added yet"}</dd></div>
                     <div><dt>Link</dt><dd>{url || "—"}</dd></div>
                     <div><dt>Area</dt><dd>{[details.county, details.region, details.zips].filter(Boolean).join(" · ") || "Not added yet"}</dd></div>
                     <div><dt>Posting</dt><dd>{[details.postingDays, details.postingFrequency].filter(Boolean).join(" · ") || "Not added yet"}</dd></div>
@@ -413,9 +422,10 @@ export function AddGroupForm() {
               ) : null}
 
               {error ? <p className="error" role="alert">{error}</p> : null}
+              </div>
               <div className="add-group-actions">
                 {step > 0 ? <button type="button" className="btn ghost" onClick={() => { setError(null); setStep((current) => current - 1); }}>Back</button> : null}
-                <button className="btn primary" disabled={pending}>{step === STEPS.length - 1 ? (pending ? "Adding…" : "Add group") : "Continue"}</button>
+                <button className="btn primary" disabled={pending || (step === 0 && (reading || Boolean(duplicate)))}>{step === STEPS.length - 1 ? (pending ? "Adding…" : "Add group") : "Continue"}</button>
               </div>
             </form>
           ) : null}
@@ -426,21 +436,38 @@ export function AddGroupForm() {
 }
 
 function TownFields({ towns, onChange }: { towns: string[]; onChange: (towns: string[]) => void }) {
+  const selected = towns.map((town) => town.trim()).filter(Boolean);
   return (
     <div className="town-list">
-      {towns.map((town, index) => (
-        <div className="town-row" key={index}>
-          <TownSearch
-            label={index === 0 ? "Town" : `Town ${index + 1}`}
-            value={town}
-            required={index === 0}
-            placeholder={index === 0 ? "Search a town" : "Search another town"}
-            onChange={(value) => onChange(towns.map((item, itemIndex) => itemIndex === index ? value : item))}
-          />
-          {towns.length > 1 ? <button type="button" className="btn ghost" onClick={() => onChange(towns.filter((_, itemIndex) => itemIndex !== index))}>Remove</button> : null}
+      {selected.length ? (
+        <div className="groups-nearby-list">
+          {selected.map((town) => (
+            <button key={town} type="button" className="groups-nearby-chip on" onClick={() => {
+              const next = towns.filter((item) => item.trim() && item.trim() !== town);
+              onChange(next.length ? next : [""]);
+            }}>
+              {town}
+              <span>Remove</span>
+            </button>
+          ))}
         </div>
+      ) : null}
+      {towns.map((town, index) => (
+        town.trim() ? null : (
+          <div className="town-row" key={index}>
+            <TownSearch
+              label={selected.length ? "Add a town" : "Town"}
+              value={town}
+              required={selected.length === 0}
+              placeholder={selected.length ? "Search another town" : "Search a town"}
+              onChange={(value) => onChange(towns.map((item, itemIndex) => itemIndex === index ? value : item))}
+            />
+          </div>
+        )
       ))}
-      {towns.length < 12 ? <button type="button" className="btn ghost" onClick={() => onChange([...towns, ""])}>Add another town</button> : null}
+      {selected.length > 0 && selected.length < 12 && towns.every((town) => town.trim()) ? (
+        <button type="button" className="btn ghost" onClick={() => onChange([...towns.filter((town) => town.trim()), ""])}>Add another town</button>
+      ) : null}
     </div>
   );
 }

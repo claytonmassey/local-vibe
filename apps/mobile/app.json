@@ -26,7 +26,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.posternia.planner",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryUsageDescription": "Posternia uses your photos so you can attach an image to a post."
       }
     },
     "android": {
@@ -53,7 +54,13 @@
           "color": "#111111"
         }
       ],
-      "expo-updates"
+      "expo-updates",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Posternia uses your photos so you can attach an image to a post."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

@@ -55,16 +55,62 @@ export function composeDraft(input: DraftInput): DraftOutput {
       input.contact?.trim() ? `How to reach them: ${input.contact.trim()}` : "",
     ].filter(Boolean),
     "",
-    ownWords ? `Notes from you:\n${points.join("\n")}` : input.themePrompt,
-    "",
-    input.groupName ? `Written for ${input.groupName}.` : "No group was selected.",
-    input.conditions ? `Group conditions: ${input.conditions}` : "Confirm the group rules before posting.",
+    ownWords ? points.join("\n") : input.themePrompt,
   ];
 
   return {
     title: `${input.themeName} · ${input.businessName}`,
-    body: lines.join("\n"),
+    body: lines.join("\n").trim(),
     reminders,
+  };
+}
+
+export function cleanPostBody(body: string) {
+  const kept = body.replace(/\r\n/g, "\n").split("\n").filter((line) => {
+    const text = line.trim();
+    if (!text) return true;
+    if (/^notes from you:\s*$/i.test(text)) return false;
+    if (/^written for .+\.\s*$/i.test(text)) return false;
+    if (/^no group was selected\.\s*$/i.test(text)) return false;
+    if (/^group conditions:\s*/i.test(text)) return false;
+    if (/^confirm the group rules before posting\.\s*$/i.test(text)) return false;
+    return true;
+  });
+  return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+export type RuleCheckInput = {
+  promotionStatus: string;
+  ruleSummary: string;
+  conditions?: string | null;
+};
+
+export type RuleCheck = {
+  allowed: boolean;
+  summary: string;
+  issues: string[];
+};
+
+export function checkPostAgainstRules(body: string, rules: RuleCheckInput): RuleCheck {
+  const text = body.toLowerCase();
+  const recorded = `${rules.ruleSummary} ${rules.conditions ?? ""}`.toLowerCase();
+  const issues: string[] = [];
+  if (rules.promotionStatus === "not_allowed" || /personal items only|business promotion is not allowed|promotions? (?:are|is) not allowed/.test(recorded)) {
+    issues.push("This group does not allow business promotion.");
+  }
+  if (/(?:no|not|forbid|without|removed).{0,48}(?:link|url)|booking links?|direct booking/.test(recorded) && /https?:\/\/|www\./.test(text)) {
+    issues.push("This group does not allow links in the post.");
+  }
+  if (/price lists?|no prices|prices are removed|do not (?:post|include) prices/.test(recorded) && /\$\s*\d|\bprice list\b|\bprices?\b/.test(text)) {
+    issues.push("This group does not allow prices in the post.");
+  }
+  if (/value-first/.test(recorded) && /(?:book now|call now|limited time|%\s*off|discount)/.test(text)) {
+    issues.push("This group asks for value-first posts, and this draft reads like a direct sales pitch.");
+  }
+  return {
+    allowed: issues.length === 0,
+    summary: issues.length ? "This post does not follow the recorded group rules." : "This post matches the recorded group rules.",
+    issues,
   };
 }
 

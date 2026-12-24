@@ -460,11 +460,13 @@ function buildPlan(today: string): { planItems: PlanItem[]; drafts: Draft[] } {
       businessId: "biz_sara",
       planItemId: focus.id,
       groupId: focus.kind === "verified" ? focus.groupId : null,
+      date: today,
       title: composed.title,
       body: composed.body,
       reminders: composed.reminders,
       revision: 1,
       createdAt: `${today}T15:00:00.000Z`,
+      updatedAt: `${today}T15:00:00.000Z`,
     },
   ];
   return { planItems, drafts };

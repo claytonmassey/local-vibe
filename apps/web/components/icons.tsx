@@ -180,6 +180,14 @@ export function IconSearch(props: IconProps) {
   );
 }
 
+export function IconFilter(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4.5 7h15M7.5 12h9M10 17h4" />
+    </Svg>
+  );
+}
+
 export function IconPlus(props: IconProps) {
   return (
     <Svg {...props}>

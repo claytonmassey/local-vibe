@@ -9,4 +9,5 @@ export * from "./reminders";
 export * from "./posting";
 export * from "./locations";
 export * from "./distance";
+export * from "./towns";
 export * from "./import";

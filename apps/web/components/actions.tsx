@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PlanItemDto } from "@marketmap/contracts";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ChoiceRow, CoverageTowns, DayChips, FREQUENCIES } from "@/components/group-fields";
 import { TownSearch } from "@/components/town-search";
 import { IconCheck, IconPlus } from "@/components/icons";
 
@@ -487,30 +488,12 @@ function GroupDetailFields({ value, onChange }: { value: GroupDetailsValue; onCh
       <label className="field"><span>Member count</span><input value={value.memberCount} inputMode="numeric" onChange={(event) => set("memberCount", event.target.value)} /></label>
       <label className="field"><span>Business category</span><input value={value.category} onChange={(event) => set("category", event.target.value)} /></label>
       <label className="field"><span>Community / audience</span><input value={value.audience} onChange={(event) => set("audience", event.target.value)} /></label>
-      <label className="field"><span>Promotion allowed</span>
-        <select value={value.promotion} onChange={(event) => set("promotion", event.target.value)}>
-          <option value="">Unknown</option>
-          <option value="yes">Yes</option>
-          <option value="conditional">Conditional</option>
-          <option value="no">No</option>
-        </select>
-      </label>
-      <label className="field"><span>Allowed posting days</span><input value={value.postingDays} onChange={(event) => set("postingDays", event.target.value)} placeholder="Monday, Wednesday" /></label>
-      <label className="field"><span>Posting frequency</span><input value={value.postingFrequency} onChange={(event) => set("postingFrequency", event.target.value)} /></label>
-      <label className="field"><span>Approval required</span>
-        <select value={value.approvalRequired} onChange={(event) => set("approvalRequired", event.target.value)}>
-          <option value="">Unknown</option>
-          <option value="yes">Yes</option>
-          <option value="no">No</option>
-        </select>
-      </label>
-      <label className="field"><span>Privacy</span>
-        <select value={value.privacy} onChange={(event) => set("privacy", event.target.value)}>
-          <option value="">Unknown</option>
-          <option value="public">Public</option>
-          <option value="private">Private</option>
-        </select>
-      </label>
+      <ChoiceRow label="Promotion allowed" value={value.promotion} options={[["", "Unknown"], ["yes", "Yes"], ["conditional", "Conditional"], ["no", "No"]]} onChange={(next) => set("promotion", next)} />
+      <DayChips value={value.postingDays} onChange={(next) => set("postingDays", next)} />
+      <ChoiceRow label="Posting frequency" value={FREQUENCIES.includes(value.postingFrequency) ? value.postingFrequency : ""} options={[["", "Unknown"], ...FREQUENCIES.map((item) => [item, item] as [string, string])]} onChange={(next) => set("postingFrequency", next)} />
+      <label className="field"><span>Posting frequency details</span><input value={value.postingFrequency} onChange={(event) => set("postingFrequency", event.target.value)} placeholder="Daily or special days" /></label>
+      <ChoiceRow label="Approval required" value={value.approvalRequired} options={[["", "Unknown"], ["yes", "Yes"], ["no", "No"]]} onChange={(next) => set("approvalRequired", next)} />
+      <ChoiceRow label="Privacy" value={value.privacy} options={[["", "Unknown"], ["public", "Public"], ["private", "Private"]]} onChange={(next) => set("privacy", next)} />
       <label className="field"><span>Rules summary</span><textarea value={value.rules} onChange={(event) => set("rules", event.target.value)} /></label>
       <label className="field"><span>Research notes</span><textarea value={value.notes} onChange={(event) => set("notes", event.target.value)} /></label>
     </>
@@ -533,6 +516,7 @@ export function GroupDetailsForm({
   const router = useRouter();
   const [groupName, setGroupName] = useState(name);
   const [towns, setTowns] = useState(cities?.length ? cities : [city]);
+  const [coverage, setCoverage] = useState("15");
   const [value, setValue] = useState(details);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -565,6 +549,12 @@ export function GroupDetailsForm({
         ))}
         {towns.length < 12 ? <button type="button" className="btn ghost" onClick={() => setTowns([...towns, ""])}>Add another town</button> : null}
       </div>
+      <CoverageTowns
+        towns={towns}
+        coverage={coverage}
+        onCoverage={setCoverage}
+        onAddTown={(town) => setTowns((current) => [...current.filter((item) => item.trim()), town])}
+      />
       <GroupDetailFields value={value} onChange={setValue} />
       <button className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save group details"}</button>
       {error ? <p className="error" role="alert">{error}</p> : null}

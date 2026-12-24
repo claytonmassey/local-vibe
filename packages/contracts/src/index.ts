@@ -70,6 +70,10 @@ export const patchDraftBody = z.object({
   revision: z.number().int().nonnegative(),
 });
 
+export const draftImageBody = z.object({
+  image: z.string().min(32).max(8_000_000),
+});
+
 export const favoriteBody = z.object({ groupId: z.string().min(1) });
 
 export const postingScheduleBody = z.object({

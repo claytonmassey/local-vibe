@@ -41,7 +41,14 @@ export function Shell({
   const items = staff ? [...links.slice(0, 5), approvals, ...links.slice(5)] : links;
 
   useEffect(() => {
-    if (localStorage.getItem("pl_nav") === "closed") setOpen(false);
+    const narrow = window.matchMedia("(max-width: 720px)");
+    const apply = () => {
+      if (narrow.matches) setOpen(false);
+      else setOpen(localStorage.getItem("pl_nav") !== "closed");
+    };
+    apply();
+    narrow.addEventListener("change", apply);
+    return () => narrow.removeEventListener("change", apply);
   }, []);
 
   function toggle() {

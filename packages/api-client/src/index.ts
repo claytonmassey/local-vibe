@@ -31,7 +31,9 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const token = options.getToken ? await options.getToken() : null;
     const headers = new Headers(init.headers);
-    if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
+    if (init.body && !headers.has("content-type") && !(typeof FormData !== "undefined" && init.body instanceof FormData)) {
+      headers.set("content-type", "application/json");
+    }
     if (token) headers.set("authorization", `Bearer ${token}`);
     const response = await fetch(`${base}${path}`, { ...init, headers });
     if (response.status === 204) return undefined as T;
@@ -80,7 +82,7 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
       const suffix = params.toString();
-      return request<{ items: GroupCardDto[]; added: GroupCardDto[]; total: number; filterOptions: { cities: string[]; categories: string[]; audiences: string[] } }>(`/api/v1/editions/founding/groups${suffix ? `?${suffix}` : ""}`);
+      return request<{ items: GroupCardDto[]; added: GroupCardDto[]; total: number; nearby?: Array<{ town: string; miles: number; count: number }>; originTown?: string; radiusMiles?: number | null; filterOptions: { cities: string[]; categories: string[]; audiences: string[] } }>(`/api/v1/editions/founding/groups${suffix ? `?${suffix}` : ""}`);
     },
     submitGroup: (body: {
       name: string;
@@ -121,6 +123,7 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
         image: string | null;
         version: string;
         reach: "group" | "login" | "unreachable" | "missing" | "rejected" | "blocked";
+        existing: { id: string; name: string; listingStatus: string; message: string } | null;
       }>("/api/v1/groups/preview", { method: "POST", body: JSON.stringify({ url }) }),
     group: (id: string) => request<GroupDetailDto>(`/api/v1/groups/${id}`),
     opportunities: (date: string) => request<{ items: OpportunityDto[] }>(`/api/v1/opportunities?date=${date}`),
@@ -146,7 +149,7 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
     patchPlanItem: (id: string, body: { revision: number; status?: "planned" | "done"; notes?: string; date?: string; acknowledgeConditions?: boolean }) =>
       request<PlanItemDto>(`/api/v1/plan-items/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
     generateDraft: (body: { date: string; talkingPoints?: string; tone: string; groupId?: string; planItemId?: string }) =>
-      request<{ id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null }>("/api/v1/drafts/generate", {
+      request<{ id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null; date?: string | null }>("/api/v1/drafts/generate", {
         method: "POST",
         body: JSON.stringify(body),
       }),
@@ -154,8 +157,29 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       request<{ id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName: string | null } | null>(
         `/api/v1/drafts${date ? `?date=${date}` : ""}`,
       ),
+    draftsForDate: (date: string) =>
+      request<{ items: Array<{ id: string; title: string; body: string; reminders: string[]; revision: number; groupId: string | null; groupUrl: string | null; groupName: string | null; date: string; version: number; imageUrl: string | null; createdAt: string; updatedAt: string; rules: { id: string; name: string; ruleSummary: string; statusLabel: string; promotionStatus: string; postingLabel: string; postingFrequency: string; conditions: string; approvalRequired: boolean | null } | null; moderation: { allowed: boolean; summary: string; issues: string[]; source: "agent" | "rules" } | null }> }>(
+        `/api/v1/drafts/day?date=${encodeURIComponent(date)}`,
+      ),
+    draftGroups: (date: string) =>
+      request<{ items: Array<{ id: string; name: string; ruleSummary: string; statusLabel: string; promotionStatus: string; postingLabel: string; postingFrequency: string; conditions: string; approvalRequired: boolean | null }> }>(
+        `/api/v1/drafts/groups?date=${encodeURIComponent(date)}`,
+      ),
     saveDraft: (id: string, body: { body: string; revision: number }) =>
-      request<{ id: string; body: string; revision: number }>(`/api/v1/drafts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+      request<{ id: string; body: string; revision: number; updatedAt?: string; moderation: { allowed: boolean; summary: string; issues: string[]; source: "agent" | "rules" } | null }>(`/api/v1/drafts/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    moderateDraft: (id: string) =>
+      request<{ id: string; moderation: { allowed: boolean; summary: string; issues: string[]; source: "agent" | "rules" } | null }>(`/api/v1/drafts/${id}/moderate`, { method: "POST" }),
+    saveDraftImage: (id: string, image: string) =>
+      request<{ id: string; imageUrl: string | null }>(`/api/v1/drafts/${id}/image`, { method: "POST", body: JSON.stringify({ image }) }),
+    saveDraftImageFile: (id: string, file: Blob, filename = "post.jpg") => {
+      const body = new FormData();
+      body.append("file", file, filename);
+      return request<{ id: string; imageUrl: string | null }>(`/api/v1/drafts/${id}/image`, { method: "POST", body });
+    },
+    clearDraftImage: (id: string) =>
+      request<{ id: string; imageUrl: string | null }>(`/api/v1/drafts/${id}/image`, { method: "DELETE" }),
+    deleteDraft: (id: string) =>
+      request<{ id: string; deleted: boolean }>(`/api/v1/drafts/${id}`, { method: "DELETE" }),
     favorite: (groupId: string) => request<{ favorite: boolean }>("/api/v1/favorites", { method: "POST", body: JSON.stringify({ groupId }) }),
     unfavorite: (groupId: string) => request<void>(`/api/v1/favorites/${groupId}`, { method: "DELETE" }),
     checkout: (offerId: string) => request<{ order: OrderDto; url: string }>("/api/v1/checkout", { method: "POST", body: JSON.stringify({ offerId }) }),

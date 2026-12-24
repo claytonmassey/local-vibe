@@ -1,66 +1,156 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FavoriteButton } from "@/components/actions";
-import { GroupCard } from "@/components/group-card";
-import { IconGear } from "@/components/icons";
+import { civilToday, civilWeekday, dateForWeekday, themeForDate } from "@marketmap/domain";
+import { AddGroupForm } from "@/components/add-group";
+import { DraftPostButton, PostsButton } from "@/components/draft-post-modal";
+import { GroupDirectoryRow, placeLabel } from "@/components/group-directory";
 import { GroupActiveFilters, GroupDaySwitch, GroupsToolbar } from "@/components/groups-search";
-import { members } from "@/components/ui";
+import { groupsHref } from "@/lib/groups-href";
+import { IconPin } from "@/components/icons";
 import { currentActor } from "@/lib/current";
-import { listGroups } from "@/lib/services";
+import { listGroupsForActor } from "@/lib/services";
 
 export const metadata = { title: "Groups" };
+
+const PAGE_SIZE = 6;
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export default async function GroupsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const query = await searchParams;
   const actor = await currentActor();
   if (!actor) redirect("/login");
-  const result = listGroups(actor, query);
-  const dayName = query.day != null && query.day !== "" ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][Number(query.day)] : "";
-  const filtered = Boolean(query.q || query.city || query.category || query.audience || query.status || query.membership || query.day || query.chip);
+  const result = await listGroupsForActor(actor, query);
+  const dayName = query.day != null && query.day !== "" ? DAYS[Number(query.day)] : "";
+  const filtered = Boolean(query.q || query.city || query.radius || query.category || query.audience || query.status || query.membership || query.day || query.chip);
+  const rows = [...result.added, ...result.items];
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const page = Math.min(pageCount, Math.max(1, Number(query.page) || 1));
+  const start = (page - 1) * PAGE_SIZE;
+  const visible = rows.slice(start, start + PAGE_SIZE);
+  const town = query.city || actor.business?.town || "";
+  const radius = query.radius || (query.city ? "25" : "any");
+  const place = placeLabel(town || "Your town");
+  const radiusCopy = radius === "any" ? "" : `within ${result.radiusMiles ?? radius} mi`;
+  const demo = rows.some((group) => group.fixture);
+  const selectedDay = query.day != null && query.day !== "" ? Number(query.day) : null;
+  const today = civilToday(actor.business?.timeZone || "America/Chicago");
+  const artDay = selectedDay != null && selectedDay >= 0 && selectedDay <= 6
+    ? selectedDay
+    : civilWeekday(today);
+  const draftDate = dateForWeekday(today, artDay);
+  const draftTheme = themeForDate(draftDate);
+
   return (
     <div className="groups-page">
-      <div className="groups-head">
-        <div>
-          <p className="eyebrow">Facebook groups</p>
-          <h1 className="display" style={{ fontSize: "clamp(36px, 5vw, 52px)" }}>Groups</h1>
+      <div className="groups-hero">
+        <div className="groups-hero-copy">
+          <div className="groups-title-row">
+            <h1>Groups</h1>
+            <span className="groups-count-badge">{result.total}</span>
+          </div>
+          <p className="groups-place"><IconPin size={16} />{place}{radiusCopy ? ` · ${radiusCopy}` : ""}</p>
         </div>
-        <GroupsToolbar filters={query} filterOptions={result.filterOptions} />
+        <div className="groups-art">
+          <img src={`/days/groups-${artDay}.jpg`} alt="" />
+        </div>
+        <div className="groups-hero-actions">
+          <PostsButton
+            date={draftDate}
+            businessName={actor.business?.name || "Your business"}
+            hasBusiness={Boolean(actor.business)}
+          />
+          <DraftPostButton
+            date={draftDate}
+            themeName={draftTheme.name}
+            tone={actor.business?.tone || "Friendly"}
+            businessName={actor.business?.name || "Your business"}
+            hasBusiness={Boolean(actor.business)}
+            autoOpen={query.draft === "1"}
+          />
+          <AddGroupForm label="+ Add group" />
+        </div>
       </div>
-      <GroupDaySwitch filters={query} />
+
+      <div className="groups-toolbar">
+        <GroupsToolbar filters={query} filterOptions={result.filterOptions} defaultTown={town} />
+        <GroupDaySwitch filters={query} />
+      </div>
       <GroupActiveFilters filters={query} />
+      {result.nearby.length ? (
+        <div className="groups-nearby">
+          <p className="meta">Nearby towns</p>
+          <div className="groups-nearby-list">
+            {result.nearby.map((item) => (
+              <Link
+                key={item.town}
+                className={query.city && query.city.toLowerCase().includes(item.town.toLowerCase()) ? "groups-nearby-chip on" : "groups-nearby-chip"}
+                href={groupsHref({ ...query, city: item.town, radius: query.radius || "25" })}
+              >
+                {item.town}
+                <span>{item.miles.toFixed(1)} mi · {item.count}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {!result.entitled ? <p className="notice info">The directory below is the fixture preview. The downloadable files still unlock at checkout. <Link href="/library">Library</Link></p> : null}
-      <div className="groups-count">
-        <p className="meta">{result.total} {result.total === 1 ? "group" : "groups"}{dayName ? ` posting ${dayName}` : filtered ? " matching this search" : ""}</p>
-        {filtered ? <Link className="btn quiet" href="/groups">Clear</Link> : null}
-      </div>
-      {result.items.length === 0 && result.added.length === 0 ? <div className="empty"><h2>No groups match</h2><p>Try another name, town, or filter.</p></div> : (
-        <div className="group-grid">
-          {result.added.map((group) => (
-            <GroupCard key={group.id} id={group.id} name={group.name} meta={`${group.locationLabel} · Waiting for approval`} summary={group.ruleSummary} status="unknown" statusLabel="Waiting for review" href={`/groups/${group.id}`} external={group.url} fixture={group.fixture} note={group.favorite ? (group.schedule ? `You can post ${group.schedule.daysLabel} · ${group.schedule.timeLabel}` : "Set posting times after you join") : null}>
-              <FavoriteButton groupId={group.id} favorite={group.favorite} primary />
-              <Link className="btn ghost" href={`/groups/${group.id}/settings`}><IconGear size={16} />Settings</Link>
-            </GroupCard>
-          ))}
-          {result.items.map((group) => (
-            <GroupCard
-              key={group.id}
-              id={group.id}
-              name={group.name}
-              meta={`${group.locationLabel} · ${group.distanceLabel} · ${members(group.memberCount)}${group.favorite ? " · Joined" : ""}`}
-              summary={group.ruleSummary}
-              status={group.promotionStatus}
-              statusLabel={group.statusLabel}
-              href={`/groups/${group.id}`}
-              external={group.url}
-              fixture={group.fixture}
-              note={group.schedule ? `You can post ${group.schedule.daysLabel} · ${group.schedule.timeLabel}` : null}
-            >
-              <FavoriteButton groupId={group.id} favorite={group.favorite} primary />
-              <Link className="btn ghost" href={`/groups/${group.id}/settings`}><IconGear size={16} />Settings</Link>
-            </GroupCard>
+      {filtered ? (
+        <div className="groups-count">
+          <p className="meta">{result.total} {result.total === 1 ? "group" : "groups"}{dayName ? ` posting ${dayName}` : " matching this search"}</p>
+          <Link className="btn quiet" href="/groups">Clear</Link>
+        </div>
+      ) : dayName ? (
+        <p className="meta">{result.total} {result.total === 1 ? "group" : "groups"} on {dayName}</p>
+      ) : null}
+
+      {rows.length === 0 ? <div className="empty"><h2>No groups match</h2><p>Try another name, town, or filter.</p></div> : (
+        <div className="group-table">
+          <div className="group-table-head">
+            <span>Facebook group</span>
+            <span>Members</span>
+            <span>Business posts</span>
+            <span>Posting schedule</span>
+            <span />
+          </div>
+          {visible.map((group) => (
+            <GroupDirectoryRow key={group.id} group={group} pending={result.added.some((item) => item.id === group.id)} />
           ))}
         </div>
       )}
+
+      {rows.length > 0 ? (
+        <div className="groups-pager">
+          <p className="meta">
+            {start + 1}–{Math.min(start + PAGE_SIZE, rows.length)} of {rows.length} {rows.length === 1 ? "group" : "groups"}
+            {demo ? " · Demo data" : ""}
+          </p>
+          {pageCount > 1 ? (
+            <nav className="groups-pages" aria-label="Group pages">
+              <Link className={page === 1 ? "groups-page-btn disabled" : "groups-page-btn"} href={pageHref(query, page - 1)} aria-disabled={page === 1}>‹</Link>
+              {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
+                <Link key={number} className={number === page ? "groups-page-btn on" : "groups-page-btn"} href={pageHref(query, number)}>{number}</Link>
+              ))}
+              <Link className={page === pageCount ? "groups-page-btn disabled" : "groups-page-btn"} href={pageHref(query, page + 1)} aria-disabled={page === pageCount}>›</Link>
+            </nav>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
+}
+
+function pageHref(query: Record<string, string | undefined>, page: number) {
+  const href = groupsHref({
+    q: query.q,
+    city: query.city,
+    radius: query.radius,
+    category: query.category,
+    audience: query.audience,
+    status: query.status,
+    membership: query.membership,
+    day: query.day,
+    chip: query.chip,
+  });
+  if (page <= 1) return href;
+  return href.includes("?") ? `${href}&page=${page}` : `${href}?page=${page}`;
 }

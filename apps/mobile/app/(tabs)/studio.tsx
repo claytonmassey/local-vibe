@@ -2,12 +2,13 @@ import { useCallback, useRef, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { civilToday, themeForDate } from "@marketmap/domain";
-import { Text, View } from "react-native";
+import { civilToday, cleanPostBody, themeForDate } from "@marketmap/domain";
+import { Alert, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "@/lib/api";
 import { Button, Card, Chip, colors, Field, PageScroll, Screen, SkeletonScreen, Title } from "@/components/ui";
 import { useSession } from "@/lib/session";
+import { FacebookPreview } from "@/components/draft-post-modal";
 
 type Draft = { id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null };
 
@@ -29,6 +30,8 @@ export default function StudioScreen() {
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
   const [ready, setReady] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [editing, setEditing] = useState(false);
   const loadId = useRef(0);
 
   const load = useCallback(() => {
@@ -42,7 +45,7 @@ export default function StudioScreen() {
     api.latestDraft(date).then((found) => {
       if (!found) return;
       setDraft(found);
-      setBody(found.body);
+      setBody(cleanPostBody(found.body));
     }).catch(() => undefined).finally(finish);
   }, [date]);
 
@@ -56,7 +59,9 @@ export default function StudioScreen() {
     try {
       const next = await api.generateDraft({ date, tone, talkingPoints: points, groupId: groupId || undefined });
       setDraft(next);
-      setBody(next.body);
+      setBody(cleanPostBody(next.body));
+      setReviewing(true);
+      setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The draft could not be written. Your notes are still above.");
     } finally {
@@ -65,18 +70,52 @@ export default function StudioScreen() {
   }
 
   async function save() {
-    if (!draft) return;
+    if (!draft) return false;
     setPending(true);
     setError(null);
     try {
       const next = await api.saveDraft(draft.id, { body, revision: draft.revision });
       setDraft({ ...draft, body: next.body, revision: next.revision });
       setSaved(true);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed. Your text is still in the box.");
+      return false;
     } finally {
       setPending(false);
     }
+  }
+
+  async function approve() {
+    if (!draft) return;
+    if (body !== draft.body && !(await save())) return;
+    setReviewing(false);
+    setEditing(false);
+  }
+
+  async function remove() {
+    if (!draft) return;
+    setPending(true);
+    setError(null);
+    try {
+      await api.deleteDraft(draft.id);
+      setDraft(null);
+      setBody("");
+      setReviewing(false);
+      setEditing(false);
+      setSaved(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The post could not be removed.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function confirmRemove() {
+    Alert.alert("Remove this post?", "This post will be deleted.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: () => { void remove(); } },
+    ]);
   }
 
   return (
@@ -106,23 +145,28 @@ export default function StudioScreen() {
             </View>
             <Field label="Talking points" value={points} onChangeText={setPoints} multiline placeholder="A detail you want included." />
             <Text style={{ color: colors.muted, lineHeight: 20 }}>Optional. Leave this blank and no testimonial or offer will be invented.</Text>
-            <Button label={pending ? "Writing the post…" : "Write the post"} disabled={pending || !me?.business} onPress={write} />
+            <Button label={pending ? "Creating the post…" : "Create post"} disabled={pending || !me?.business} onPress={write} />
             {error ? <Text style={{ color: colors.clay }}>{error}</Text> : null}
           </Card>
           <Card>
-            <Text style={{ color: colors.olive, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", fontSize: 12 }}>Draft</Text>
-            {draft ? (
+            <Text style={{ color: colors.olive, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", fontSize: 12 }}>{reviewing ? "Review post" : "Draft"}</Text>
+            {draft && reviewing ? (
+              <>
+                <Text>Approve this post, edit it, or remove it.</Text>
+                <FacebookPreview businessName={me?.business?.name || "Your business"} groupName={draft.groupName ?? null} body={body} imageSrc={null} />
+                {editing ? <Field value={body} onChangeText={(value) => { setBody(value); setSaved(false); }} multiline style={{ minHeight: 160 }} /> : null}
+                <Button label="Approve" disabled={pending} onPress={() => { void approve(); }} />
+                <Button label="Edit" kind="ghost" disabled={pending} onPress={() => setEditing(true)} />
+                <Button label="Remove" kind="ghost" disabled={pending} onPress={confirmRemove} />
+              </>
+            ) : draft ? (
               <>
                 {draft.groupName ? <Text style={{ color: colors.muted }}>{draft.groupName}</Text> : null}
                 <Field value={body} onChangeText={(value) => { setBody(value); setSaved(false); }} multiline style={{ minHeight: 160 }} />
                 <Button label={saved ? "Saved" : "Save draft"} kind="ghost" disabled={pending} onPress={save} />
                 <Button label="Copy draft" kind="ghost" onPress={() => Clipboard.setStringAsync(body)} />
                 {draft.groupUrl ? <Button label="Open group" kind="ghost" onPress={() => Linking.openURL(draft.groupUrl!)} /> : null}
-                {draft.reminders.length ? (
-                  <View style={{ gap: 4 }}>
-                    {draft.reminders.map((item) => <Text key={item} style={{ color: colors.muted, lineHeight: 20 }}>{item}</Text>)}
-                  </View>
-                ) : null}
+                <Button label="Remove post" kind="ghost" disabled={pending} onPress={confirmRemove} />
               </>
             ) : <Text style={{ color: colors.muted }}>Nothing drafted yet.</Text>}
           </Card>

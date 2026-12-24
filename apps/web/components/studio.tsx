@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { cleanPostBody } from "@marketmap/domain";
 import { CopyButton } from "./actions";
+import { FacebookPreview } from "./draft-post-modal";
 
 type GroupOption = { id: string; name: string };
-type Draft = { id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null; writer?: "agent" | "template" };
+type Draft = { id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null; writer?: "agent" | "template"; imageUrl?: string | null };
 
 export function Studio({
   date,
@@ -15,6 +17,7 @@ export function Studio({
   initialGroupId,
   planItemId,
   initial,
+  businessName,
 }: {
   date: string;
   themeName: string;
@@ -24,12 +27,15 @@ export function Studio({
   initialGroupId?: string;
   planItemId?: string;
   initial: Draft | null;
+  businessName: string;
 }) {
   const [draft, setDraft] = useState<Draft | null>(initial);
-  const [body, setBody] = useState(initial?.body ?? "");
+  const [body, setBody] = useState(cleanPostBody(initial?.body ?? ""));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   async function generate(form: FormData) {
     setPending(true);
@@ -50,7 +56,9 @@ export function Studio({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error?.message || "The draft could not be written.");
       setDraft(data);
-      setBody(data.body);
+      setBody(cleanPostBody(data.body));
+      setReviewing(true);
+      setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Try again.");
     } finally {
@@ -59,7 +67,7 @@ export function Studio({
   }
 
   async function save() {
-    if (!draft) return;
+    if (!draft) return false;
     setPending(true);
     setError(null);
     try {
@@ -72,8 +80,38 @@ export function Studio({
       if (!response.ok) throw new Error(data.error?.message || "Save failed. Your text is still in the box.");
       setDraft({ ...draft, body: data.body, revision: data.revision });
       setSaved(true);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Try again.");
+      return false;
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function approve() {
+    if (!draft) return;
+    if (body !== draft.body && !(await save())) return;
+    setReviewing(false);
+    setEditing(false);
+  }
+
+  async function remove() {
+    if (!draft) return;
+    if (!window.confirm("Remove this post?")) return;
+    setPending(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/v1/drafts/${draft.id}`, { method: "DELETE" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error?.message || "The post could not be removed.");
+      setDraft(null);
+      setBody("");
+      setReviewing(false);
+      setEditing(false);
+      setSaved(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The post could not be removed.");
     } finally {
       setPending(false);
     }
@@ -112,12 +150,23 @@ export function Studio({
           <textarea name="talkingPoints" placeholder="A detail you want included." />
           <p className="meta">Optional. Leave this blank and no testimonial or offer will be invented.</p>
         </label>
-        <button className="btn primary" disabled={pending}>{pending ? "Writing the post…" : "Write the post"}</button>
+        <button className="btn primary" disabled={pending}>{pending ? "Creating the post…" : "Create post"}</button>
         {error ? <p className="error" role="alert">{error}</p> : null}
       </form>
       <section className="card stack studio-draft">
-        <p className="eyebrow">Draft</p>
-        {draft ? (
+        <p className="eyebrow">{reviewing ? "Review post" : "Draft"}</p>
+        {draft && reviewing ? (
+          <>
+            <p>Approve this post, edit it, or remove it.</p>
+            <FacebookPreview businessName={businessName} groupName={draft.groupName ?? null} body={body} imageSrc={draft.imageUrl ?? null} />
+            {editing ? <textarea value={body} onChange={(event) => { setBody(event.target.value); setSaved(false); }} aria-label="Draft text" /> : null}
+            <div className="btn-row">
+              <button className="btn primary" type="button" disabled={pending} onClick={() => void approve()}>Approve</button>
+              <button className="btn ghost" type="button" disabled={pending} onClick={() => setEditing(true)}>Edit</button>
+              <button className="btn danger" type="button" disabled={pending} onClick={() => void remove()}>Remove</button>
+            </div>
+          </>
+        ) : draft ? (
           <>
             <h2>{draft.title}</h2>
             {draft.groupName ? <p className="meta">{draft.groupName}</p> : null}
@@ -127,12 +176,8 @@ export function Studio({
               <button className="btn primary" type="button" disabled={pending} onClick={() => void save()}>{saved ? "Saved" : "Save edits"}</button>
               <CopyButton text={body} />
               {draft.groupUrl ? <a className="btn ghost" href={draft.groupUrl} target="_blank" rel="noreferrer">Open group</a> : null}
+              <button className="btn danger" type="button" disabled={pending} onClick={() => void remove()}>Remove post</button>
             </div>
-            {draft.reminders.length ? (
-              <ul className="studio-reminders">
-                {draft.reminders.map((reminder) => <li key={reminder}>{reminder}</li>)}
-              </ul>
-            ) : null}
           </>
         ) : (
           <div className="empty">

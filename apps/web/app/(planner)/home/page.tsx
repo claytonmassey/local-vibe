@@ -12,59 +12,98 @@ import { civilWeekday } from "@marketmap/domain";
 export const metadata = { title: "Home" };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function weekRange(week: { date: string }[]) {
+  const start = week[0]?.date;
+  const end = week[week.length - 1]?.date;
+  if (!start || !end) return "";
+  const startMonth = MONTHS[Number(start.slice(5, 7)) - 1];
+  const endMonth = MONTHS[Number(end.slice(5, 7)) - 1];
+  const startDay = Number(start.slice(8));
+  const endDay = Number(end.slice(8));
+  return startMonth === endMonth ? `${startMonth} ${startDay} – ${endDay}` : `${startMonth} ${startDay} – ${endMonth} ${endDay}`;
+}
 
 export default async function HomePage() {
   const actor = await currentActor();
   if (!actor) redirect("/login");
   const home = getHome(actor);
-  const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(`${home.today}T12:00:00Z`).getUTCDay()];
+  const weekdayIndex = new Date(`${home.today}T12:00:00Z`).getUTCDay();
   const day = Number(home.today.slice(8));
   const month = MONTHS[Number(home.today.slice(5, 7)) - 1];
   const tasksToday = home.plan.filter((item) => item.status !== "done").length;
+  const businessLine = home.businessName
+    ? `${home.businessName}${home.businessCategory ? ` · ${home.businessCategory}` : ""}${home.businessTown ? ` · ${home.businessTown}` : ""}`
+    : "Your business marketing hub";
+
   return (
-    <div className="hub">
+    <div className="hub hub-home">
       <header className="hub-hello">
-        <span className="avatar" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="28" height="28"><circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8"/><path d="M5.5 19.2c1.4-3 3.6-4.4 6.5-4.4s5.1 1.4 6.5 4.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
-        </span>
         <div>
-          <h1>Hi {home.displayName}!</h1>
-          <p>{home.businessName ? `${home.businessName}${home.businessCategory ? ` · ${home.businessCategory}` : ""}${home.businessTown ? ` · ${home.businessTown}` : ""}` : "Your business marketing hub"}</p>
+          <h1>
+            {home.greeting}, {home.displayName}
+            <AppIcon name="sunny-outline" size={28} />
+          </h1>
+          <p>{businessLine}</p>
         </div>
+        <Link className="btn primary" href="/studio">+ New post</Link>
       </header>
 
-      <Link className="day-card today" href={`/groups?day=${home.theme.weekday}`}>
-        <span className="day-art-fill">
-          <DayArt weekday={home.theme.weekday} size={148} inverted fill />
-        </span>
-        <span>
-          <small>{weekday}, {month} {day}</small>
-          <strong>{home.theme.name}</strong>
-          <em>{home.theme.prompt}</em>
-        </span>
-        <span className="chev"><IconChevron size={20} /></span>
-      </Link>
+      <div className="hub-hero">
+        <article className="idea-card">
+          <div className="idea-copy">
+            <p className="eyebrow">Today’s idea · {WEEKDAYS[weekdayIndex]}, {month} {day}</p>
+            <h2>{home.theme.name}</h2>
+            <p>{home.theme.prompt}</p>
+            <div className="idea-actions">
+              <Link className="btn primary" href={`/groups?day=${home.theme.weekday}&draft=1`}>Draft a post</Link>
+              <Link className="btn ghost" href={`/groups?day=${home.theme.weekday}`}>New idea</Link>
+            </div>
+          </div>
+          <div className="idea-art">
+            <DayArt weekday={home.theme.weekday} size={260} fill />
+          </div>
+        </article>
 
-      <section className="stat-tiles">
-        <Link href="/groups">
-          <span className="glyph"><AppIcon name="people-outline" size={22} /></span>
-          <strong>{home.counts.groups}</strong>
-          <em>Groups you follow</em>
-        </Link>
-        <Link href="/studio">
-          <span className="glyph"><AppIcon name="create-outline" size={22} /></span>
-          <strong>{home.counts.drafts}</strong>
-          <em>AI post ready</em>
-        </Link>
-        <Link href={`/today?date=${home.today}`}>
-          <span className="glyph"><AppIcon name="checkmark-circle-outline" size={22} /></span>
-          <strong>{tasksToday}</strong>
-          <em>Tasks today</em>
-        </Link>
+        <aside className="glance-card">
+          <h2>At a glance</h2>
+          <Link href="/groups">
+            <span className="glyph"><AppIcon name="people-outline" size={20} /></span>
+            <span>Groups followed</span>
+            <strong>{home.counts.groups}</strong>
+            <IconChevron size={16} />
+          </Link>
+          <Link href="/studio">
+            <span className="glyph"><AppIcon name="create-outline" size={20} /></span>
+            <span>Saved drafts</span>
+            <strong>{home.counts.drafts}</strong>
+            <IconChevron size={16} />
+          </Link>
+          <Link href={`/today?date=${home.today}`}>
+            <span className="glyph"><AppIcon name="checkmark-circle-outline" size={20} /></span>
+            <span>Tasks today</span>
+            <strong>{tasksToday}</strong>
+            <IconChevron size={16} />
+          </Link>
+        </aside>
+      </div>
+
+      <section className="glance-chips">
+        <Link href="/groups"><strong>{home.counts.groups}</strong><span>Groups</span></Link>
+        <Link href="/studio"><strong>{home.counts.drafts}</strong><span>Drafts</span></Link>
+        <Link href={`/today?date=${home.today}`}><strong>{tasksToday}</strong><span>Tasks</span></Link>
       </section>
 
+      {home.notices.filter((notice) => notice.tone === "warning").map((notice) => (
+        <p key={notice.id} className="notice">{notice.text} <Link href={notice.href}>Open</Link></p>
+      ))}
+
       <section>
-        <h2 className="week-title">This week</h2>
+        <div className="section-head week-head">
+          <h2 className="week-title">This week <span>{weekRange(home.week)}</span></h2>
+          <Link className="section-link" href="/calendar">Open planner</Link>
+        </div>
         <div className="week-row">
           {home.week.map((dayItem) => (
             <Link
@@ -74,9 +113,8 @@ export default async function HomePage() {
               aria-label={`${dayItem.weekdayShort} ${dayItem.dayNumber}, ${dayItem.theme}, ${dayItem.groupCount} ${dayItem.groupCount === 1 ? "group" : "groups"}`}
             >
               <span className={dayItem.active ? "week-day-pill active" : "week-day-pill"}>
-                <DayArt weekday={civilWeekday(dayItem.date)} size={48} compact />
-                <small>{dayItem.weekdayShort}</small>
-                <strong>{dayItem.dayNumber}</strong>
+                <small>{dayItem.weekdayShort} {dayItem.dayNumber}</small>
+                <DayArt weekday={civilWeekday(dayItem.date)} size={48} compact inverted={dayItem.active} />
                 <em className="week-day-theme">{dayItem.theme}</em>
                 <span className="week-day-count">{dayItem.groupCount} {dayItem.groupCount === 1 ? "group" : "groups"}</span>
               </span>
@@ -85,33 +123,56 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {home.notices.filter((notice) => notice.tone === "warning").map((notice) => (
-        <p key={notice.id} className="notice">{notice.text} <Link href={notice.href}>Open</Link></p>
-      ))}
-
-      <section className="stack">
-        <div className="section-head">
-          <h2 className="week-title">Groups you follow</h2>
-          <Link className="section-link" href="/groups">Find groups</Link>
-        </div>
-        {home.followed.length === 0 ? (
-          <p className="meta">Join a group and it will show here. Recommendations use your town and business type.</p>
-        ) : (
-          <div className="follow-list">
-            {home.followed.map((group) => (
-              <Link key={group.id} href={`/groups/${group.id}`} className="follow-row">
-                <img src={group.image || `/group-covers/${group.id}`} alt="" />
-                <div>
-                  <strong>{group.name}</strong>
-                  <p className="meta">{[group.city, group.postingLabel].filter(Boolean).join(" · ")}</p>
-                  {group.fixture ? <p className="meta"><strong>Fixture listing · demonstration data</strong></p> : null}
-                </div>
-                <IconChevron size={18} />
-              </Link>
-            ))}
+      <div className="hub-split">
+        <section className="hub-panel stack">
+          <div className="section-head">
+            <h2 className="week-title">Groups you follow</h2>
+            <Link className="section-link" href="/groups">Find groups</Link>
           </div>
-        )}
-      </section>
+          {home.followed.length === 0 ? (
+            <p className="meta">Join a group and it will show here. Recommendations use your town and business type.</p>
+          ) : (
+            <div className="follow-list">
+              {home.followed.map((group) => (
+                <Link key={group.id} href={`/groups/${group.id}`} className="follow-row">
+                  <img src={group.image || `/group-covers/${group.id}`} alt="" />
+                  <div>
+                    <strong>{group.name}</strong>
+                    <p className="meta">{[group.city, group.postingLabel].filter(Boolean).join(" · ")}</p>
+                    {group.fixture ? <p className="meta"><strong>Fixture listing · demonstration data</strong></p> : null}
+                  </div>
+                  <IconChevron size={18} />
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="hub-panel stack">
+          <div className="section-head">
+            <h2 className="week-title">Today’s tasks</h2>
+            <Link className="section-link" href={`/today?date=${home.today}`}>+ Add task</Link>
+          </div>
+          {home.plan.length === 0 ? (
+            <div className="task-empty">
+              <AppIcon name="checkmark-circle-outline" size={20} />
+              <p>No tasks for today</p>
+            </div>
+          ) : home.plan.map((item) => (
+            <article key={item.id} className="card flat item">
+              <header>
+                <div>
+                  <p className="meta">{item.timeLabel} · {item.city}</p>
+                  <h3><Link href={`/groups/${item.groupId}`}>{item.groupName}</Link></h3>
+                </div>
+                <Pill status={item.kind === "personal_reminder" ? "neutral" : item.promotionStatus}>{item.statusLabel}</Pill>
+              </header>
+              <p>{item.conditions}</p>
+              <PlanButtons item={item} />
+            </article>
+          ))}
+        </section>
+      </div>
 
       {home.followed.length === 0 && home.recommended.length > 0 ? (
         <section className="stack">
@@ -131,28 +192,6 @@ export default async function HomePage() {
           </div>
         </section>
       ) : null}
-
-      <section className="stack">
-        <div className="section-head">
-          <h2 className="week-title">Today</h2>
-          <Link className="section-link" href={`/today?date=${home.today}`}>Open the day</Link>
-        </div>
-        {home.plan.length === 0 ? (
-          <p className="meta">Nothing is on today’s plan yet.</p>
-        ) : home.plan.map((item) => (
-          <article key={item.id} className="card flat item">
-            <header>
-              <div>
-                <p className="meta">{item.timeLabel} · {item.city}</p>
-                <h3><Link href={`/groups/${item.groupId}`}>{item.groupName}</Link></h3>
-              </div>
-              <Pill status={item.kind === "personal_reminder" ? "neutral" : item.promotionStatus}>{item.statusLabel}</Pill>
-            </header>
-            <p>{item.conditions}</p>
-            <PlanButtons item={item} />
-          </article>
-        ))}
-      </section>
     </div>
   );
 }

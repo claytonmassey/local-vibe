@@ -17,10 +17,19 @@ const SIZES = [
   { value: "5000-15000", label: "5,000–15,000" },
   { value: "15000-plus", label: "15,000+" },
 ];
+const RADII = [
+  { value: "5", label: "5 miles" },
+  { value: "10", label: "10 miles" },
+  { value: "15", label: "15 miles" },
+  { value: "25", label: "25 miles" },
+  { value: "50", label: "50 miles" },
+  { value: "any", label: "Any distance" },
+];
 
 export type GroupSearchFilters = {
   q: string;
   city: string;
+  radius: string;
   category: string;
   audience: string;
   status: string;
@@ -32,6 +41,7 @@ export type GroupSearchFilters = {
 export const emptyGroupSearch: GroupSearchFilters = {
   q: "",
   city: "",
+  radius: "",
   category: "",
   audience: "",
   status: "",
@@ -48,12 +58,14 @@ export function GroupsSearchModal({
   visible,
   filters,
   filterOptions,
+  defaultTown = "",
   onClose,
   onApply,
 }: {
   visible: boolean;
   filters: GroupSearchFilters;
   filterOptions: { cities: string[]; categories: string[]; audiences: string[] };
+  defaultTown?: string;
   onClose: () => void;
   onApply: (next: GroupSearchFilters) => void;
 }) {
@@ -61,8 +73,8 @@ export function GroupsSearchModal({
   const activeCount = Object.values(draft).filter(Boolean).length;
 
   useEffect(() => {
-    if (visible) setDraft(filters);
-  }, [filters, visible]);
+    if (visible) setDraft({ ...filters, city: filters.city || defaultTown, radius: filters.radius || (filters.city || defaultTown ? "25" : "any") });
+  }, [defaultTown, filters, visible]);
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -89,7 +101,16 @@ export function GroupsSearchModal({
             label="Town"
             value={draft.city}
             placeholder="Search a town"
-            onChange={(city) => setDraft((current) => ({ ...current, city }))}
+            onChange={(city) => setDraft((current) => ({ ...current, city, radius: city ? current.radius || "25" : current.radius }))}
+          />
+          <FilterBlock
+            title="Radius"
+            values={RADII.map((item) => item.label)}
+            selected={RADII.find((item) => item.value === (draft.radius || "any"))?.label ?? "Any distance"}
+            onSelect={(label) => {
+              const value = RADII.find((item) => item.label === label)?.value ?? "any";
+              setDraft((current) => ({ ...current, radius: value }));
+            }}
           />
           <FilterBlock
             title="Posting status"

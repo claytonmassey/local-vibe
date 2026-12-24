@@ -1,4 +1,4 @@
-import { unsupportedClaims, type DraftInput, type DraftOutput } from "@marketmap/domain";
+import { checkPostAgainstRules, unsupportedClaims, type DraftInput, type DraftOutput, type RuleCheck } from "@marketmap/domain";
 
 export type WrittenDraft = DraftOutput & { writer: "agent" | "template" };
 
@@ -51,6 +51,55 @@ export async function writePost(input: DraftInput, fallback: DraftOutput): Promi
   }
 }
 
+export type ModerationResult = RuleCheck & { source: "agent" | "rules" };
+
+const MODERATE_SYSTEM = [
+  "You moderate one Facebook group post against that group's recorded rules.",
+  "Use only the rules and the post text in the user message. Do not invent rules.",
+  "If a rule is unknown, say what is unknown. Do not ban a post for a rule that was not recorded.",
+  "Fail the post when it clearly breaks a recorded rule, such as banned links, prices, sales pitches, or promotion on a day the group does not allow.",
+  'Reply with JSON only: {"allowed":true,"summary":"one sentence","issues":[]}',
+].join(" ");
+
+export async function moderatePost(input: {
+  body: string;
+  groupName: string;
+  promotionStatus: string;
+  ruleSummary: string;
+  conditions?: string | null;
+  postingLabel?: string | null;
+  date: string;
+}): Promise<ModerationResult> {
+  const fallback = { ...checkPostAgainstRules(input.body, input), source: "rules" as const };
+  const key = process.env.OPENAI_API_KEY?.trim();
+  if (!key) {
+    return {
+      ...fallback,
+      summary: `${fallback.summary} The AI moderator is not connected yet, so this check used the recorded rules.`,
+    };
+  }
+  try {
+    const text = await askModel(key, MODERATE_SYSTEM, [
+      `Date: ${input.date}`,
+      `Group: ${input.groupName}`,
+      `Promotion status: ${input.promotionStatus}`,
+      `Posting days: ${input.postingLabel || "Not stated."}`,
+      `Rules: ${input.ruleSummary || "None recorded."}`,
+      `Conditions: ${input.conditions || "None recorded."}`,
+      `Post:\n${input.body}`,
+    ].join("\n"));
+    const parsed = parseModeration(text);
+    if (!parsed) return fallback;
+    return { ...parsed, source: "agent" };
+  } catch (error) {
+    if (error instanceof AgentAuthError) throw error;
+    return {
+      ...fallback,
+      summary: `${fallback.summary} The AI moderator could not be reached, so this check used the recorded rules.`,
+    };
+  }
+}
+
 class AgentAuthError extends Error {}
 
 export function isAgentAuthError(error: unknown): boolean {
@@ -58,6 +107,10 @@ export function isAgentAuthError(error: unknown): boolean {
 }
 
 async function askAgent(key: string, input: DraftInput): Promise<string> {
+  return askModel(key, SYSTEM, factSheet(input));
+}
+
+async function askModel(key: string, system: string, user: string): Promise<string> {
   const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: {
@@ -69,8 +122,8 @@ async function askAgent(key: string, input: DraftInput): Promise<string> {
       store: false,
       reasoning: { effort: "low" },
       input: [
-        { role: "system", content: SYSTEM },
-        { role: "user", content: factSheet(input) },
+        { role: "system", content: system },
+        { role: "user", content: user },
       ],
     }),
     signal: AbortSignal.timeout(45_000),
@@ -80,6 +133,18 @@ async function askAgent(key: string, input: DraftInput): Promise<string> {
   }
   if (!response.ok) throw new Error(`agent ${response.status}`);
   return readOutput(await response.json());
+}
+
+function parseModeration(text: string): RuleCheck | null {
+  const cleaned = text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  try {
+    const parsed = JSON.parse(cleaned) as { allowed?: unknown; summary?: unknown; issues?: unknown };
+    if (typeof parsed.allowed !== "boolean" || typeof parsed.summary !== "string") return null;
+    const issues = Array.isArray(parsed.issues) ? parsed.issues.filter((item): item is string => typeof item === "string" && item.trim().length > 0) : [];
+    return { allowed: parsed.allowed, summary: parsed.summary.trim(), issues };
+  } catch {
+    return null;
+  }
 }
 
 function factSheet(input: DraftInput): string {

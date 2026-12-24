@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GroupListing } from "@marketmap/domain";
 import { isoDate } from "@marketmap/contracts";
 import {
-  commitImport, createPlanItem, getGroup, getHome, getOpportunities, getPlan, importGroupCsv,
+  commitImport, createPlanItem, getGroup, getHome, getOpportunities, getPlan, importGroupCsv, previewGroup,
   getPublisherGroup, listBusinesses, listFollowedGroups, listGroups, patchPlanItem, postingReminders, recommendedGroups, resolveCorrection,
   savePublisherGroup, setFavorite, submitCorrection, type Actor,
 } from "./services";
@@ -162,6 +162,54 @@ describe("group CSV import", () => {
     });
     expect(group?.zips).toEqual(["77354", "77355"]);
   });
+
+  it("keeps an already listed group out of the CSV preview", () => {
+    const csv = [
+      "Group Name,Facebook Group URL,City",
+      "Magnolia Community Businesses,https://www.facebook.com/groups/Marketmap.Fixture.Magnolia/about,Magnolia",
+      "CSV Magnolia,https://www.facebook.com/groups/csv-magnolia-new,Magnolia",
+    ].join("\n");
+    const preview = importGroupCsv(publisher, { csv, commit: false });
+    expect(preview.preview.accepted).toBe(1);
+    expect(preview.preview.issues.some((issue) => issue.message === "That group is already in the directory.")).toBe(true);
+    const result = importGroupCsv(publisher, { csv, commit: true });
+    expect(result).toMatchObject({ committed: true, inserted: 1, existing: 1 });
+  });
+});
+
+describe("duplicate group submissions", () => {
+  const details = {
+    county: "",
+    region: "",
+    zips: "",
+    memberCount: "",
+    category: "",
+    audience: "",
+    promotion: "",
+    postingDays: "",
+    postingFrequency: "",
+    approvalRequired: "",
+    privacy: "",
+    rules: "",
+    notes: "",
+  };
+
+  it("rejects a group that is already listed, even when the link uses different casing", async () => {
+    const { submitGroup } = await import("./services");
+    await expect(submitGroup(buyer, {
+      name: "Magnolia Community Businesses",
+      url: "https://www.facebook.com/groups/Marketmap.Fixture.Magnolia/about",
+      city: "Magnolia",
+      note: "Duplicate check.",
+      image: "",
+      ...details,
+    })).rejects.toMatchObject({ code: "already_listed", message: "That group is already in the directory." });
+  });
+
+  it("reports an existing group before the rest of the form is filled", async () => {
+    const page = await previewGroup(buyer, "https://m.facebook.com/groups/oldmagnolia");
+    expect(page.existing).toMatchObject({ name: "Old Magnolia Business page", message: "That group is already in the directory." });
+  });
 });
 
 describe("manual posting plan integrity", () => {
@@ -255,6 +303,19 @@ describe("publisher evidence and correction history", () => {
     ]);
     expect(JSON.stringify(detail.members)).not.toContain("@");
     expect(getGroup(buyer, "grp_montgomery").members).toEqual([]);
+  });
+
+  it("filters groups by town radius and measures distance from that town", () => {
+    const nearby = listGroups(buyer, { city: "Magnolia", radius: "15" });
+    expect(nearby.items.some((group) => group.id === "grp_magnolia")).toBe(true);
+    expect(nearby.items.some((group) => group.city === "Houston")).toBe(false);
+    expect(nearby.items.every((group) => group.distanceLabel !== "Distance unknown")).toBe(true);
+    const wider = listGroups(buyer, { city: "Magnolia", radius: "50" });
+    expect(wider.items.some((group) => group.city === "Houston" || group.locationLabel.includes("Houston"))).toBe(true);
+    expect(wider.total).toBeGreaterThan(nearby.total);
+    const fromBusinessTown = listGroups(buyer, { radius: "15" });
+    expect(fromBusinessTown.items.some((group) => group.city === "Houston")).toBe(false);
+    expect(fromBusinessTown.total).toBe(nearby.total);
   });
 
   it("searches groups by town, ZIP, category, and rule text", () => {

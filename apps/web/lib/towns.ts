@@ -1,9 +1,10 @@
-import { formatTown, stateCode } from "@marketmap/domain";
+import { formatTown, stateCode, townPoint, type TownPoint } from "@marketmap/domain";
 import { ApiError } from "./errors";
 
-export type TownMatch = { name: string; state: string; label: string };
+export type TownMatch = { name: string; state: string; label: string; lat?: number; lng?: number };
 
 const cache = new Map<string, { at: number; items: TownMatch[] }>();
+const pointCache = new Map<string, { at: number; point: TownPoint | null }>();
 const CACHE_MS = 10 * 60 * 1000;
 
 export async function searchTowns(query: string): Promise<TownMatch[]> {
@@ -26,7 +27,7 @@ export async function searchTowns(query: string): Promise<TownMatch[]> {
       headers: { accept: "application/json", "user-agent": "Posternia town search" },
     });
     if (!response.ok) throw new ApiError(502, "town_lookup_failed", "Town search is unavailable right now.");
-    const payload = await response.json() as { features?: Array<{ properties?: Record<string, string> }> };
+    const payload = await response.json() as { features?: Array<{ properties?: Record<string, string>; geometry?: { coordinates?: number[] } }> };
     const seen = new Set<string>();
     const items: TownMatch[] = [];
     for (const feature of payload.features ?? []) {
@@ -41,7 +42,13 @@ export async function searchTowns(query: string): Promise<TownMatch[]> {
       const key = label.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      items.push({ name, state, label });
+      const [lng, lat] = feature.geometry?.coordinates ?? [];
+      items.push({
+        name,
+        state,
+        label,
+        ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}),
+      });
     }
     cache.set(q.toLowerCase(), { at: Date.now(), items });
     return items;
@@ -50,5 +57,24 @@ export async function searchTowns(query: string): Promise<TownMatch[]> {
     throw new ApiError(502, "town_lookup_failed", "Town search is unavailable right now.");
   } finally {
     clearTimeout(timer);
+  }
+}
+
+export async function lookupTownPoint(town: string): Promise<TownPoint | null> {
+  const local = townPoint(town);
+  if (local) return local;
+  const q = town.trim();
+  if (q.length < 2) return null;
+  const cached = pointCache.get(q.toLowerCase());
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached.point;
+  try {
+    const items = await searchTowns(q);
+    const match = items.find((item) => item.lat != null && item.lng != null) ?? items[0];
+    const point = match?.lat != null && match.lng != null ? { lat: match.lat, lng: match.lng } : null;
+    pointCache.set(q.toLowerCase(), { at: Date.now(), point });
+    return point;
+  } catch {
+    pointCache.set(q.toLowerCase(), { at: Date.now(), point: null });
+    return null;
   }
 }

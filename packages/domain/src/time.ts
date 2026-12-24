@@ -44,6 +44,11 @@ export function weekDates(isoDate: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addDays(start, index));
 }
 
+/** Date of `weekday` in the Monday-start week that contains `today`. */
+export function dateForWeekday(today: string, weekday: number): string {
+  return weekDates(today).find((date) => civilWeekday(date) === weekday) ?? today;
+}
+
 export function formatCivilDate(isoDate: string, withWeekday = true): string {
   const [year, month, day] = isoDate.split("-").map(Number);
   const weekday = WEEKDAY_NAMES[civilWeekday(isoDate)];

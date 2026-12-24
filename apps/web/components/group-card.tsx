@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { IconFacebook, IconGear } from "./icons";
+import { IconChevron, IconFacebook } from "./icons";
 import { Pill } from "./ui";
 
 export function GroupCard({
@@ -28,35 +28,36 @@ export function GroupCard({
   note?: string | null;
   children?: ReactNode;
 }) {
-  return (
-    <article className="group-card">
+  const showActions = Boolean(children || external);
+  const avatar = <img src={`/group-covers/${id}?avatar=1`} alt="" />;
+  const card = (
+    <>
       <div className="group-card-top">
-        {href ? (
-          <Link className="group-card-avatar" href={href} aria-label={name}>
-            <img src={`/group-covers/${id}?avatar=1`} alt="" />
-          </Link>
+        {href && showActions ? (
+          <Link className="group-card-avatar" href={href} aria-label={name}>{avatar}</Link>
         ) : (
-          <div className="group-card-avatar">
-            <img src={`/group-covers/${id}?avatar=1`} alt="" />
-          </div>
+          <div className="group-card-avatar">{avatar}</div>
         )}
         <div className="group-card-head">
-          <h2>{href ? <Link href={href}>{name}</Link> : name}</h2>
+          <h2>{href && showActions ? <Link href={href}>{name}</Link> : name}</h2>
           <Pill status={status}>{statusLabel}</Pill>
         </div>
+        {href && !showActions ? <span className="group-card-chev" aria-hidden="true"><IconChevron size={18} /></span> : null}
       </div>
-      <div className="body">
+      <div className="group-card-copy">
         <p className="meta">{meta}</p>
         {summary ? <p className="summary">{summary}</p> : null}
         {note ? <p className="meta">{note}</p> : null}
         {fixture ? <p className="meta">Fixture listing · demonstration data</p> : null}
-        {external || children ? (
-          <div className="group-card-actions">
-            {children}
-            {external ? <a className="btn ghost" href={external} target="_blank" rel="noreferrer"><IconFacebook size={16} />Facebook</a> : null}
-          </div>
-        ) : null}
       </div>
-    </article>
+      {showActions ? (
+        <div className="group-card-actions">
+          {children}
+          {external ? <a className="btn ghost" href={external} target="_blank" rel="noreferrer"><IconFacebook size={16} />Facebook</a> : null}
+        </div>
+      ) : null}
+    </>
   );
+  if (href && !showActions) return <Link className="group-card" href={href}>{card}</Link>;
+  return <article className={showActions ? "group-card has-actions" : "group-card"}>{card}</article>;
 }

@@ -5,6 +5,7 @@ import {
   checkoutBody,
   correctionBody,
   favoriteBody,
+  draftImageBody,
   generateDraftBody,
   grantAdminBody,
   isoDate,
@@ -52,10 +53,16 @@ import {
   getPlan,
   postingReminders,
   listBusinesses,
-  listGroups,
+  listGroupsForActor,
   recommendedGroups,
   listOrders,
   latestDraft,
+  listDraftsForDate,
+  listDraftGroups,
+  moderateDraft,
+  saveDraftImage,
+  clearDraftImage,
+  deleteDraft,
   matchQuery,
   patchDraft,
   patchPlanItem,
@@ -133,7 +140,7 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (path[0] === "businesses" && path[1] && req.method === "GET") return Response.json(await getBusiness(actor, path[1]));
   if (key === "GET recommendations") return Response.json(recommendedGroups(actor));
   if (key === "GET editions/founding/groups" || (path[0] === "editions" && path[2] === "groups" && req.method === "GET")) {
-    return Response.json(listGroups(actor, query));
+    return Response.json(await listGroupsForActor(actor, query));
   }
   if (path[0] === "groups" && path[1] && req.method === "GET") return Response.json(getGroup(actor, path[1]));
   if (key === "GET calendar" || key === "GET plans" || key === "GET posting-reminders") {
@@ -149,9 +156,32 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
     return Response.json(patchPlanItem(actor, path[1], patchPlanBody.parse(await req.json())));
   }
   if (key === "POST drafts/generate") return Response.json(await generateDraft(actor, generateDraftBody.parse(await req.json())), { status: 201 });
+  if (key === "GET drafts/day") return Response.json(listDraftsForDate(actor, isoDate.parse(query.date)));
+  if (key === "GET drafts/groups") return Response.json(listDraftGroups(actor, isoDate.parse(query.date)));
+  if (path[0] === "drafts" && path[1] && path[2] === "moderate" && req.method === "POST") {
+    return Response.json(await moderateDraft(actor, path[1]));
+  }
   if (key === "GET drafts") return Response.json(latestDraft(actor, query.date));
+  if (path[0] === "drafts" && path[1] && path[2] === "image" && req.method === "POST") {
+    const contentType = req.headers.get("content-type") ?? "";
+    if (contentType.includes("multipart/form-data")) {
+      const form = await req.formData();
+      const file = form.get("file");
+      if (!(file instanceof File) || file.size < 32 || file.size > 5_000_000) {
+        throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF image under 5 MB.");
+      }
+      return Response.json(await saveDraftImage(actor, path[1], { bytes: Buffer.from(await file.arrayBuffer()) }));
+    }
+    return Response.json(await saveDraftImage(actor, path[1], { image: draftImageBody.parse(await req.json()).image }));
+  }
+  if (path[0] === "drafts" && path[1] && path[2] === "image" && req.method === "DELETE") {
+    return Response.json(await clearDraftImage(actor, path[1]));
+  }
+  if (path[0] === "drafts" && path[1] && req.method === "DELETE") {
+    return Response.json(await deleteDraft(actor, path[1]));
+  }
   if (path[0] === "drafts" && path[1] && req.method === "PATCH") {
-    return Response.json(patchDraft(actor, path[1], patchDraftBody.parse(await req.json())));
+    return Response.json(await patchDraft(actor, path[1], patchDraftBody.parse(await req.json())));
   }
   if (key === "POST favorites") {
     const body = favoriteBody.parse(await req.json());

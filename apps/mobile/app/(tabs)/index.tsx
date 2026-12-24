@@ -35,39 +35,56 @@ export default function HomeScreen() {
           {home && openTasks ? (
             <>
               <View>
-                <Text style={{ color: colors.olive, letterSpacing: 1.3, fontSize: 11, fontWeight: "700" }}>{prettyDate(home.today).toUpperCase()}</Text>
-                <Text style={{ fontFamily: serif, fontSize: 34, lineHeight: 38, color: colors.ink, marginTop: 4 }}>Hi {home.displayName}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>{home.greeting}, {home.displayName}</Text>
+                  <Ionicons name="sunny-outline" size={26} color={colors.ink} />
+                </View>
                 <Text style={{ color: colors.muted, marginTop: 4 }}>{home.businessName ? [home.businessName, home.businessCategory, home.businessTown].filter(Boolean).join(" · ") : "Your marketing hub"}</Text>
               </View>
 
-              <Tap onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(home.theme.weekday) } })} style={[invert, { flexDirection: "row", alignItems: "stretch", borderRadius: 22, overflow: "hidden", minHeight: 128, borderWidth: 1 }]}>
-                <DayArt weekday={home.theme.weekday} size={112} inverted fill />
-                <View style={{ flex: 1, justifyContent: "center", paddingVertical: 14, paddingHorizontal: 14, gap: 4 }}>
-                  <Text style={{ color: "#d4d4d4", fontSize: 13 }}>{prettyDate(home.today)}</Text>
-                  <Text style={{ fontFamily: serif, fontSize: 22, lineHeight: 26, color: "#ffffff" }} numberOfLines={1}>{home.theme.name}</Text>
-                  <Text style={{ color: "#e5e5e5", lineHeight: 20 }} numberOfLines={2}>{home.theme.prompt}</Text>
+              <View style={{ backgroundColor: colors.paper, borderRadius: 22, borderWidth: 1, borderColor: colors.line, overflow: "hidden", flexDirection: "row", minHeight: 210 }}>
+                <View style={{ flex: 1.2, minWidth: 176, padding: 16, gap: 8, justifyContent: "center" }}>
+                  <Text style={{ color: colors.olive, letterSpacing: 0.6, fontSize: 11, fontWeight: "700" }}>TODAY’S IDEA · {prettyDate(home.today).toUpperCase()}</Text>
+                  <Text style={{ fontFamily: serif, fontSize: 26, lineHeight: 30, color: colors.ink }}>{home.theme.name}</Text>
+                  <Text style={{ color: colors.muted, lineHeight: 20 }}>{home.theme.prompt}</Text>
+                  <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+                    <Tap onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(home.theme.weekday), draft: "1" } })} style={{ backgroundColor: colors.forest, borderRadius: 999, paddingHorizontal: 10, minHeight: 36, justifyContent: "center" }}>
+                      <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: 13 }}>Draft a post</Text>
+                    </Tap>
+                    <Tap onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(home.theme.weekday) } })} style={{ backgroundColor: colors.paper, borderRadius: 999, paddingHorizontal: 10, minHeight: 36, justifyContent: "center", borderWidth: 1, borderColor: colors.line }}>
+                      <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>New idea</Text>
+                    </Tap>
+                  </View>
                 </View>
-              </Tap>
+                <View style={{ flex: 0.9, minWidth: 132, maxWidth: 168 }}>
+                  <DayArt weekday={home.theme.weekday} size={132} fill />
+                </View>
+              </View>
 
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <Stat value={followed.length} label="Groups" icon="people-outline" onPress={() => router.push("/(tabs)/groups")} />
-                <Stat value={home.counts.drafts} label="Drafts" icon="create-outline" onPress={() => router.push("/(tabs)/studio")} />
-                <Stat value={tasks} label="Tasks" icon="checkmark-circle-outline" onPress={openTasks} />
+                <Stat value={followed.length} label="Groups" onPress={() => router.push("/(tabs)/groups")} />
+                <Stat value={home.counts.drafts} label="Drafts" onPress={() => router.push("/(tabs)/studio")} />
+                <Stat value={tasks} label="Tasks" onPress={openTasks} />
               </View>
 
               <View style={{ gap: 10 }}>
-                <Text style={{ fontFamily: serif, fontSize: 24, color: colors.ink }}>This week</Text>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                  <Text style={{ fontFamily: serif, fontSize: 24, color: colors.ink }}>This week</Text>
+                  <Pressable onPress={() => router.push("/(tabs)/calendar")} hitSlop={8}>
+                    <Text style={{ color: colors.forest, fontWeight: "700" }}>Open planner</Text>
+                  </Pressable>
+                </View>
                 <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                   {home.week.map((day) => (
                     <Tap
                       key={day.date}
                       accessibilityLabel={`${day.weekdayShort} ${day.dayNumber}, ${day.theme}`}
                       onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(civilWeekday(day.date)) } })}
-                      style={{ width: day.active ? 52 : 44, alignItems: "center", paddingVertical: 6, paddingHorizontal: 4, borderRadius: 16, backgroundColor: day.active ? colors.forest : "transparent" }}
+                      style={{ width: day.active ? 56 : 46, alignItems: "center", paddingVertical: 6, paddingHorizontal: 2, borderRadius: 16, backgroundColor: day.active ? colors.forest : "transparent" }}
                     >
-                      <DayArt weekday={civilWeekday(day.date)} size={40} compact />
-                      <Text style={{ fontSize: 10, fontWeight: "700", letterSpacing: 0.4, marginTop: 6, color: day.active ? "#e5e5e5" : colors.muted }}>{day.weekdayShort}</Text>
+                      <Text style={{ fontSize: 10, fontWeight: "700", letterSpacing: 0.4, color: day.active ? "#e5e5e5" : colors.muted }}>{day.weekdayShort}</Text>
                       <Text style={{ fontSize: 16, fontWeight: "700", marginTop: 1, color: day.active ? "white" : colors.ink }}>{day.dayNumber}</Text>
+                      <DayArt weekday={civilWeekday(day.date)} size={day.active ? 40 : 36} compact inverted={day.active} />
                     </Tap>
                   ))}
                 </View>
@@ -120,13 +137,16 @@ export default function HomeScreen() {
 
               <View style={{ gap: 10 }}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                  <Text style={{ flex: 1, fontFamily: serif, fontSize: 24, color: colors.ink }} numberOfLines={1}>Today</Text>
+                  <Text style={{ flex: 1, fontFamily: serif, fontSize: 24, color: colors.ink }} numberOfLines={1}>Today’s tasks</Text>
                   <Pressable onPress={openTasks} hitSlop={8}>
-                    <Text style={{ color: colors.forest, fontWeight: "700" }}>Open the day</Text>
+                    <Text style={{ color: colors.forest, fontWeight: "700" }}>+ Add task</Text>
                   </Pressable>
                 </View>
                 {home.plan.length === 0 ? (
-                  <Text style={{ color: colors.muted, lineHeight: 21 }}>Nothing is on today’s plan yet.</Text>
+                  <View style={[panel, { flexDirection: "row", alignItems: "center", gap: 10 }]}>
+                    <Ionicons name="checkmark-circle-outline" size={20} color={colors.muted} />
+                    <Text style={{ color: colors.muted }}>No tasks for today</Text>
+                  </View>
                 ) : (
                   <View style={[panel, { padding: 0, overflow: "hidden" }]}>
                     {home.plan.map((item, index) => (
@@ -153,24 +173,19 @@ export default function HomeScreen() {
   );
 }
 
-function Stat({ value, label, icon, onPress }: { value: number; label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void }) {
+function Stat({ value, label, onPress }: { value: number; label: string; onPress: () => void }) {
   return (
-    <Tap grow onPress={onPress} style={{ backgroundColor: colors.forest, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 12, minHeight: 78, justifyContent: "space-between" }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-        <Text style={{ fontSize: 24, fontWeight: "700", color: "#ffffff" }}>{value}</Text>
-        <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" }}>
-          <Ionicons name={icon} size={16} color="#ffffff" />
-        </View>
-      </View>
-      <Text style={{ color: "#d4d4d4", fontSize: 12, fontWeight: "700", marginTop: 8 }}>{label}</Text>
+    <Tap grow onPress={onPress} style={{ backgroundColor: colors.paper, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 12, minHeight: 68, borderWidth: 1, borderColor: colors.line, justifyContent: "center" }}>
+      <Text style={{ fontSize: 22, fontWeight: "700", color: colors.ink }}>{value}</Text>
+      <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700", marginTop: 4 }}>{label}</Text>
     </Tap>
   );
 }
 
 function prettyDate(iso: string): string {
-  const weekday = WEEKDAYS[new Date(`${iso}T12:00:00Z`).getUTCDay()];
+  const weekday = WEEKDAYS[new Date(`${iso}T12:00:00Z`).getUTCDay()].slice(0, 3);
   const month = MONTHS[Number(iso.slice(5, 7)) - 1];
-  return `${weekday} · ${month} ${Number(iso.slice(8))}`;
+  return `${weekday}, ${month} ${Number(iso.slice(8))}`;
 }
 
 function openNotice(href: string) {
@@ -180,4 +195,3 @@ function openNotice(href: string) {
 }
 
 const panel = { backgroundColor: colors.paper, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: colors.line };
-const invert = { backgroundColor: colors.forest, borderColor: colors.forest };

@@ -17,9 +17,16 @@ import {
   postingDaysLabel,
   weekdaysFromPostingDays,
   groupCities,
+  groupDistanceMiles,
+  groupWithinRadius,
   locationLabel,
+  nearbyTownLabels,
   normalizeCities,
+  parseRadiusMiles,
   sameTown,
+  townPoint,
+  DEFAULT_RADIUS_MILES,
+  type TownPoint,
   monthKey,
   opportunitiesForDate,
   startOfWeekMonday,
@@ -51,9 +58,12 @@ import type {
 import { ApiError } from "./errors";
 import type { Favorite, PostingSchedule } from "./model";
 import { removeGroupCover, saveGroupCover } from "./covers";
+import { draftImageFromDataUrl, MAX_DRAFT_IMAGE_BYTES, removeDraftImageFile, saveDraftImageFile } from "./draft-images";
 import { facebookGroupUrl, readGroupPage } from "./group-page";
-import { isAgentAuthError, writePost } from "./writer";
+import { PREVIEW_VERSION } from "./preview-version";
+import { isAgentAuthError, moderatePost, writePost } from "./writer";
 import { distanceLabel, groupStatusLabel, money, statusLabel, timeLabel } from "./labels";
+import { lookupTownPoint } from "./towns";
 import { hashPassword, verifyPassword } from "./password";
 import {
   deleteSession,
@@ -529,6 +539,49 @@ export function listFollowedGroups(actor: Actor | null): Array<{ id: string; nam
   return followedGroups(readStore(), current).map((group) => ({ id: group.id, name: group.name }));
 }
 
+function draftGroupRules(store: Store, group: GroupListing, date: string, schedule?: PostingSchedule | null) {
+  const day = civilWeekday(date);
+  const window = group.windows.find((item) => item.weekdays.includes(day));
+  return {
+    id: group.id,
+    name: group.name,
+    ruleSummary: group.ruleSummary,
+    statusLabel: groupStatusLabel(group.promotionStatus),
+    promotionStatus: group.promotionStatus,
+    postingLabel: postingLabel(group, schedule),
+    postingFrequency: group.postingFrequency?.trim() || "Not stated",
+    conditions: window?.conditions?.trim() || group.ruleSummary,
+    approvalRequired: group.approvalRequired ?? null,
+  };
+}
+
+function hasKnownPostingDays(group: GroupListing) {
+  return [0, 1, 2, 3, 4, 5, 6].some((day) => groupPostsOnDay(group, day));
+}
+
+function groupAvailableOnDate(group: GroupListing, date: string, schedule?: PostingSchedule | null) {
+  if (group.promotionStatus === "not_allowed") return false;
+  const day = civilWeekday(date);
+  if (schedule?.weekdays?.length) return schedule.weekdays.includes(day);
+  if (groupPostsOnDay(group, day)) return true;
+  return !hasKnownPostingDays(group);
+}
+
+export function listDraftGroups(actor: Actor | null, date: string) {
+  const current = requireActor(actor);
+  const business = requireBusiness(current);
+  const store = readStore();
+  const items = store.favorites
+    .filter((item) => item.businessId === business.id)
+    .flatMap((join) => {
+      const group = store.groups.find((entry) => entry.id === join.groupId);
+      if (!group || !groupAvailableOnDate(group, date, join.schedule)) return [];
+      return [draftGroupRules(store, group, date, join.schedule)];
+    })
+    .sort((left, right) => left.name.localeCompare(right.name));
+  return { items };
+}
+
 function categoryFits(group: GroupListing, category: string): boolean {
   const needle = category.trim().toLowerCase();
   if (!needle) return group.categories.some((item) => item.toLowerCase() === "all businesses");
@@ -728,17 +781,51 @@ function noticesFor(store: Store, actor: Actor): HomeDto["notices"] {
   return notices;
 }
 
-export function listGroups(actor: Actor | null, query: Record<string, string | undefined>) {
+export async function listGroupsForActor(actor: Actor | null, query: Record<string, string | undefined>) {
+  const current = requireActor(actor);
+  const originTown = query.city?.trim() || current.business?.town?.trim() || "";
+  const origin = originTown ? (townPoint(originTown) ?? await lookupTownPoint(originTown)) : null;
+  return listGroups(actor, query, origin);
+}
+
+function radiusForQuery(query: Record<string, string | undefined>, originTown: string): number | null {
+  if (!originTown || query.radius === "any") return null;
+  const parsed = parseRadiusMiles(query.radius);
+  if (parsed != null) return parsed;
+  return query.city ? DEFAULT_RADIUS_MILES : null;
+}
+
+function groupMatchesLocation(
+  group: GroupListing,
+  city: string | undefined,
+  origin: string | TownPoint,
+  radius: number | null,
+) {
+  const town = city?.trim() || "";
+  if (radius != null) return groupWithinRadius(origin, group, radius) || (town ? groupCities(group).some((item) => sameTown(item, town)) : false);
+  if (!town) return true;
+  return groupCities(group).some((item) => sameTown(item, town)) || groupDistanceMiles(origin, group) != null;
+}
+
+export function listGroups(actor: Actor | null, query: Record<string, string | undefined>, origin: TownPoint | null = null) {
   const current = requireActor(actor);
   const store = readStore();
   const publisher = isStaff(current.user.role);
   let items = store.groups.filter((group) => (publisher && query.scope === "all" ? true : group.listingStatus === "published"));
   const choices = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const originTown = query.city?.trim() || current.business?.town?.trim() || "";
+  const originPoint = origin ?? (originTown ? townPoint(originTown) : null);
+  const radius = radiusForQuery(query, originTown);
+  const distanceOf = (group: GroupListing) => groupDistanceMiles(originPoint ?? originTown, group) ?? group.distanceMiles;
   const filterOptions = {
     cities: choices(items.flatMap((group) => groupCities(group))),
     categories: choices(items.flatMap((group) => group.categories)),
     audiences: choices(items.map((group) => group.audience)),
   };
+  const nearby = nearbyTownLabels(originPoint ?? originTown, filterOptions.cities, 8, radius).map((item) => ({
+    ...item,
+    count: items.filter((group) => groupCities(group).some((town) => sameTown(town, item.town))).length,
+  }));
   const q = query.q?.trim().toLowerCase();
   if (q) items = items.filter((group) => groupSearchText(group).includes(q));
   if (query.chip === "business_ads") items = items.filter((group) => group.audience === "business_ads");
@@ -751,23 +838,30 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   if (query.status) items = items.filter((group) => group.promotionStatus === query.status);
   if (query.locality) items = items.filter((group) => group.locality === query.locality);
   if (query.category) items = items.filter((group) => group.categories.includes(query.category!) || group.categories.includes("All businesses"));
-  if (query.city) items = items.filter((group) => groupCities(group).some((town) => sameTown(town, query.city!)));
+  if (query.city || radius != null) {
+    items = items.filter((group) => groupMatchesLocation(group, query.city, originPoint ?? originTown, radius));
+  }
   if (query.audience) items = items.filter((group) => group.audience === query.audience);
   if (query.day) items = items.filter((group) => groupPostsOnDay(group, Number(query.day)));
   if (query.membership === "under-5000") items = items.filter((group) => group.memberCount != null && group.memberCount < 5000);
   if (query.membership === "5000-15000") items = items.filter((group) => (group.memberCount ?? 0) >= 5000 && (group.memberCount ?? 0) < 15000);
   if (query.membership === "15000-plus") items = items.filter((group) => (group.memberCount ?? 0) >= 15000);
-  items = [...items].sort((a, b) => (a.distanceMiles ?? 999) - (b.distanceMiles ?? 999));
+  items = [...items].sort((a, b) => (distanceOf(a) ?? 999) - (distanceOf(b) ?? 999));
   let added = store.groups.filter((group) => group.submittedBy === current.user.id && group.listingStatus !== "published");
   if (q) added = added.filter((group) => groupSearchText(group).includes(q));
-  if (query.city) added = added.filter((group) => groupCities(group).some((town) => sameTown(town, query.city!)));
+  if (query.city || radius != null) {
+    added = added.filter((group) => groupMatchesLocation(group, query.city, originPoint ?? originTown, radius));
+  }
   if (query.category) added = added.filter((group) => group.categories.includes(query.category!) || group.categories.includes("All businesses"));
   if (query.audience) added = added.filter((group) => group.audience === query.audience);
   return {
-    items: items.map((group) => toGroup(store, group, current.business?.id ?? null, false, current)),
-    added: added.map((group) => toGroup(store, group, current.business?.id ?? null, false, current)),
+    items: items.map((group) => toGroup(store, group, current.business?.id ?? null, false, current, distanceOf(group))),
+    added: added.map((group) => toGroup(store, group, current.business?.id ?? null, false, current, distanceOf(group))),
     total: items.length,
     filterOptions,
+    nearby,
+    originTown,
+    radiusMiles: radius,
     entitled: current.entitled || publisher,
   };
 }
@@ -780,8 +874,10 @@ export function getGroup(actor: Actor | null, id: string): GroupDetailDto {
   const publisher = isStaff(current.user.role);
   const owner = group.submittedBy === current.user.id;
   if (group.listingStatus !== "published" && !publisher && !owner) throw new ApiError(404, "not_found", "That group is not in this edition.");
+  const originTown = current.business?.town?.trim() || "";
+  const miles = groupDistanceMiles(originTown, group) ?? group.distanceMiles;
   return {
-    ...toGroup(store, group, current.business?.id ?? null, false, current),
+    ...toGroup(store, group, current.business?.id ?? null, false, current, miles),
     history: store.history.filter((item) => item.groupId === group.id).map((item) => ({ at: item.at, text: item.text })),
     members: groupMembers(store, group.id, current.business?.id ?? null),
   };
@@ -929,6 +1025,10 @@ export async function generateDraft(actor: Actor | null, input: { date: string; 
   if (input.groupId && !group) throw new ApiError(404, "not_found", "That group is not in this edition.");
     const following = Boolean(group && business && preview.favorites.some((item) => item.businessId === business.id && item.groupId === group.id));
     if (group && !following && !current.entitled && group.submittedBy !== current.user.id) requireEntitled(current);
+  const join = group ? preview.favorites.find((item) => item.businessId === business.id && item.groupId === group.id) : null;
+  if (group && !groupAvailableOnDate(group, input.date, join?.schedule)) {
+    throw new ApiError(422, "no_posting_day", "That group does not have posting available on this day.");
+  }
   const theme = themeForDate(input.date);
   const window = group?.windows.find((item) => item.weekdays.includes(civilWeekday(input.date)));
   const facts = {
@@ -956,21 +1056,69 @@ export async function generateDraft(actor: Actor | null, input: { date: string; 
     if (isAgentAuthError(error)) throw new ApiError(502, "agent_unavailable", "The writing agent rejected the API key. Check OPENAI_API_KEY and try again.");
     throw error;
   }
+  let moderation = null;
+  if (group) {
+    try {
+      moderation = await moderatePost({
+        body: written.body,
+        groupName: group.name,
+        promotionStatus: group.promotionStatus,
+        ruleSummary: group.ruleSummary,
+        conditions: facts.conditions,
+        postingLabel: postingLabel(group, preview.favorites.find((item) => item.businessId === business.id && item.groupId === group.id)?.schedule),
+        date: input.date,
+      });
+    } catch (error) {
+      if (isAgentAuthError(error)) throw new ApiError(502, "agent_unavailable", "The writing agent rejected the API key. Check OPENAI_API_KEY and try again.");
+      throw error;
+    }
+  }
   return updateStore((store) => {
+    const createdAt = new Date().toISOString();
     const draft: Draft = {
       id: randomUUID(),
       businessId: business.id,
       planItemId: input.planItemId ?? null,
       groupId: group?.id ?? null,
+      date: input.date,
       title: written.title,
       body: written.body,
       reminders: written.reminders,
       revision: 1,
-      createdAt: new Date().toISOString(),
+      createdAt,
+      updatedAt: createdAt,
+      moderation,
     };
     store.drafts.push(draft);
-    return { id: draft.id, title: draft.title, body: draft.body, reminders: draft.reminders, revision: draft.revision, groupUrl: group?.url ?? null, writer: written.writer };
+    return { id: draft.id, title: draft.title, body: draft.body, reminders: draft.reminders, revision: draft.revision, groupUrl: group?.url ?? null, groupName: group?.name ?? null, date: draft.date, writer: written.writer, moderation };
   });
+}
+
+function draftDate(store: ReturnType<typeof readStore>, draft: Draft) {
+  if (draft.date) return draft.date;
+  const plan = draft.planItemId ? store.planItems.find((entry) => entry.id === draft.planItemId) : null;
+  return plan?.date ?? draft.createdAt.slice(0, 10);
+}
+
+function draftDto(store: ReturnType<typeof readStore>, draft: Draft, version: number) {
+  const group = draft.groupId ? store.groups.find((item) => item.id === draft.groupId) : null;
+  return {
+    id: draft.id,
+    title: draft.title,
+    body: draft.body,
+    reminders: draft.reminders,
+    revision: draft.revision,
+    groupId: draft.groupId,
+    groupUrl: group?.url ?? null,
+    groupName: group?.name ?? null,
+    date: draftDate(store, draft),
+    version,
+    imageUrl: draft.imageFile ? `/draft-images/${draft.id}` : null,
+    createdAt: draft.createdAt,
+    updatedAt: draft.updatedAt || draft.createdAt,
+    rules: group ? draftGroupRules(store, group, draftDate(store, draft)) : null,
+    moderation: draft.moderation ?? null,
+  };
 }
 
 export function latestDraft(actor: Actor | null, date?: string) {
@@ -978,26 +1126,128 @@ export function latestDraft(actor: Actor | null, date?: string) {
   const business = requireBusiness(current);
   const store = readStore();
   const drafts = store.drafts.filter((item) => item.businessId === business.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const draft = drafts.find((item) => {
-    if (!date) return true;
-    const plan = item.planItemId ? store.planItems.find((entry) => entry.id === item.planItemId) : null;
-    return plan?.date === date || item.createdAt.startsWith(date);
-  });
+  const draft = drafts.find((item) => !date || draftDate(store, item) === date);
   if (!draft) return null;
-  const group = draft.groupId ? store.groups.find((item) => item.id === draft.groupId) : null;
-  return { id: draft.id, title: draft.title, body: draft.body, reminders: draft.reminders, revision: draft.revision, groupUrl: group?.url ?? null, groupName: group?.name ?? null };
+  return draftDto(store, draft, 1);
 }
 
-export function patchDraft(actor: Actor | null, id: string, input: { body: string; revision: number }) {
+export function listDraftsForDate(actor: Actor | null, date: string) {
   const current = requireActor(actor);
   const business = requireBusiness(current);
+  const store = readStore();
+  const drafts = store.drafts
+    .filter((item) => item.businessId === business.id && draftDate(store, item) === date)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return { items: drafts.map((draft, index) => draftDto(store, draft, index + 1)) };
+}
+
+export async function patchDraft(actor: Actor | null, id: string, input: { body: string; revision: number }) {
+  const current = requireActor(actor);
+  const business = requireBusiness(current);
+  const preview = readStore();
+  const existing = preview.drafts.find((item) => item.id === id && item.businessId === business.id);
+  if (!existing) throw new ApiError(404, "not_found", "That draft is not on this account.");
+  if (existing.revision !== input.revision) throw new ApiError(409, "stale_write", "This draft changed elsewhere. Reload before saving so you do not overwrite it.");
+  const moderation = await moderateExistingDraft(preview, existing, input.body);
   return updateStore((store) => {
     const draft = store.drafts.find((item) => item.id === id && item.businessId === business.id);
     if (!draft) throw new ApiError(404, "not_found", "That draft is not on this account.");
     if (draft.revision !== input.revision) throw new ApiError(409, "stale_write", "This draft changed elsewhere. Reload before saving so you do not overwrite it.");
     draft.body = input.body;
     draft.revision += 1;
-    return { id: draft.id, body: draft.body, revision: draft.revision };
+    draft.updatedAt = new Date().toISOString();
+    draft.moderation = moderation;
+    return { id: draft.id, body: draft.body, revision: draft.revision, updatedAt: draft.updatedAt, moderation };
+  });
+}
+
+export async function moderateDraft(actor: Actor | null, id: string) {
+  const current = requireActor(actor);
+  const business = requireBusiness(current);
+  const preview = readStore();
+  const existing = preview.drafts.find((item) => item.id === id && item.businessId === business.id);
+  if (!existing) throw new ApiError(404, "not_found", "That draft is not on this account.");
+  const moderation = await moderateExistingDraft(preview, existing, existing.body);
+  return updateStore((store) => {
+    const draft = store.drafts.find((item) => item.id === id && item.businessId === business.id);
+    if (!draft) throw new ApiError(404, "not_found", "That draft is not on this account.");
+    draft.moderation = moderation;
+    return { id: draft.id, moderation };
+  });
+}
+
+async function moderateExistingDraft(store: Store, draft: Draft, body: string) {
+  const group = draft.groupId ? store.groups.find((item) => item.id === draft.groupId) : null;
+  if (!group) return null;
+  try {
+    return await moderatePost({
+      body,
+      groupName: group.name,
+      promotionStatus: group.promotionStatus,
+      ruleSummary: group.ruleSummary,
+      conditions: draftGroupRules(store, group, draftDate(store, draft)).conditions,
+      postingLabel: postingLabel(group, store.favorites.find((item) => item.businessId === draft.businessId && item.groupId === group.id)?.schedule),
+      date: draftDate(store, draft),
+    });
+  } catch (error) {
+    if (isAgentAuthError(error)) throw new ApiError(502, "agent_unavailable", "The writing agent rejected the API key. Check OPENAI_API_KEY and try again.");
+    throw error;
+  }
+}
+
+export async function saveDraftImage(actor: Actor | null, id: string, input: { bytes?: Buffer; image?: string }) {
+  const current = requireActor(actor);
+  const business = requireBusiness(current);
+  const store = readStore();
+  const draft = store.drafts.find((item) => item.id === id && item.businessId === business.id);
+  if (!draft) throw new ApiError(404, "not_found", "That draft is not on this account.");
+  const bytes = input.bytes ?? (input.image ? draftImageFromDataUrl(input.image) : null);
+  if (!bytes || bytes.length > MAX_DRAFT_IMAGE_BYTES) throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF image under 5 MB.");
+  const ext = await saveDraftImageFile(id, bytes);
+  if (!ext) throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF image under 5 MB.");
+  return updateStore((next) => {
+    const saved = next.drafts.find((item) => item.id === id && item.businessId === business.id);
+    if (!saved) throw new ApiError(404, "not_found", "That draft is not on this account.");
+    saved.imageFile = ext;
+    saved.updatedAt = new Date().toISOString();
+    const versions = next.drafts
+      .filter((item) => item.businessId === business.id && draftDate(next, item) === draftDate(next, saved))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return draftDto(next, saved, versions.findIndex((item) => item.id === saved.id) + 1);
+  });
+}
+
+export async function deleteDraft(actor: Actor | null, id: string) {
+  const current = requireActor(actor);
+  const business = requireBusiness(current);
+  const store = readStore();
+  const draft = store.drafts.find((item) => item.id === id && item.businessId === business.id);
+  if (!draft) throw new ApiError(404, "not_found", "That draft is not on this account.");
+  await removeDraftImageFile(id, draft.imageFile);
+  return updateStore((next) => {
+    const index = next.drafts.findIndex((item) => item.id === id && item.businessId === business.id);
+    if (index < 0) throw new ApiError(404, "not_found", "That draft is not on this account.");
+    next.drafts.splice(index, 1);
+    return { id, deleted: true };
+  });
+}
+
+export async function clearDraftImage(actor: Actor | null, id: string) {
+  const current = requireActor(actor);
+  const business = requireBusiness(current);
+  const store = readStore();
+  const draft = store.drafts.find((item) => item.id === id && item.businessId === business.id);
+  if (!draft) throw new ApiError(404, "not_found", "That draft is not on this account.");
+  await removeDraftImageFile(id, draft.imageFile);
+  return updateStore((next) => {
+    const saved = next.drafts.find((item) => item.id === id && item.businessId === business.id);
+    if (!saved) throw new ApiError(404, "not_found", "That draft is not on this account.");
+    saved.imageFile = null;
+    saved.updatedAt = new Date().toISOString();
+    const versions = next.drafts
+      .filter((item) => item.businessId === business.id && draftDate(next, item) === draftDate(next, saved))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return draftDto(next, saved, versions.findIndex((item) => item.id === saved.id) + 1);
   });
 }
 
@@ -1159,9 +1409,35 @@ export function listOrders(actor: Actor | null) {
   };
 }
 
+function listedGroup(groups: GroupListing[], url: string) {
+  const key = url.toLowerCase();
+  return groups.find((group) => (facebookGroupUrl(group.url) ?? group.url).toLowerCase() === key) ?? null;
+}
+
+function duplicateGroupMessage(group: GroupListing) {
+  return group.listingStatus === "published" ? "That group is already in the directory." : "That group is already waiting for review.";
+}
+
 export async function previewGroup(actor: Actor | null, rawUrl: string) {
   requireActor(actor);
-  return readGroupPage(rawUrl);
+  const url = facebookGroupUrl(rawUrl);
+  if (!url) throw new ApiError(422, "invalid_input", "Paste a facebook.com/groups link.");
+  const existing = listedGroup(readStore().groups, url);
+  if (existing) {
+    return {
+      url,
+      name: existing.name,
+      city: existing.city || null,
+      about: null,
+      image: null,
+      version: PREVIEW_VERSION,
+      reach: "group" as const,
+      debug: "already listed",
+      existing: { id: existing.id, name: existing.name, listingStatus: existing.listingStatus, message: duplicateGroupMessage(existing) },
+    };
+  }
+  const page = await readGroupPage(rawUrl);
+  return { ...page, existing: null };
 }
 
 type GroupDetailsInput = {
@@ -1234,8 +1510,8 @@ export async function submitGroup(actor: Actor | null, input: { name: string; ur
   const coverFile = input.image ? await saveGroupCover(id, input.image) : null;
   try {
     return updateStore((store) => {
-    const duplicate = store.groups.find((group) => facebookGroupUrl(group.url) === url);
-    if (duplicate) throw new ApiError(409, "already_listed", duplicate.listingStatus === "published" ? "That group is already in the directory." : "That group is already waiting for review.");
+    const duplicate = listedGroup(store.groups, url);
+    if (duplicate) throw new ApiError(409, "already_listed", duplicateGroupMessage(duplicate));
     const group: GroupListing = {
       id,
       name: input.name.trim(),
@@ -1289,13 +1565,14 @@ export async function submitGroup(actor: Actor | null, input: { name: string; ur
 export function importGroupCsv(actor: Actor | null, input: { csv: string; commit: boolean }) {
   const current = requireActor(actor);
   const parsed = parseGroupCsv(input.csv);
-  if (!input.commit) return { preview: parsed.preview, committed: false };
+  const preview = csvPreviewAgainstDirectory(parsed);
+  if (!input.commit) return { preview, committed: false };
   const staff = isStaff(current.user.role);
   return updateStore((store) => {
     let inserted = 0;
     let existing = 0;
     for (const row of parsed.accepted) {
-      const duplicate = store.groups.find((group) => facebookGroupUrl(group.url) === row.url);
+      const duplicate = listedGroup(store.groups, row.url);
       if (duplicate) {
         existing += 1;
         continue;
@@ -1351,8 +1628,23 @@ export function importGroupCsv(actor: Actor | null, input: { csv: string; commit
       });
       inserted += 1;
     }
-    return { preview: parsed.preview, committed: true, inserted, existing };
+    return { preview, committed: true, inserted, existing };
   });
+}
+
+function csvPreviewAgainstDirectory(parsed: ReturnType<typeof parseGroupCsv>) {
+  const groups = readStore().groups;
+  const issues = [...parsed.preview.issues];
+  let accepted = 0;
+  for (const row of parsed.accepted) {
+    const duplicate = listedGroup(groups, row.url);
+    if (duplicate) {
+      issues.push({ row: row.rowNumber, message: duplicateGroupMessage(duplicate) });
+      continue;
+    }
+    accepted += 1;
+  }
+  return { total: parsed.preview.total, accepted, issues };
 }
 
 export function updateGroupDetails(actor: Actor | null, groupId: string, input: GroupDetailsInput & { name: string; city: string; cities?: string[] }) {
@@ -1676,7 +1968,7 @@ function toSchedule(schedule: PostingSchedule): PostingScheduleDto {
   };
 }
 
-function toGroup(store: Store, group: GroupListing, businessId: string | null, sample: boolean, actor: Actor | null = null): GroupCardDto {
+function toGroup(store: Store, group: GroupListing, businessId: string | null, sample: boolean, actor: Actor | null = null, miles: number | null = group.distanceMiles): GroupCardDto {
   const join = businessId ? findJoin(store, businessId, group.id) : null;
   const favorite = Boolean(join);
   return {
@@ -1697,7 +1989,7 @@ function toGroup(store: Store, group: GroupListing, businessId: string | null, s
     canEdit: actor ? canEditGroup(actor, group) : false,
     url: sample ? "" : group.url,
     locality: group.locality,
-    distanceLabel: distanceLabel(group.distanceMiles),
+    distanceLabel: distanceLabel(miles),
     memberCount: group.memberCount,
     countCheckedOn: group.countCheckedOn,
     countProvenance: group.countProvenance,
