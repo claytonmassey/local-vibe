@@ -29,7 +29,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
   const avatar = new URL(req.url).searchParams.get("avatar") === "1";
   const saved = await readGroupCover(id, group.coverFile);
   if (saved) {
-    return new Response(saved.bytes, {
+    return new Response(new Uint8Array(saved.bytes), {
       headers: {
         "content-type": TYPES[saved.ext] ?? "application/octet-stream",
         "cache-control": "private, max-age=86400",

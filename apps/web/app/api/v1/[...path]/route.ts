@@ -219,7 +219,7 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   }
   if (path[0] === "editions" && path[2] === "downloads" && path[3] && req.method === "GET") {
     const file = await downloadAsset(actor, path[3]);
-    return new Response(Buffer.from(file.bytes), {
+    return new Response(new Uint8Array(file.bytes), {
       headers: {
         "content-type": file.contentType,
         "content-disposition": `attachment; filename="${file.filename}"`,
