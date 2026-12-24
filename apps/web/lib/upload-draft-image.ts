@@ -24,6 +24,7 @@ export async function uploadDraftImageFile(draftId: string, file: File, onProgre
     `/api/v1/drafts/${draftId}/image/uploads/${started.uploadId}/finish`,
     {},
   );
+  if (!saved.imageUrl) throw new Error("The image could not be saved.");
   onProgress?.(100);
   return { prepared, saved };
 }

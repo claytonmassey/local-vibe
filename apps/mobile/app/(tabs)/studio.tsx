@@ -9,7 +9,7 @@ import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-nati
 import { api } from "@/lib/api";
 import { Button, colors, PageScroll, Screen, SkeletonScreen, Title } from "@/components/ui";
 import { useSession } from "@/lib/session";
-import { DraftPostModal, FacebookPreview, ImageUploadProgress, loadRemoteImage, pickLibraryImage, uploadPickedImage } from "@/components/draft-post-modal";
+import { DraftPostModal, FacebookPreview, loadRemoteImage, pickLibraryImage, PostImageAttach, uploadPickedImage } from "@/components/draft-post-modal";
 
 type Draft = {
   id: string;
@@ -57,6 +57,7 @@ export default function StudioScreen() {
   const [ready, setReady] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [localImage, setLocalImage] = useState<string | null>(null);
   const [remoteImage, setRemoteImage] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -87,6 +88,7 @@ export default function StudioScreen() {
         const latest = items.find((item) => item.id === keepId) ?? null;
         setActiveId(latest?.id ?? null);
         setBody(cleanPostBody(latest?.body ?? ""));
+        setEditing(false);
       }
     }).catch((err) => {
       if (id === loadId.current) setError(err instanceof Error ? err.message : "Could not load posts.");
@@ -101,6 +103,7 @@ export default function StudioScreen() {
     setActiveId(item.id);
     setBody(cleanPostBody(item.body));
     setSaved(false);
+    setEditing(false);
     setLocalImage(null);
     setError(null);
     if (item.imageUrl) {
@@ -165,6 +168,7 @@ export default function StudioScreen() {
       const next = await api.saveDraft(active.id, { body, revision: active.revision });
       setPosts((current) => current.map((item) => item.id === active.id ? { ...item, body: next.body, revision: next.revision, updatedAt: next.updatedAt || new Date().toISOString(), moderation: next.moderation ?? item.moderation } : item));
       setSaved(true);
+      setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed. Your text is still in the box.");
     } finally {
@@ -207,31 +211,14 @@ export default function StudioScreen() {
               </Pressable>
               <Text style={{ color: colors.muted }}>{active.groupName || "No group"} · Created {formatWhen(active.createdAt)}{wasEdited(active) ? ` · Edited ${formatWhen(active.updatedAt)}` : ""}</Text>
               <Text style={{ fontSize: 20, fontWeight: "700", color: colors.ink }}>{postSnippet(active.body)}</Text>
-              <Button label="Preview post" onPress={() => setPreviewOpen(true)} />
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper }}>
-                {previewImage ? (
-                  <Image source={{ uri: previewImage }} style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: colors.wash }} resizeMode="cover" accessibilityLabel="Post image" />
-                ) : (
-                  <View style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: colors.wash, alignItems: "center", justifyContent: "center" }}>
-                    <Ionicons name="image-outline" size={22} color={colors.muted} />
-                  </View>
-                )}
-                <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
-                  <Text style={{ fontWeight: "700", color: colors.ink }}>{previewImage ? "Post image" : "No image yet"}</Text>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={previewImage ? "Replace image" : "Upload a post image"} disabled={pending} onPress={() => { void pickImage(); }} style={{ minHeight: 32, paddingHorizontal: 12, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: colors.wash }}>
-                      <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>{previewImage ? "Replace" : "Upload"}</Text>
-                    </Pressable>
-                    {previewImage ? (
-                      <Pressable accessibilityRole="button" accessibilityLabel="Remove image" disabled={pending} onPress={() => { void removeImage(); }} style={{ minHeight: 32, paddingHorizontal: 12, borderRadius: 999, alignItems: "center", justifyContent: "center" }}>
-                        <Text style={{ color: colors.muted, fontWeight: "700", fontSize: 13 }}>Remove</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                  <ImageUploadProgress percent={uploadProgress} />
-                </View>
-              </View>
-              <FacebookPreview businessName={me.business.name} groupName={active.groupName} body={body} imageSrc={previewImage} editable onChangeBody={(value) => { setBody(value); setSaved(false); }} />
+              <PostImageAttach
+                imageSrc={previewImage}
+                pending={pending}
+                progress={uploadProgress}
+                onPick={() => { void pickImage(); }}
+                onRemove={() => { void removeImage(); }}
+              />
+              <FacebookPreview businessName={me.business.name} groupName={active.groupName} body={body} imageSrc={previewImage} editable={editing} onChangeBody={(value) => { setBody(value); setSaved(false); }} />
               {active.moderation ? (
                 <View style={{ gap: 6, padding: 12, borderRadius: 16, backgroundColor: active.moderation.allowed ? colors.wash : "#fff5f4", borderWidth: 1, borderColor: active.moderation.allowed ? colors.line : "rgba(180,35,24,0.25)" }}>
                   <Text style={{ fontWeight: "700", color: active.moderation.allowed ? colors.ink : colors.clay }}>{active.moderation.allowed ? "Rules check passed" : "Rules check found issues"}</Text>
@@ -239,18 +226,19 @@ export default function StudioScreen() {
                   {active.moderation.issues.map((issue) => <Text key={issue} style={{ color: colors.clay, lineHeight: 20 }}>{issue}</Text>)}
                 </View>
               ) : active.groupId ? <Text style={{ color: colors.muted }}>Checking this post against the group rules…</Text> : null}
-              <Button label={saved ? "Saved" : "Save edits"} kind="ghost" disabled={pending} onPress={() => { void save(); }} />
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Pressable accessibilityRole="button" disabled={pending} onPress={() => { void save(); }} style={{ flex: 1, minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.forest }}>
+                  <Text style={{ color: "#ffffff", fontWeight: "700" }}>Save</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" disabled={pending} onPress={() => setEditing(true)} style={{ flex: 1, minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line }}>
+                  <Text style={{ color: colors.ink, fontWeight: "700" }}>Edit</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" disabled={pending} onPress={() => Alert.alert("Delete this post?", "This post will be deleted.", [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => { void removePost(); } }])} style={{ flex: 1, minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper, borderWidth: 1, borderColor: "rgba(180,35,24,0.28)" }}>
+                  <Text style={{ color: colors.clay, fontWeight: "700" }}>Delete</Text>
+                </Pressable>
+              </View>
               <Button label="Copy for Facebook" kind="ghost" onPress={() => { void Clipboard.setStringAsync(body); }} />
               <Button label="Open Facebook" kind="ghost" onPress={() => { void Linking.openURL(active.groupUrl || "https://www.facebook.com/"); }} />
-              <Button
-                label="Remove post"
-                kind="ghost"
-                disabled={pending}
-                onPress={() => Alert.alert("Remove this post?", "This post will be deleted.", [
-                  { text: "Cancel", style: "cancel" },
-                  { text: "Remove", style: "destructive", onPress: () => { void removePost(); } },
-                ])}
-              />
             </View>
           ) : (
             <>

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { cleanPostBody, postHtml, postLinks, themeForDate, weekdayShort, weekDates } from "@marketmap/domain";
 import { CopyButton } from "@/components/actions";
-import { IconClose, IconSpark } from "@/components/icons";
+import { IconClose, IconImage, IconSpark } from "@/components/icons";
 import { preparePostImage } from "@/lib/prepare-post-image";
 import { uploadDraftImageFile } from "@/lib/upload-draft-image";
 
@@ -149,6 +149,55 @@ function PostComposer({
   );
 }
 
+export function DraftImageAttach({
+  imageSrc,
+  pending,
+  progress,
+  inputRef,
+  onFile,
+  onRemove,
+}: {
+  imageSrc: string | null;
+  pending?: boolean;
+  progress: number | null;
+  inputRef?: RefObject<HTMLInputElement | null>;
+  onFile: (file: File) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="draft-attach">
+      <label className={imageSrc ? "draft-attach-btn has-image" : "draft-attach-btn"}>
+        {imageSrc ? <img src={imageSrc} alt="" /> : <IconImage />}
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          disabled={pending}
+          aria-label={imageSrc ? "Replace photo" : "Add photo"}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) onFile(file);
+          }}
+        />
+      </label>
+      {imageSrc ? (
+        <button type="button" className="draft-attach-remove" disabled={pending} onClick={onRemove} aria-label="Remove photo">
+          <IconClose />
+        </button>
+      ) : null}
+      {progress != null ? (
+        <div className="draft-attach-progress">
+          <div className="draft-image-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-label="Image upload progress">
+            <span style={{ width: `${progress}%` }} />
+          </div>
+          <p className="draft-image-progress-label">Uploading {progress}%</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function FacebookPreview({
   businessName,
   groupName,
@@ -216,6 +265,7 @@ export function DraftPostButton({
   const daysDialog = useRef<HTMLDialogElement>(null);
   const assistDialog = useRef<HTMLDialogElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const loadSeq = useRef(0);
   const dayChoices = chooseDays ? studioDates(date) : [date];
   const [groups, setGroups] = useState<GroupOption[]>([]);
   const [versions, setVersions] = useState<DraftVersion[]>([]);
@@ -243,6 +293,7 @@ export function DraftPostButton({
     : themeName;
 
   async function load(dates = runDates) {
+    const seq = ++loadSeq.current;
     const days = dates.length ? dates : [date];
     const [availableLists, draftLists] = await Promise.all([
       Promise.all(days.map((day) => send(`/api/v1/drafts/groups?date=${encodeURIComponent(day)}`))),
@@ -254,6 +305,7 @@ export function DraftPostButton({
       ? mergeDraftGroups(availableLists.map((result) => (result.items ?? []) as GroupOption[]), days)
       : ((availableLists[0]?.items ?? []) as GroupOption[]);
     const items = (draftLists.items ?? []) as DraftVersion[];
+    if (seq !== loadSeq.current) return items;
     setGroups(nextGroups);
     setGroupIds((current) => current.filter((id) => nextGroups.some((group) => group.id === id)));
     setVersions(items);
@@ -307,6 +359,7 @@ export function DraftPostButton({
     setReviewIndex(0);
     setReviewBody("");
     setEditingReview(false);
+    setLocalImage(null);
     setWrote(true);
   }
 
@@ -415,7 +468,12 @@ export function DraftPostButton({
             });
           }
           if (pendingFile && created.id) {
-            await uploadDraftImageFile(created.id, pendingFile, setUploadProgress);
+            const uploaded = await uploadDraftImageFile(created.id, pendingFile, setUploadProgress);
+            createdPosts[createdPosts.length - 1] = {
+              ...createdPosts[createdPosts.length - 1],
+              imageUrl: uploaded.saved.imageUrl,
+              updatedAt: uploaded.saved.updatedAt || new Date().toISOString(),
+            };
           }
         }
       }
@@ -427,11 +485,12 @@ export function DraftPostButton({
         items = createdPosts;
         setVersions(createdPosts);
       }
-      if (!createdIds.every((id) => items.some((item) => item.id === id))) {
-        items = [...items, ...createdPosts.filter((item) => !items.some((entry) => entry.id === item.id))];
-        setVersions(items);
-      }
-      setLocalImage(null);
+      items = createdPosts.reduce((list, created) => {
+        const index = list.findIndex((item) => item.id === created.id);
+        if (index < 0) return [...list, created];
+        return list.map((item) => item.id === created.id ? { ...item, imageUrl: created.imageUrl ?? item.imageUrl } : item);
+      }, items);
+      setVersions(items);
       setPendingFile(null);
       startReview(createdIds, items);
       onChanged?.();
@@ -441,10 +500,17 @@ export function DraftPostButton({
         setError(`${message} The post was saved. Open the post to add the photo.`);
         try {
           const items = await load();
-          startReview(createdIds, items);
+          const merged = createdPosts.reduce((list, created) => {
+            const index = list.findIndex((item) => item.id === created.id);
+            if (index < 0) return [...list, created];
+            return list.map((item) => item.id === created.id ? { ...item, imageUrl: created.imageUrl ?? item.imageUrl } : item);
+          }, items);
+          setVersions(merged);
+          startReview(createdIds, merged);
           onChanged?.();
         } catch {
           setVersions(createdPosts);
+          startReview(createdIds, createdPosts);
         }
       } else {
         setError(message);
@@ -465,7 +531,7 @@ export function DraftPostButton({
     setVersions((current) => current.map((item) => item.id === reviewPost.id ? { ...item, body: next.body, revision: next.revision, updatedAt: next.updatedAt || new Date().toISOString(), moderation: next.moderation ?? item.moderation } : item));
   }
 
-  async function approveReview() {
+  async function saveReview() {
     if (!reviewPost) return;
     setPending(true);
     setError(null);
@@ -474,7 +540,7 @@ export function DraftPostButton({
       const items = await load();
       showReviewAt(reviewIds, reviewIndex + 1, items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The post could not be approved.");
+      setError(err instanceof Error ? err.message : "The post could not be saved.");
     } finally {
       setPending(false);
     }
@@ -527,30 +593,31 @@ export function DraftPostButton({
           <header className="draft-post-head">
             <div>
               <p className="eyebrow">{headingTheme}</p>
-              <h2 id="draft-post-title">{reviewing ? "Review post" : chooseDays ? "Create new" : "Draft a post"}</h2>
+              <h2 id="draft-post-title">{reviewing ? "Preview" : chooseDays ? "Create new" : "Draft a post"}</h2>
               {reviewing && reviewIds.length > 1 ? <p className="meta">{reviewIndex + 1} of {reviewIds.length}</p> : null}
             </div>
-            <button type="button" className="icon-btn" aria-label="Close" onClick={closeDraft}>
-              <IconClose />
-            </button>
-          </header>
-          {!hasBusiness ? <p className="notice">Add a business profile before drafting.</p> : reviewing && reviewPost ? (
-            <div className="draft-review">
-              <p className="draft-review-ask">Approve this post, edit it, or remove it.</p>
-              <FacebookPreview businessName={businessName} groupName={reviewPost.groupName} body={reviewBody} imageSrc={reviewPost.imageUrl} editable={editingReview} onChangeBody={setReviewBody} />
-              <div className="btn-row">
-                <button type="button" className="btn primary" disabled={pending} onClick={() => void approveReview()}>Approve</button>
-                <button
-                  type="button"
-                  className="btn ghost"
-                  disabled={pending}
-                  onClick={() => setEditingReview(true)}
-                >
-                  Edit
+            <div className="draft-post-head-actions">
+              {!reviewing && hasBusiness ? (
+                <button type="button" className="draft-ai-btn" aria-label="Post writer" disabled={pending} onClick={openAssist}>
+                  <IconSpark size={22} />
                 </button>
-                <button type="button" className="btn danger" disabled={pending} onClick={() => void removeReview()}>Remove</button>
+              ) : null}
+              <button type="button" className="icon-btn" aria-label="Close" onClick={closeDraft}>
+                <IconClose />
+              </button>
+            </div>
+          </header>
+          {!hasBusiness ? <p className="notice">Add a business profile before drafting.</p> : reviewing ? (
+            reviewPost ? (
+            <div className="draft-review">
+              <FacebookPreview businessName={businessName} groupName={reviewPost.groupName} body={reviewBody} imageSrc={localImage || reviewPost.imageUrl} editable={editingReview} onChangeBody={setReviewBody} />
+              <div className="btn-row">
+                <button type="button" className="btn primary" disabled={pending} onClick={() => void saveReview()}>Save</button>
+                <button type="button" className="btn ghost" disabled={pending} onClick={() => setEditingReview(true)}>Edit</button>
+                <button type="button" className="btn danger" disabled={pending} onClick={() => void removeReview()}>Delete</button>
               </div>
             </div>
+            ) : <p className="meta">Loading the preview…</p>
           ) : (
             <>
               <div className="draft-group-tools">
@@ -562,17 +629,14 @@ export function DraftPostButton({
                 ) : null}
                 <button type="button" className="draft-group-trigger" onClick={() => groupsDialog.current?.showModal()}>
                   <strong>Groups</strong>
-                  <span>{selectedGroups.length || "Choose"}</span>
-                </button>
-                {ruleCards.length ? (
-                  <button type="button" className="draft-group-trigger" onClick={() => rulesDialog.current?.showModal()}>
-                    <strong>Rules</strong>
-                  </button>
-                ) : null}
-                <button type="button" className="draft-ai-btn" aria-label="Post writer" disabled={pending} onClick={openAssist}>
-                  <IconSpark size={22} />
+                  <span>{selectedGroups.length ? selectedGroupsLabel(selectedGroups.length) : "Choose"}</span>
                 </button>
               </div>
+              {ruleCards.length ? (
+                <button type="button" className="draft-group-trigger" onClick={() => rulesDialog.current?.showModal()}>
+                  <strong>Rules</strong>
+                </button>
+              ) : null}
               <FacebookPreview
                 businessName={businessName}
                 groupName={selectedGroups.length === 1 ? selectedGroups[0].name : null}
@@ -581,36 +645,14 @@ export function DraftPostButton({
                 editable
                 onChangeBody={setTalkingPoints}
               />
-              <div className="draft-image-card">
-                {localImage ? <img className="draft-image-thumb" src={localImage} alt="Post image" /> : <span className="draft-image-empty" aria-hidden="true" />}
-                <div className="draft-image-copy">
-                  <strong>{localImage ? "Post image" : "No image yet"}</strong>
-                  <div className="draft-image-actions">
-                    <label className="draft-image-action">
-                      {localImage ? "Replace" : "Upload"}
-                      <input
-                        ref={fileInput}
-                        type="file"
-                        accept="image/*"
-                        onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          event.target.value = "";
-                          if (file) void uploadImage(file).catch((err) => setError(err instanceof Error ? err.message : "The image could not be read."));
-                        }}
-                      />
-                    </label>
-                    {localImage ? <button type="button" className="draft-image-remove" disabled={pending} onClick={() => { setLocalImage(null); setPendingFile(null); }}>Remove</button> : null}
-                  </div>
-                  {uploadProgress != null ? (
-                    <>
-                      <div className="draft-image-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress} aria-label="Image upload progress">
-                        <span style={{ width: `${uploadProgress}%` }} />
-                      </div>
-                      <p className="draft-image-progress-label">Uploading {uploadProgress}%</p>
-                    </>
-                  ) : null}
-                </div>
-              </div>
+              <DraftImageAttach
+                imageSrc={localImage}
+                pending={pending}
+                progress={uploadProgress}
+                inputRef={fileInput}
+                onFile={(file) => { void uploadImage(file).catch((err) => setError(err instanceof Error ? err.message : "The image could not be read.")); }}
+                onRemove={() => { setLocalImage(null); setPendingFile(null); }}
+              />
               <button type="button" className="btn primary" disabled={pending} onClick={() => void generate()}>
                 {writeLabel}
               </button>
@@ -765,6 +807,7 @@ export function PostsButton({
   const [localImage, setLocalImage] = useState<string | null>(null);
   const [imageStamp, setImageStamp] = useState(0);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
   const active = versions.find((item) => item.id === activeId) ?? null;
   const previewImage = localImage || (active?.imageUrl ? `${active.imageUrl}?v=${imageStamp}` : null);
   const listed = [...versions].reverse();
@@ -778,6 +821,7 @@ export function PostsButton({
       setActiveId(latest?.id ?? null);
       setBody(cleanPostBody(latest?.body ?? ""));
       setSaved(false);
+      setEditing(false);
       setLocalImage(null);
       if (latest?.groupId && !latest.moderation) void checkRules(latest.id);
     }
@@ -812,6 +856,7 @@ export function PostsButton({
     setActiveId(item.id);
     setBody(cleanPostBody(item.body));
     setSaved(false);
+    setEditing(false);
     setLocalImage(null);
     setError(null);
     if (item.groupId && !item.moderation) void checkRules(item.id);
@@ -828,6 +873,7 @@ export function PostsButton({
       });
       setVersions((current) => current.map((item) => item.id === active.id ? { ...item, body: next.body, revision: next.revision, updatedAt: next.updatedAt || new Date().toISOString(), moderation: next.moderation ?? item.moderation } : item));
       setSaved(true);
+      setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed. Your text is still in the box.");
     } finally {
@@ -910,37 +956,15 @@ export function PostsButton({
           </header>
           {!hasBusiness ? <p className="notice">Add a business profile before opening posts.</p> : active ? (
             <div className="draft-post-body">
-              <div className="draft-image-card">
-                {previewImage ? <img className="draft-image-thumb" src={previewImage} alt="Post image" /> : <span className="draft-image-empty" aria-hidden="true" />}
-                <div className="draft-image-copy">
-                  <strong>{previewImage ? "Post image" : "No image yet"}</strong>
-                  <div className="draft-image-actions">
-                    <label className="draft-image-action">
-                      {previewImage ? "Replace" : "Upload"}
-                      <input
-                        ref={fileInput}
-                        type="file"
-                        accept="image/*"
-                        onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          event.target.value = "";
-                          if (file) void uploadImage(file).catch((err) => setError(err instanceof Error ? err.message : "The image could not be read."));
-                        }}
-                      />
-                    </label>
-                    {previewImage ? <button type="button" className="draft-image-remove" disabled={pending} onClick={() => void removeImage()}>Remove</button> : null}
-                  </div>
-                  {uploadProgress != null ? (
-                    <>
-                      <div className="draft-image-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress} aria-label="Image upload progress">
-                        <span style={{ width: `${uploadProgress}%` }} />
-                      </div>
-                      <p className="draft-image-progress-label">Uploading {uploadProgress}%</p>
-                    </>
-                  ) : null}
-                </div>
-              </div>
-              <FacebookPreview businessName={businessName} groupName={active.groupName} body={body} imageSrc={previewImage} editable onChangeBody={(value) => { setBody(value); setSaved(false); }} />
+              <DraftImageAttach
+                imageSrc={previewImage}
+                pending={pending}
+                progress={uploadProgress}
+                inputRef={fileInput}
+                onFile={(file) => { void uploadImage(file).catch((err) => setError(err instanceof Error ? err.message : "The image could not be read.")); }}
+                onRemove={() => { void removeImage(); }}
+              />
+              <FacebookPreview businessName={businessName} groupName={active.groupName} body={body} imageSrc={previewImage} editable={editing} onChangeBody={(value) => { setBody(value); setSaved(false); }} />
               {active.moderation ? (
                 <div className={active.moderation.allowed ? "draft-moderation pass" : "draft-moderation fail"} role="status">
                   <strong>{active.moderation.allowed ? "Rules check passed" : "Rules check found issues"}</strong>
@@ -948,12 +972,14 @@ export function PostsButton({
                   {active.moderation.issues.length ? <ul>{active.moderation.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul> : null}
                 </div>
               ) : active.groupId ? <p className="meta">Checking this post against the group rules…</p> : null}
-              <div className="btn-row">
-                <button type="button" className="btn primary" onClick={() => previewDialog.current?.showModal()}>Preview post</button>
-                <button type="button" className="btn ghost" disabled={pending} onClick={() => void save()}>{saved ? "Saved" : "Save edits"}</button>
+              <div className="draft-post-actions">
+                <button type="button" className="btn primary" disabled={pending} onClick={() => void save()}>Save</button>
+                <button type="button" className="btn ghost" disabled={pending} onClick={() => setEditing(true)}>Edit</button>
+                <button type="button" className="btn danger" disabled={pending} onClick={() => void removePost()}>Delete</button>
+              </div>
+              <div className="draft-post-extra">
                 <CopyButton text={body} />
                 <a className="btn ghost" href={facebookUrl} target="_blank" rel="noreferrer">Open Facebook</a>
-                <button type="button" className="btn danger" disabled={pending} onClick={() => void removePost()}>Remove post</button>
               </div>
             </div>
           ) : listed.length ? (

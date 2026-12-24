@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cleanPostBody, formatCivilDate } from "@marketmap/domain";
 import { CopyButton } from "./actions";
-import { DraftPostButton, FacebookPreview } from "./draft-post-modal";
+import { DraftImageAttach, DraftPostButton, FacebookPreview } from "./draft-post-modal";
 import { IconClose } from "./icons";
 import { uploadDraftImageFile } from "@/lib/upload-draft-image";
 
@@ -76,6 +76,7 @@ export function Studio({
   const [localImage, setLocalImage] = useState<string | null>(null);
   const [imageStamp, setImageStamp] = useState(0);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
   const active = posts.find((item) => item.id === activeId) ?? null;
   const previewImage = localImage || (active?.imageUrl ? `${active.imageUrl}?v=${imageStamp}` : null);
 
@@ -88,6 +89,7 @@ export function Studio({
       setActiveId(latest?.id ?? null);
       setBody(cleanPostBody(latest?.body ?? ""));
       setSaved(false);
+      setEditing(false);
       setLocalImage(null);
     }
   }
@@ -103,6 +105,7 @@ export function Studio({
     setActiveId(item.id);
     setBody(cleanPostBody(item.body));
     setSaved(false);
+    setEditing(false);
     setLocalImage(null);
     setError(null);
   }
@@ -118,6 +121,7 @@ export function Studio({
       });
       setPosts((current) => current.map((item) => item.id === active.id ? { ...item, body: next.body, revision: next.revision, updatedAt: next.updatedAt || new Date().toISOString(), moderation: next.moderation ?? item.moderation } : item));
       setSaved(true);
+      setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed. Your text is still in the box.");
     } finally {
@@ -200,37 +204,15 @@ export function Studio({
           <p className="eyebrow">{formatCivilDate(active.date)}</p>
           <h2>{postSnippet(active.body)}</h2>
           <p className="meta">{active.groupName || "No group"} · Created {formatWhen(active.createdAt)}{wasEdited(active) ? ` · Edited ${formatWhen(active.updatedAt)}` : ""}</p>
-          <div className="draft-image-card">
-            {previewImage ? <img className="draft-image-thumb" src={previewImage} alt="Post image" /> : <span className="draft-image-empty" aria-hidden="true" />}
-            <div className="draft-image-copy">
-              <strong>{previewImage ? "Post image" : "No image yet"}</strong>
-              <div className="draft-image-actions">
-                <label className="draft-image-action">
-                  {previewImage ? "Replace" : "Upload"}
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    accept="image/*"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = "";
-                      if (file) void uploadImage(file);
-                    }}
-                  />
-                </label>
-                {previewImage ? <button type="button" className="draft-image-remove" disabled={pending} onClick={() => void removeImage()}>Remove</button> : null}
-              </div>
-              {uploadProgress != null ? (
-                <>
-                  <div className="draft-image-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress} aria-label="Image upload progress">
-                    <span style={{ width: `${uploadProgress}%` }} />
-                  </div>
-                  <p className="draft-image-progress-label">Uploading {uploadProgress}%</p>
-                </>
-              ) : null}
-            </div>
-          </div>
-          <FacebookPreview businessName={businessName} groupName={active.groupName} body={body} imageSrc={previewImage} editable onChangeBody={(value) => { setBody(value); setSaved(false); }} />
+          <DraftImageAttach
+            imageSrc={previewImage}
+            pending={pending}
+            progress={uploadProgress}
+            inputRef={fileInput}
+            onFile={(file) => { void uploadImage(file); }}
+            onRemove={() => { void removeImage(); }}
+          />
+          <FacebookPreview businessName={businessName} groupName={active.groupName} body={body} imageSrc={previewImage} editable={editing} onChangeBody={(value) => { setBody(value); setSaved(false); }} />
           {active.moderation ? (
             <div className={active.moderation.allowed ? "draft-moderation pass" : "draft-moderation fail"} role="status">
               <strong>{active.moderation.allowed ? "Rules check passed" : "Rules check found issues"}</strong>
@@ -238,12 +220,14 @@ export function Studio({
               {active.moderation.issues.length ? <ul>{active.moderation.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul> : null}
             </div>
           ) : active.groupId ? <p className="meta">Checking this post against the group rules…</p> : null}
-          <div className="btn-row">
-            <button type="button" className="btn primary" onClick={() => previewDialog.current?.showModal()}>Preview post</button>
-            <button type="button" className="btn ghost" disabled={pending} onClick={() => void save()}>{saved ? "Saved" : "Save edits"}</button>
+          <div className="draft-post-actions">
+            <button type="button" className="btn primary" disabled={pending} onClick={() => void save()}>Save</button>
+            <button type="button" className="btn ghost" disabled={pending} onClick={() => setEditing(true)}>Edit</button>
+            <button type="button" className="btn danger" disabled={pending} onClick={() => void removePost()}>Delete</button>
+          </div>
+          <div className="draft-post-extra">
             <CopyButton text={body} />
             <a className="btn ghost" href={active.groupUrl || "https://www.facebook.com/"} target="_blank" rel="noreferrer">Open Facebook</a>
-            <button type="button" className="btn danger" disabled={pending} onClick={() => void removePost()}>Remove post</button>
           </div>
         </section>
       ) : posts.length ? (

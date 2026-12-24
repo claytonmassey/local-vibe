@@ -196,6 +196,16 @@ export function IconPlus(props: IconProps) {
   );
 }
 
+export function IconImage(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="4" y="5.5" width="16" height="13" rx="2" />
+      <circle cx="9" cy="10" r="1.4" />
+      <path d="m7.2 16.2 3.1-3.4 2.3 2.4 1.8-2 2.6 3" />
+    </Svg>
+  );
+}
+
 export function IconClose(props: IconProps) {
   return (
     <Svg {...props}>

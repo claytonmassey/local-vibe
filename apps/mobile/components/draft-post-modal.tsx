@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
 import { Ionicons } from "@expo/vector-icons";
@@ -135,6 +135,7 @@ export async function uploadPickedImage(draftId: string, image: PickedImage, onP
   }
   const next = await api.finishDraftImageUpload(draftId, started.uploadId);
   onProgress?.(100);
+  if (!next?.imageUrl) throw new Error("The image could not be saved.");
   return next as { imageUrl: string | null; updatedAt?: string };
 }
 
@@ -306,6 +307,46 @@ export async function pickLibraryImage() {
   });
 }
 
+export function PostImageAttach({
+  imageSrc,
+  pending,
+  progress,
+  onPick,
+  onRemove,
+}: {
+  imageSrc: string | null;
+  pending?: boolean;
+  progress: number | null;
+  onPick: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={imageSrc ? "Replace photo" : "Add photo"}
+          disabled={pending}
+          onPress={onPick}
+          style={{ width: 44, height: 44, borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.wash }}
+        >
+          {imageSrc ? (
+            <Image source={{ uri: imageSrc }} style={{ width: 44, height: 44 }} resizeMode="cover" accessibilityLabel="Post image" />
+          ) : (
+            <Ionicons name="image-outline" size={22} color={colors.ink} />
+          )}
+        </Pressable>
+        {imageSrc ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Remove photo" disabled={pending} onPress={onRemove} style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.wash }}>
+            <Ionicons name="close" size={18} color={colors.ink} />
+          </Pressable>
+        ) : null}
+      </View>
+      <ImageUploadProgress percent={progress} />
+    </View>
+  );
+}
+
 export function ImageUploadProgress({ percent }: { percent: number | null }) {
   if (percent == null) return null;
   return (
@@ -337,6 +378,7 @@ export function DraftPostModal({
   chooseDays?: boolean;
 }) {
   const { me } = useSession();
+  const loadSeq = useRef(0);
   const [selectedDates, setSelectedDates] = useState<string[]>([date]);
   const [daysOpen, setDaysOpen] = useState(false);
   const runDates = chooseDays ? selectedDates : [date];
@@ -392,6 +434,7 @@ export function DraftPostModal({
   }
 
   async function load(dates = runDates) {
+    const seq = ++loadSeq.current;
     if (!me?.business) {
       setGroups([]);
       setVersions([]);
@@ -408,6 +451,7 @@ export function DraftPostModal({
       ? mergeDraftGroups(availableLists.map((result) => result.items ?? []), days)
       : (availableLists[0]?.items ?? []);
     const items = drafts.items ?? [];
+    if (seq !== loadSeq.current) return items;
     setGroups(groupsForDay);
     setGroupIds((current) => current.filter((id) => groupsForDay.some((group) => group.id === id)));
     setVersions(items);
@@ -420,6 +464,8 @@ export function DraftPostModal({
     setReviewBody("");
     setEditingReview(false);
     setReviewImage(null);
+    setLocalImage(null);
+    setPendingImage(null);
     setWrote(true);
   }
 
@@ -508,12 +554,13 @@ export function DraftPostModal({
       return;
     }
     setPending(true);
-    setUploadProgress(pendingImage ? 1 : null);
     setError(null);
     setWrote(false);
     const createdIds: string[] = [];
     const createdPosts: DraftVersion[] = [];
     try {
+      const imageToUpload = pendingImage ?? (localImage ? await compressPickedImage({ uri: localImage, mime: "image/jpeg", name: "post.jpg", size: 0 }) : null);
+      setUploadProgress(imageToUpload ? 1 : null);
       for (const runDate of runDates) {
         const targets = groupIds.length
           ? groupIds.filter((id) => {
@@ -523,6 +570,7 @@ export function DraftPostModal({
           : [undefined];
         for (const groupId of targets) {
           const created = await api.generateDraft({ date: runDate, tone: me.business.tone || "Friendly", talkingPoints: points, groupId });
+          if (!created.id) throw new Error("The post could not be created.");
           createdIds.push(created.id);
           createdPosts.push({
             id: created.id,
@@ -541,7 +589,14 @@ export function DraftPostModal({
             rules: null,
             moderation: created.moderation ?? null,
           });
-          if (pendingImage) await uploadPickedImage(created.id, pendingImage, setUploadProgress);
+          if (imageToUpload) {
+            const uploaded = await uploadPickedImage(created.id, imageToUpload, setUploadProgress);
+            createdPosts[createdPosts.length - 1] = {
+              ...createdPosts[createdPosts.length - 1],
+              imageUrl: uploaded.imageUrl,
+              updatedAt: uploaded.updatedAt || new Date().toISOString(),
+            };
+          }
         }
       }
       if (!createdIds.length) throw new Error("Those groups do not have posting available on the days you picked.");
@@ -550,32 +605,40 @@ export function DraftPostModal({
         items = await load();
       } catch {
         items = createdPosts;
-        setVersions(createdPosts);
       }
-      if (!createdIds.every((id) => items.some((item) => item.id === id))) {
-        items = [...items, ...createdPosts.filter((item) => !items.some((entry) => entry.id === item.id))];
-        setVersions(items);
-      }
-      setLocalImage(null);
-      setPendingImage(null);
+      items = createdPosts.reduce((list, created) => {
+        const index = list.findIndex((item) => item.id === created.id);
+        if (index < 0) return [...list, created];
+        return list.map((item) => item.id === created.id ? { ...item, imageUrl: created.imageUrl ?? item.imageUrl } : item);
+      }, items);
+      setVersions(items);
       const first = items.find((item) => item.id === createdIds[0]) ?? createdPosts[0] ?? null;
       setReviewIds(createdIds);
       setReviewIndex(0);
       setReviewBody(cleanPostBody(first?.body ?? ""));
       setEditingReview(false);
+      if (localImage) setReviewImage(localImage);
     } catch (err) {
       const message = err instanceof Error ? err.message : "The draft could not be written.";
       if (createdIds.length) {
         setError(`${message} The post was saved. Open Post to add the photo.`);
         try {
           const items = await load();
+          const merged = createdPosts.reduce((list, created) => list.some((item) => item.id === created.id) ? list : [...list, created], items);
+          setVersions(merged);
           setReviewIds(createdIds);
           setReviewIndex(0);
-          const first = items.find((item) => item.id === createdIds[0]) ?? createdPosts[0] ?? null;
+          const first = merged.find((item) => item.id === createdIds[0]) ?? createdPosts[0] ?? null;
           setReviewBody(cleanPostBody(first?.body ?? ""));
           setEditingReview(false);
+          if (localImage) setReviewImage(localImage);
         } catch {
           setVersions(createdPosts);
+          setReviewIds(createdIds);
+          setReviewIndex(0);
+          setReviewBody(cleanPostBody(createdPosts[0]?.body ?? ""));
+          setEditingReview(false);
+          if (localImage) setReviewImage(localImage);
         }
       } else {
         setError(message);
@@ -592,7 +655,7 @@ export function DraftPostModal({
     setVersions((current) => current.map((item) => item.id === reviewPost.id ? { ...item, body: next.body, revision: next.revision, updatedAt: next.updatedAt || new Date().toISOString(), moderation: next.moderation ?? item.moderation } : item));
   }
 
-  async function approveReview() {
+  async function saveReview() {
     if (!reviewPost) return;
     setPending(true);
     setError(null);
@@ -601,7 +664,7 @@ export function DraftPostModal({
       const items = await load();
       showReviewAt(reviewIds, reviewIndex + 1, items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The post could not be approved.");
+      setError(err instanceof Error ? err.message : "The post could not be saved.");
     } finally {
       setPending(false);
     }
@@ -649,32 +712,54 @@ export function DraftPostModal({
           <View style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: 1, borderBottomColor: colors.line }}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: colors.olive, fontWeight: "700", letterSpacing: 0.4 }}>{(chooseDays && runDates.length > 1 ? "Multiple days" : theme.name).toUpperCase()}</Text>
-              <Text style={{ fontFamily: serif, fontSize: 28, color: colors.ink }}>{reviewing ? "Review post" : chooseDays ? "Create new" : "Draft a post"}</Text>
+              <Text style={{ fontFamily: serif, fontSize: 28, color: colors.ink }}>{reviewing ? "Preview" : chooseDays ? "Create new" : "Draft a post"}</Text>
               {reviewing && reviewIds.length > 1 ? <Text style={{ color: colors.muted }}>{reviewIndex + 1} of {reviewIds.length}</Text> : null}
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.wash }}>
-              <Ionicons name="close" size={22} color={colors.ink} />
-            </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              {!reviewing && me?.business ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Post writer"
+                  disabled={pending}
+                  onPress={() => { setAssistError(null); setAssistOpen(true); }}
+                  style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.blue }}
+                >
+                  <Ionicons name="sparkles" size={20} color="#ffffff" />
+                </Pressable>
+              ) : null}
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.wash }}>
+                <Ionicons name="close" size={22} color={colors.ink} />
+              </Pressable>
+            </View>
           </View>
           <KeyboardAvoid>
           <KeyboardScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 40 }}>
-            {!me?.business ? <Text>Add a business in More before drafting.</Text> : reviewing && reviewPost ? (
+            {!me?.business ? <Text>Add a business in More before drafting.</Text> : reviewing ? (
+              reviewPost ? (
               <View style={{ gap: 14 }}>
-                <Text style={{ color: colors.ink }}>Approve this post, edit it, or remove it.</Text>
-                <FacebookPreview businessName={me.business.name} groupName={reviewPost.groupName} body={reviewBody} imageSrc={reviewImage} editable={editingReview} onChangeBody={setReviewBody} />
-                <Button label="Approve" disabled={pending} onPress={() => { void approveReview(); }} />
-                <Button label="Edit" kind="ghost" disabled={pending} onPress={() => setEditingReview(true)} />
-                <Button label="Remove" kind="ghost" disabled={pending} onPress={() => confirmRemove(() => { void removeReview(); })} />
+                <FacebookPreview businessName={me.business.name} groupName={reviewPost.groupName} body={reviewBody} imageSrc={reviewImage || localImage} editable={editingReview} onChangeBody={setReviewBody} />
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <Pressable accessibilityRole="button" disabled={pending} onPress={() => { void saveReview(); }} style={{ flex: 1, minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.forest }}>
+                    <Text style={{ color: "#ffffff", fontWeight: "700" }}>Save</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" disabled={pending} onPress={() => setEditingReview(true)} style={{ flex: 1, minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line }}>
+                    <Text style={{ color: colors.ink, fontWeight: "700" }}>Edit</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" disabled={pending} onPress={() => confirmRemove(() => { void removeReview(); })} style={{ flex: 1, minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper, borderWidth: 1, borderColor: "rgba(180,35,24,0.28)" }}>
+                    <Text style={{ color: colors.clay, fontWeight: "700" }}>Delete</Text>
+                  </Pressable>
+                </View>
               </View>
+              ) : <Text style={{ color: colors.muted }}>Loading the preview…</Text>
             ) : (
               <>
-                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                <View style={{ flexDirection: "row", gap: 8 }}>
                   {chooseDays ? (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Days, ${selectedDaysLabel(selectedDates, dayChoices)}`}
                       onPress={() => setDaysOpen(true)}
-                      style={{ flex: 1, minWidth: 140, minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}
+                      style={{ flex: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}
                     >
                       <Text style={{ fontWeight: "700", fontSize: 16, color: colors.ink }}>Days</Text>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -687,7 +772,7 @@ export function DraftPostModal({
                     accessibilityRole="button"
                     accessibilityLabel={`Groups, ${selectedGroupsLabel(selectedGroups.length)}`}
                     onPress={() => setGroupsOpen(true)}
-                    style={{ flex: 1, minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}
+                    style={{ flex: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}
                   >
                     <Text style={{ fontWeight: "700", fontSize: 16, color: colors.ink }}>Groups</Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -695,27 +780,18 @@ export function DraftPostModal({
                       <Ionicons name="chevron-forward" size={18} color={colors.muted} />
                     </View>
                   </Pressable>
-                  {ruleCards.length ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Rules"
-                      onPress={() => setRulesOpen(true)}
-                      style={{ flex: 1, minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}
-                    >
-                      <Text style={{ fontWeight: "700", fontSize: 16, color: colors.ink }}>Rules</Text>
-                      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-                    </Pressable>
-                  ) : null}
+                </View>
+                {ruleCards.length ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Post writer"
-                    disabled={pending}
-                    onPress={() => { setAssistError(null); setAssistOpen(true); }}
-                    style={{ width: 52, minWidth: 52, minHeight: 52, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.blue }}
+                    accessibilityLabel="Rules"
+                    onPress={() => setRulesOpen(true)}
+                    style={{ minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}
                   >
-                    <Ionicons name="sparkles" size={22} color="#ffffff" />
+                    <Text style={{ fontWeight: "700", fontSize: 16, color: colors.ink }}>Rules</Text>
+                    <Ionicons name="chevron-forward" size={18} color={colors.muted} />
                   </Pressable>
-                </View>
+                ) : null}
                 <FacebookPreview
                   businessName={me.business.name}
                   groupName={selectedGroups.length === 1 ? selectedGroups[0].name : null}
@@ -724,46 +800,13 @@ export function DraftPostModal({
                   editable
                   onChangeBody={setPoints}
                 />
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper }}>
-                  {localImage ? (
-                    <Image
-                      source={{ uri: localImage }}
-                      style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: colors.wash }}
-                      resizeMode="cover"
-                      accessibilityLabel="Post image"
-                    />
-                  ) : (
-                    <View style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: colors.wash, alignItems: "center", justifyContent: "center" }}>
-                      <Ionicons name="image-outline" size={22} color={colors.muted} />
-                    </View>
-                  )}
-                  <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
-                    <Text style={{ fontWeight: "700", color: colors.ink }}>{localImage ? "Post image" : "No image yet"}</Text>
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={localImage ? "Replace image" : "Upload a post image"}
-                        disabled={pending}
-                        onPress={() => { void pickImage(); }}
-                        style={{ minHeight: 32, paddingHorizontal: 12, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: colors.wash }}
-                      >
-                        <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>{localImage ? "Replace" : "Upload"}</Text>
-                      </Pressable>
-                      {localImage ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Remove image"
-                          disabled={pending}
-                          onPress={() => { setLocalImage(null); setPendingImage(null); }}
-                          style={{ minHeight: 32, paddingHorizontal: 12, borderRadius: 999, alignItems: "center", justifyContent: "center" }}
-                        >
-                          <Text style={{ color: colors.muted, fontWeight: "700", fontSize: 13 }}>Remove</Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                    <ImageUploadProgress percent={uploadProgress} />
-                  </View>
-                </View>
+                <PostImageAttach
+                  imageSrc={localImage}
+                  pending={pending}
+                  progress={uploadProgress}
+                  onPick={() => { void pickImage(); }}
+                  onRemove={() => { setLocalImage(null); setPendingImage(null); }}
+                />
                 <Button label={writeLabel} disabled={pending} onPress={() => { void generate(); }} />
                 <Text style={{ color: colors.muted }}>{wrote ? "Post approved. Open Post to copy it or share it." : "Write the Facebook post, then review it before you copy it to the group."}</Text>
               </>
@@ -937,6 +980,7 @@ export function PostsModal({
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [listImages, setListImages] = useState<Record<string, string>>({});
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const active = (versions ?? []).find((item) => item.id === activeId) ?? null;
   const previewImage = localImage || remoteImage;
   const listed = [...(versions ?? [])].reverse();
@@ -958,6 +1002,7 @@ export function PostsModal({
       setActiveId(latest?.id ?? null);
       setBody(cleanPostBody(latest?.body ?? ""));
       setSaved(false);
+      setEditing(false);
       setLocalImage(null);
       if (latest?.groupId && !latest.moderation) void checkRules(latest.id);
     }
@@ -1024,6 +1069,7 @@ export function PostsModal({
     setActiveId(item.id);
     setBody(cleanPostBody(item.body));
     setSaved(false);
+    setEditing(false);
     setLocalImage(null);
     setError(null);
     if (item.groupId && !item.moderation) void checkRules(item.id);
@@ -1037,6 +1083,7 @@ export function PostsModal({
       const next = await api.saveDraft(active.id, { body, revision: active.revision });
       setVersions((current) => current.map((item) => item.id === active.id ? { ...item, body: next.body, revision: next.revision, updatedAt: next.updatedAt || new Date().toISOString(), moderation: next.moderation ?? item.moderation } : item));
       setSaved(true);
+      setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed. Your text is still in the box.");
     } finally {
@@ -1121,48 +1168,14 @@ export function PostsModal({
                 </Pressable>
                 <Text style={{ color: colors.muted }}>Created {formatWhen(active.createdAt)}{wasEdited(active) ? ` · Edited ${formatWhen(active.updatedAt)}` : ""}</Text>
                 <Text style={{ fontSize: 20, fontWeight: "700", color: colors.ink }}>{active.title}</Text>
-                <Button label="Preview post" onPress={() => setPreviewOpen(true)} />
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper }}>
-                  {previewImage ? (
-                    <Image
-                      source={{ uri: previewImage }}
-                      style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: colors.wash }}
-                      resizeMode="cover"
-                      accessibilityLabel="Post image"
-                    />
-                  ) : (
-                    <View style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: colors.wash, alignItems: "center", justifyContent: "center" }}>
-                      <Ionicons name="image-outline" size={22} color={colors.muted} />
-                    </View>
-                  )}
-                  <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
-                    <Text style={{ fontWeight: "700", color: colors.ink }}>{previewImage ? "Post image" : "No image yet"}</Text>
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={previewImage ? "Replace image" : "Upload a post image"}
-                        disabled={pending}
-                        onPress={() => { void pickImage(); }}
-                        style={{ minHeight: 32, paddingHorizontal: 12, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: colors.wash }}
-                      >
-                        <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>{previewImage ? "Replace" : "Upload"}</Text>
-                      </Pressable>
-                      {previewImage ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Remove image"
-                          disabled={pending}
-                          onPress={() => { void removeImage(); }}
-                          style={{ minHeight: 32, paddingHorizontal: 12, borderRadius: 999, alignItems: "center", justifyContent: "center" }}
-                        >
-                          <Text style={{ color: colors.muted, fontWeight: "700", fontSize: 13 }}>Remove</Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                    <ImageUploadProgress percent={uploadProgress} />
-                  </View>
-                </View>
-                <FacebookPreview businessName={businessName} groupName={active.groupName} body={body} imageSrc={previewImage} editable onChangeBody={(value) => { setBody(value); setSaved(false); }} />
+                <PostImageAttach
+                  imageSrc={previewImage}
+                  pending={pending}
+                  progress={uploadProgress}
+                  onPick={() => { void pickImage(); }}
+                  onRemove={() => { void removeImage(); }}
+                />
+                <FacebookPreview businessName={businessName} groupName={active.groupName} body={body} imageSrc={previewImage} editable={editing} onChangeBody={(value) => { setBody(value); setSaved(false); }} />
                 {active.moderation ? (
                   <View style={{ gap: 6, padding: 12, borderRadius: 16, backgroundColor: active.moderation.allowed ? colors.wash : "#fff5f4", borderWidth: 1, borderColor: active.moderation.allowed ? colors.line : "rgba(180,35,24,0.25)" }}>
                     <Text style={{ fontWeight: "700", color: active.moderation.allowed ? colors.ink : colors.clay }}>{active.moderation.allowed ? "Rules check passed" : "Rules check found issues"}</Text>
@@ -1170,18 +1183,19 @@ export function PostsModal({
                     {active.moderation.issues.map((issue) => <Text key={issue} style={{ color: colors.clay, lineHeight: 20 }}>{issue}</Text>)}
                   </View>
                 ) : active.groupId ? <Text style={{ color: colors.muted }}>Checking this post against the group rules…</Text> : null}
-                <Button label={saved ? "Saved" : "Save edits"} kind="ghost" disabled={pending} onPress={() => { void save(); }} />
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <Pressable accessibilityRole="button" disabled={pending} onPress={() => { void save(); }} style={{ flex: 1, minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.forest }}>
+                    <Text style={{ color: "#ffffff", fontWeight: "700" }}>Save</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" disabled={pending} onPress={() => setEditing(true)} style={{ flex: 1, minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line }}>
+                    <Text style={{ color: colors.ink, fontWeight: "700" }}>Edit</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" disabled={pending} onPress={() => Alert.alert("Delete this post?", "This post will be deleted.", [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => { void removePost(); } }])} style={{ flex: 1, minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper, borderWidth: 1, borderColor: "rgba(180,35,24,0.28)" }}>
+                    <Text style={{ color: colors.clay, fontWeight: "700" }}>Delete</Text>
+                  </Pressable>
+                </View>
                 <Button label="Copy for Facebook" kind="ghost" onPress={() => { void Clipboard.setStringAsync(body); }} />
                 <Button label="Open Facebook" kind="ghost" onPress={() => { void Linking.openURL(active.groupUrl || "https://www.facebook.com/"); }} />
-                <Button
-                  label="Remove post"
-                  kind="ghost"
-                  disabled={pending}
-                  onPress={() => Alert.alert("Remove this post?", "This post will be deleted.", [
-                    { text: "Cancel", style: "cancel" },
-                    { text: "Remove", style: "destructive", onPress: () => { void removePost(); } },
-                  ])}
-                />
               </View>
             ) : loading ? (
               <Text style={{ color: colors.muted }}>Loading posts…</Text>
