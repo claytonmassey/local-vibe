@@ -478,6 +478,7 @@ export function getHome(actor: Actor | null, date?: string): HomeDto {
       theme: themeForDate(iso).name,
       active: iso === today,
       hasPlan: mine.some((item) => item.date === iso),
+      groupCount: published(store).filter((group) => groupPostsOnDay(group, civilWeekday(iso))).length,
     })),
     plan: todayItems.map((item) => toPlanItem(store, item)),
     suggestions,
@@ -485,6 +486,15 @@ export function getHome(actor: Actor | null, date?: string): HomeDto {
     followed,
     recommended: current.business ? recommendedFor(store, current).slice(0, 4) : [],
   };
+}
+
+function groupPostsOnDay(group: GroupListing, day: number): boolean {
+  if (!Number.isInteger(day) || day < 0 || day > 6) return false;
+  if (group.windows.some((window) => window.weekdays.includes(day))) return true;
+  if (weekdaysFromPostingDays(group.postingDays).includes(day)) return true;
+  if (weekdaysFromPostingDays(group.ruleSummary).includes(day)) return true;
+  if (weekdaysFromPostingDays(group.postingFrequency).includes(day)) return true;
+  return false;
 }
 
 function postingLabel(group: GroupListing, schedule: PostingSchedule | null | undefined): string {
@@ -743,7 +753,7 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   if (query.category) items = items.filter((group) => group.categories.includes(query.category!) || group.categories.includes("All businesses"));
   if (query.city) items = items.filter((group) => groupCities(group).some((town) => sameTown(town, query.city!)));
   if (query.audience) items = items.filter((group) => group.audience === query.audience);
-  if (query.day) items = items.filter((group) => group.windows.some((window) => window.weekdays.includes(Number(query.day))));
+  if (query.day) items = items.filter((group) => groupPostsOnDay(group, Number(query.day)));
   if (query.membership === "under-5000") items = items.filter((group) => group.memberCount != null && group.memberCount < 5000);
   if (query.membership === "5000-15000") items = items.filter((group) => (group.memberCount ?? 0) >= 5000 && (group.memberCount ?? 0) < 15000);
   if (query.membership === "15000-plus") items = items.filter((group) => (group.memberCount ?? 0) >= 15000);

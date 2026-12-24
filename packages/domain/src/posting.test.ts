@@ -26,5 +26,8 @@ describe("posting schedules", () => {
     expect(weekdaysFromPostingDays("Mon, Wed")).toEqual([1, 3]);
     expect(weekdaysFromPostingDays("First Tuesday of the month")).toEqual([]);
     expect(weekdaysFromPostingDays("No Specific Date")).toEqual([]);
+    expect(weekdaysFromPostingDays("Every Day")).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(weekdaysFromPostingDays("Monday (paid) Wednesday Every Day")).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(weekdaysFromPostingDays("Monday and Wednesay")).toEqual([1, 3]);
   });
 });

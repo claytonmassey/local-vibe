@@ -20,12 +20,13 @@ const PALETTES = [
   ["#000000", "#d4d4d4"],
 ];
 
-export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   if (!/^[\w-]+$/.test(id)) return new Response(null, { status: 404 });
   await hydrateStore();
   const group = readStore().groups.find((item) => item.id === id);
   if (!group) return new Response(null, { status: 404 });
+  const avatar = new URL(req.url).searchParams.get("avatar") === "1";
   const saved = await readGroupCover(id, group.coverFile);
   if (saved) {
     return new Response(saved.bytes, {
@@ -35,7 +36,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
       },
     });
   }
-  return new Response(drawnCover(group.name, group.city), {
+  return new Response(avatar ? drawnAvatar(group.name, group.city) : drawnCover(group.name, group.city), {
     headers: {
       "content-type": "image/svg+xml; charset=utf-8",
       "cache-control": "private, max-age=0, must-revalidate",
@@ -43,15 +44,28 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
   });
 }
 
-function drawnCover(name: string, city: string) {
-  const [ground, ink] = PALETTES[hash(name + city) % PALETTES.length];
-  const initials = name
+function coverInitials(name: string) {
+  return name
     .split(/\s+/)
     .map((word) => word.replace(/[^A-Za-z]/g, "")[0] ?? "")
     .filter(Boolean)
     .slice(0, 2)
     .join("")
     .toUpperCase() || "PL";
+}
+
+function drawnAvatar(name: string, city: string) {
+  const [ground, ink] = PALETTES[hash(name + city) % PALETTES.length];
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" role="img" aria-label="${escapeXml(name)}">
+  <rect width="80" height="80" fill="${ground}"/>
+  <text x="40" y="48" text-anchor="middle" fill="${ink}" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700">${escapeXml(coverInitials(name))}</text>
+</svg>`;
+}
+
+function drawnCover(name: string, city: string) {
+  const [ground, ink] = PALETTES[hash(name + city) % PALETTES.length];
+  const initials = coverInitials(name);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="${escapeXml(name)}">
   <rect width="800" height="450" fill="${ground}"/>

@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useFocusEffect, router } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, router } from "expo-router";
 import * as Linking from "expo-linking";
 import { Ionicons } from "@expo/vector-icons";
-import { Animated, Image, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { GroupCardDto } from "@marketmap/contracts";
-import { api, apiBase } from "@/lib/api";
+import { api } from "@/lib/api";
 import { syncReminders } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
 import { AddGroupModal } from "@/components/add-group";
+import { GroupThumb } from "@/components/group-thumb";
 import { emptyGroupSearch, groupSearchActive, GroupsSearchModal, type GroupSearchFilters } from "@/components/groups-search";
-import { useReduceMotion } from "@/components/motion";
-import { colors, PageScroll, Pill, Screen, Status, Tap, Title } from "@/components/ui";
+import { colors, page, Pill, Screen, Status, Tap, Title } from "@/components/ui";
 
 export default function GroupsScreen() {
+  const params = useLocalSearchParams<{ day?: string }>();
   const [searchOpen, setSearchOpen] = useState(false);
   const [filters, setFilters] = useState<GroupSearchFilters>(emptyGroupSearch);
   const [filterOptions, setFilterOptions] = useState({ cities: [] as string[], categories: [] as string[], audiences: [] as string[] });
@@ -26,8 +27,7 @@ export default function GroupsScreen() {
   const [followError, setFollowError] = useState<string | null>(null);
   const { me } = useSession();
   const searching = groupSearchActive(filters);
-  const scrollY = useRef(new Animated.Value(0)).current;
-  const reduceMotion = useReduceMotion();
+  const otherFilters = groupSearchActive({ ...filters, day: "" });
 
   const load = useCallback(async () => {
     const request = ++requestNumber.current;
@@ -55,6 +55,12 @@ export default function GroupsScreen() {
     }
   }, [filters]);
 
+  useEffect(() => {
+    const day = typeof params.day === "string" ? params.day : "";
+    if (!day) return;
+    setFilters((current) => (current.day === day ? current : { ...emptyGroupSearch, day }));
+  }, [params.day]);
+
   useFocusEffect(useCallback(() => {
     void load();
     return () => { requestNumber.current += 1; };
@@ -63,11 +69,7 @@ export default function GroupsScreen() {
   return (
     <Screen>
       <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
-        <PageScroll
-          keyboardShouldPersistTaps="handled"
-          scrollEventThrottle={16}
-          onScroll={(event) => scrollY.setValue(event.nativeEvent.contentOffset.y)}
-        >
+        <ScrollView keyboardShouldPersistTaps="handled" stickyHeaderIndices={[1]} contentContainerStyle={page}>
           <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
             <View style={{ flex: 1 }}>
               <Title kicker="Facebook groups">Groups</Title>
@@ -81,7 +83,25 @@ export default function GroupsScreen() {
               </Tap>
             </View>
           </View>
-          {searching ? (
+          <View style={{ backgroundColor: colors.cream, paddingVertical: 4 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {[{ label: "All", value: "" }, ...["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label, index) => ({ label, value: String(index) }))].map((day) => {
+              const on = filters.day === day.value;
+              return (
+                <Tap
+                  key={day.label}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => setFilters((current) => ({ ...current, day: day.value }))}
+                  style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 999, justifyContent: "center", backgroundColor: on ? colors.forest : colors.paper, borderWidth: 1, borderColor: on ? colors.forest : colors.line }}
+                >
+                  <Text style={{ color: on ? "#ffffff" : colors.ink, fontWeight: "700", fontSize: 14 }}>{day.label}</Text>
+                </Tap>
+              );
+            })}
+          </ScrollView>
+          </View>
+          {otherFilters ? (
             <Tap accessibilityRole="button" onPress={() => setFilters(emptyGroupSearch)} style={{ alignSelf: "flex-start", minHeight: 36, paddingHorizontal: 12, borderRadius: 999, justifyContent: "center", backgroundColor: colors.wash }}>
               <Text style={{ color: colors.ink, fontWeight: "700" }}>Clear search</Text>
             </Tap>
@@ -89,7 +109,7 @@ export default function GroupsScreen() {
           {(loading && !items) || error ? <Status loading={loading && !items} error={error} onRetry={() => { void load(); }} skeleton="list" /> : null}
           {(items || !loading) && !error ? (
             <>
-              <Text style={{ color: colors.muted }}>{items?.length ?? 0} groups{searching ? " matching this search" : ""}{added.length ? ` · ${added.length} waiting for review` : ""}</Text>
+              <Text style={{ color: colors.muted }}>{items?.length ?? 0} {(items?.length ?? 0) === 1 ? "group" : "groups"}{filters.day ? ` posting ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][Number(filters.day)]}` : searching ? " matching this search" : ""}{added.length ? ` · ${added.length} waiting for review` : ""}</Text>
               {items?.length === 0 && added.length === 0 ? <Text>No groups match. Try another name, town, or filter.</Text> : null}
               {followError ? <Text accessibilityRole="alert" style={{ color: colors.clay }}>{followError}</Text> : null}
               {added.map((group) => (
@@ -98,8 +118,6 @@ export default function GroupsScreen() {
                   group={group}
                   meta={`${group.locationLabel || group.city} · Waiting for approval${group.favorite ? " · Joined" : ""}`}
                   pending
-                  scrollY={scrollY}
-                  reduceMotion={reduceMotion}
                   onOpen={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })}
                   onFollow={async () => {
                     setFollowError(null);
@@ -119,8 +137,6 @@ export default function GroupsScreen() {
                   key={group.id}
                   group={group}
                   meta={`${group.locationLabel || group.city} · ${group.distanceLabel} · ${members(group.memberCount)}${group.favorite ? " · Joined" : ""}`}
-                  scrollY={scrollY}
-                  reduceMotion={reduceMotion}
                   onOpen={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })}
                   onFollow={async () => {
                     setFollowError(null);
@@ -137,7 +153,7 @@ export default function GroupsScreen() {
               ))}
             </>
           ) : null}
-        </PageScroll>
+        </ScrollView>
         <AddGroupModal visible={addOpen} onClose={() => setAddOpen(false)} onAdded={() => load()} />
         <GroupsSearchModal
           visible={searchOpen}
@@ -163,26 +179,26 @@ function GroupCard({
   group,
   meta,
   pending,
-  scrollY,
-  reduceMotion,
   onOpen,
   onFollow,
 }: {
   group: GroupCardDto;
   meta: string;
   pending?: boolean;
-  scrollY: Animated.Value;
-  reduceMotion: boolean;
   onOpen: () => void;
   onFollow?: () => void;
 }) {
   return (
     <View style={{ backgroundColor: colors.paper, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: colors.line }}>
       <Tap accessibilityRole="button" onPress={onOpen}>
-        <GroupCover name={group.name} city={group.city} image={group.image} scrollY={scrollY} reduceMotion={reduceMotion} />
-        <View style={{ padding: 12, gap: 4 }}>
-          <Text style={{ fontSize: 18, lineHeight: 22, color: colors.ink, fontWeight: "700" }}>{group.name}</Text>
-          <Pill label={pending ? "Waiting for review" : group.statusLabel} tone={pending ? "unknown" : group.promotionStatus} />
+        <View style={{ padding: 12, gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <GroupThumb name={group.name} city={group.city} image={group.image || `/group-covers/${group.id}`} size={52} round />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={{ fontSize: 18, lineHeight: 22, color: colors.ink, fontWeight: "700" }}>{group.name}</Text>
+              <Pill label={pending ? "Waiting for review" : group.statusLabel} tone={pending ? "unknown" : group.promotionStatus} />
+            </View>
+          </View>
           <Text style={{ color: colors.muted }}>{meta}</Text>
           {group.ruleSummary ? <Text style={{ lineHeight: 20 }} numberOfLines={1}>{group.ruleSummary}</Text> : null}
           {group.schedule ? <Text style={{ color: colors.forest, fontWeight: "700" }}>You can post {group.schedule.daysLabel} · {group.schedule.timeLabel}</Text> : null}
@@ -198,14 +214,6 @@ function GroupCard({
   );
 }
 
-const PALETTES = [
-  ["#111111", "#e5e5e5"],
-  ["#525252", "#ffffff"],
-  ["#404040", "#f4f4f5"],
-  ["#525252", "#ffffff"],
-  ["#000000", "#e5e5e5"],
-] as const;
-
 function CardAction({ label, icon, onPress, primary = false }: { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void; primary?: boolean }) {
   return (
     <Tap accessibilityRole="button" onPress={onPress} style={{ minHeight: 34, paddingHorizontal: 10, borderRadius: 999, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, backgroundColor: primary ? colors.forest : colors.paper, borderWidth: 1, borderColor: primary ? colors.forest : colors.line }}>
@@ -213,54 +221,4 @@ function CardAction({ label, icon, onPress, primary = false }: { label: string; 
       <Text style={{ color: primary ? "#ffffff" : colors.forest, fontWeight: "700" }}>{label}</Text>
     </Tap>
   );
-}
-
-function GroupCover({
-  name,
-  city,
-  image,
-  scrollY,
-  reduceMotion,
-}: {
-  name: string;
-  city: string;
-  image: string;
-  scrollY: Animated.Value;
-  reduceMotion: boolean;
-}) {
-  const [photo, setPhoto] = useState<string | null>(null);
-  const uri = image ? (image.startsWith("http") ? image : `${apiBase()}${image}`) : "";
-  useEffect(() => {
-    if (!uri) return;
-    let cancel = false;
-    fetch(uri).then((response) => {
-      const type = response.headers.get("content-type") || "";
-      if (!cancel && response.ok && type.startsWith("image/") && !type.includes("svg")) setPhoto(uri);
-    }).catch(() => undefined);
-    return () => { cancel = true; };
-  }, [uri]);
-  const [ground, ink] = PALETTES[hash(name + city) % PALETTES.length];
-  const drift = reduceMotion ? 0 : scrollY.interpolate({ inputRange: [0, 480], outputRange: [0, -14], extrapolate: "clamp" });
-  return (
-    <View style={{ height: 72, backgroundColor: ground, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
-      {photo ? (
-        <Animated.Image source={{ uri: photo }} style={{ position: "absolute", top: -10, right: 0, left: 0, height: 82, transform: [{ translateY: drift }] }} />
-      ) : (
-        <>
-          <Text style={{ fontSize: 22, lineHeight: 26, color: ink, fontWeight: "700", textAlign: "center" }}>{initials(name)}</Text>
-          {city ? <Text style={{ marginTop: 2, color: ink, fontSize: 13, lineHeight: 16, textAlign: "center" }}>{city}</Text> : null}
-        </>
-      )}
-    </View>
-  );
-}
-
-function initials(name: string) {
-  return name.split(/\s+/).map((word) => word.replace(/[^A-Za-z]/g, "")[0] ?? "").filter(Boolean).slice(0, 2).join("").toUpperCase() || "PL";
-}
-
-function hash(value: string) {
-  let total = 0;
-  for (const char of value) total = (total + char.charCodeAt(0) * 17) % 997;
-  return total;
 }

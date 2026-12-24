@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { FavoriteButton } from "@/components/actions";
 import { GroupCard } from "@/components/group-card";
 import { IconGear } from "@/components/icons";
-import { GroupsToolbar } from "@/components/groups-search";
+import { GroupActiveFilters, GroupDaySwitch, GroupsToolbar } from "@/components/groups-search";
 import { members } from "@/components/ui";
 import { currentActor } from "@/lib/current";
 import { listGroups } from "@/lib/services";
@@ -15,9 +15,10 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   const actor = await currentActor();
   if (!actor) redirect("/login");
   const result = listGroups(actor, query);
+  const dayName = query.day != null && query.day !== "" ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][Number(query.day)] : "";
   const filtered = Boolean(query.q || query.city || query.category || query.audience || query.status || query.membership || query.day || query.chip);
   return (
-    <div>
+    <div className="groups-page">
       <div className="groups-head">
         <div>
           <p className="eyebrow">Facebook groups</p>
@@ -25,8 +26,13 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
         </div>
         <GroupsToolbar filters={query} filterOptions={result.filterOptions} />
       </div>
+      <GroupDaySwitch filters={query} />
+      <GroupActiveFilters filters={query} />
       {!result.entitled ? <p className="notice info">The directory below is the fixture preview. The downloadable files still unlock at checkout. <Link href="/library">Library</Link></p> : null}
-      <p className="meta">{result.total} {result.total === 1 ? "group" : "groups"}{filtered ? " matching this search" : ""}</p>
+      <div className="groups-count">
+        <p className="meta">{result.total} {result.total === 1 ? "group" : "groups"}{dayName ? ` posting ${dayName}` : filtered ? " matching this search" : ""}</p>
+        {filtered ? <Link className="btn quiet" href="/groups">Clear</Link> : null}
+      </div>
       {result.items.length === 0 && result.added.length === 0 ? <div className="empty"><h2>No groups match</h2><p>Try another name, town, or filter.</p></div> : (
         <div className="group-grid">
           {result.added.map((group) => (

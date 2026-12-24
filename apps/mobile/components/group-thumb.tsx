@@ -11,7 +11,7 @@ const PALETTES = [
   ["#000000", "#e5e5e5"],
 ] as const;
 
-export function GroupThumb({ name, city, image, size = 56 }: { name: string; city: string; image?: string; size?: number }) {
+export function GroupThumb({ name, city, image, size = 56, round = false }: { name: string; city: string; image?: string; size?: number; round?: boolean }) {
   const [photo, setPhoto] = useState<string | null>(null);
   const uri = image ? (image.startsWith("http") ? image : `${apiBase()}${image}`) : "";
   useEffect(() => {
@@ -31,7 +31,7 @@ export function GroupThumb({ name, city, image, size = 56 }: { name: string; cit
   }, [uri]);
   const [ground, ink] = PALETTES[hash(name + city) % PALETTES.length];
   return (
-    <View style={{ width: size, height: size, borderRadius: 14, overflow: "hidden", backgroundColor: ground, alignItems: "center", justifyContent: "center" }}>
+    <View style={{ width: size, height: size, borderRadius: round ? size / 2 : 14, overflow: "hidden", backgroundColor: ground, alignItems: "center", justifyContent: "center" }}>
       {photo ? <Image source={{ uri: photo }} style={{ width: size, height: size }} /> : (
         <Text style={{ fontFamily: serif, fontSize: size * 0.34, color: ink }}>{initials(name)}</Text>
       )}

@@ -6,7 +6,7 @@ import { GroupFact, GroupMembers, GroupRule, RulesArt } from "@/components/group
 import { IconBack, IconFacebook, IconGear } from "@/components/icons";
 import { GroupHelp } from "@/components/group-help";
 import { GroupProfile } from "@/components/group-profile";
-import { Pill, members } from "@/components/ui";
+import { members } from "@/components/ui";
 import { readGroupCover } from "@/lib/covers";
 import { currentActor } from "@/lib/current";
 import { getGroup } from "@/lib/services";
@@ -47,7 +47,6 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
         <div className="group-profile-stage">
           <div className="group-profile-photo">
             {photo ? <img src={group.image} alt="" /> : <span className="group-profile-fallback" aria-hidden="true">{initials}</span>}
-            <Pill status={group.promotionStatus}>{group.statusLabel}</Pill>
           </div>
           <h1 className="display group-profile-title">{group.name}</h1>
           <p className="group-profile-place">{group.locationLabel || group.city || place || "Local group"}</p>

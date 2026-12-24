@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PlanButtons } from "@/components/actions";
-import { IconCheck, IconChevron, IconMegaphone, IconSpark, IconUsers } from "@/components/icons";
+import { DayArt } from "@/components/day-art";
+import { AppIcon } from "@/components/app-icon";
+import { IconChevron } from "@/components/icons";
 import { Pill } from "@/components/ui";
 import { currentActor } from "@/lib/current";
 import { getHome } from "@/lib/services";
+import { civilWeekday } from "@marketmap/domain";
 
 export const metadata = { title: "Home" };
 
@@ -30,50 +33,53 @@ export default async function HomePage() {
         </div>
       </header>
 
-      <Link className="today-row" href={`/today?date=${home.today}`}>
-        <span className="today-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="26" height="26"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8"/><path d="M8 3.5v3M16 3.5v3M4 10h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+      <Link className="day-card today" href={`/groups?day=${home.theme.weekday}`}>
+        <span className="day-art-fill">
+          <DayArt weekday={home.theme.weekday} size={148} inverted fill />
         </span>
         <span>
-          <strong>Today’s Plan</strong>
-          <em>{weekday}, {month} {day}</em>
+          <small>{weekday}, {month} {day}</small>
+          <strong>{home.theme.name}</strong>
+          <em>{home.theme.prompt}</em>
         </span>
         <span className="chev"><IconChevron size={20} /></span>
       </Link>
 
-      <section className="theme-note">
-        <span className="glyph"><IconMegaphone size={20} /></span>
-        <div>
-          <h2>{home.theme.name}</h2>
-          <p>{home.theme.prompt}</p>
-        </div>
-      </section>
-
       <section className="stat-tiles">
         <Link href="/groups">
-          <span className="glyph"><IconUsers /></span>
+          <span className="glyph"><AppIcon name="people-outline" size={22} /></span>
           <strong>{home.counts.groups}</strong>
           <em>Groups you follow</em>
         </Link>
         <Link href="/studio">
-          <span className="glyph"><IconSpark /></span>
+          <span className="glyph"><AppIcon name="create-outline" size={22} /></span>
           <strong>{home.counts.drafts}</strong>
           <em>AI post ready</em>
         </Link>
         <Link href={`/today?date=${home.today}`}>
-          <span className="glyph"><IconCheck /></span>
+          <span className="glyph"><AppIcon name="checkmark-circle-outline" size={22} /></span>
           <strong>{tasksToday}</strong>
           <em>Tasks today</em>
         </Link>
       </section>
 
       <section>
-        <h2 className="week-title">This week at a glance</h2>
-        <div className="week glance">
+        <h2 className="week-title">This week</h2>
+        <div className="week-row">
           {home.week.map((dayItem) => (
-            <Link key={dayItem.date} href={`/today?date=${dayItem.date}`} className={dayItem.active ? "active" : ""}>
-              <small>{dayItem.weekdayShort}</small>
-              <em>{dayItem.theme}</em>
+            <Link
+              key={dayItem.date}
+              href={`/groups?day=${civilWeekday(dayItem.date)}`}
+              className="week-day"
+              aria-label={`${dayItem.weekdayShort} ${dayItem.dayNumber}, ${dayItem.theme}, ${dayItem.groupCount} ${dayItem.groupCount === 1 ? "group" : "groups"}`}
+            >
+              <span className={dayItem.active ? "week-day-pill active" : "week-day-pill"}>
+                <DayArt weekday={civilWeekday(dayItem.date)} size={48} compact />
+                <small>{dayItem.weekdayShort}</small>
+                <strong>{dayItem.dayNumber}</strong>
+                <em className="week-day-theme">{dayItem.theme}</em>
+                <span className="week-day-count">{dayItem.groupCount} {dayItem.groupCount === 1 ? "group" : "groups"}</span>
+              </span>
             </Link>
           ))}
         </div>

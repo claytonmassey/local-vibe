@@ -309,7 +309,7 @@ export type HomeDto = {
   today: string;
   theme: ThemeDto;
   counts: { groups: number; drafts: number; tasks: number };
-  week: Array<{ date: string; weekdayShort: string; dayNumber: number; theme: string; active: boolean; hasPlan: boolean }>;
+  week: Array<{ date: string; weekdayShort: string; dayNumber: number; theme: string; active: boolean; hasPlan: boolean; groupCount: number }>;
   plan: PlanItemDto[];
   suggestions: OpportunityDto[];
   notices: NoticeDto[];

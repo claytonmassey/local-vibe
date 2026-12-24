@@ -3,7 +3,9 @@ import { useFocusEffect, router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { HomeDto } from "@marketmap/contracts";
+import { civilWeekday } from "@marketmap/domain";
 import { api } from "@/lib/api";
+import { DayArt } from "@/components/day-art";
 import { GroupThumb } from "@/components/group-thumb";
 import { colors, PageScroll, Pill, Screen, serif, Status, Tap } from "@/components/ui";
 
@@ -37,12 +39,12 @@ export default function HomeScreen() {
                 <Text style={{ color: colors.muted, marginTop: 4 }}>{home.businessName ? [home.businessName, home.businessCategory, home.businessTown].filter(Boolean).join(" · ") : "Your marketing hub"}</Text>
               </View>
 
-              <Tap onPress={openTasks} style={[panel, invert]}>
-                <Text style={{ color: "#d4d4d4", letterSpacing: 1.2, fontSize: 11, fontWeight: "700" }}>TODAY</Text>
-                <Text style={{ fontFamily: serif, fontSize: 28, lineHeight: 32, marginTop: 6, color: "#ffffff" }}>{home.theme.name}</Text>
-                <Text style={{ color: "#e5e5e5", marginTop: 8, lineHeight: 21 }}>{home.theme.prompt}</Text>
-                <View style={{ alignSelf: "flex-start", marginTop: 14, backgroundColor: "#ffffff", borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: "center" }}>
-                  <Text style={{ color: colors.ink, fontWeight: "700" }}>Open the day</Text>
+              <Tap onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(home.theme.weekday) } })} style={[invert, { flexDirection: "row", alignItems: "center", borderRadius: 22, overflow: "hidden", minHeight: 128, borderWidth: 1 }]}>
+                <DayArt weekday={home.theme.weekday} size={128} inverted fill />
+                <View style={{ flex: 1, justifyContent: "center", paddingVertical: 14, paddingHorizontal: 14, gap: 4 }}>
+                  <Text style={{ color: "#d4d4d4", fontSize: 13 }}>{prettyDate(home.today)}</Text>
+                  <Text style={{ fontFamily: serif, fontSize: 22, lineHeight: 26, color: "#ffffff" }} numberOfLines={2}>{home.theme.name}</Text>
+                  <Text style={{ color: "#e5e5e5", lineHeight: 20 }}>{home.theme.prompt}</Text>
                 </View>
               </Tap>
 
@@ -61,12 +63,12 @@ export default function HomeScreen() {
                     <Tap
                       key={day.date}
                       accessibilityLabel={`${day.weekdayShort} ${day.dayNumber}, ${day.theme}`}
-                      onPress={() => router.push({ pathname: "/today", params: { date: day.date } })}
-                      style={{ width: 42, alignItems: "center", paddingVertical: 8, borderRadius: 16, backgroundColor: day.active ? colors.forest : "transparent" }}
+                      onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(civilWeekday(day.date)) } })}
+                      style={{ width: day.active ? 52 : 44, alignItems: "center", paddingVertical: 6, paddingHorizontal: 4, borderRadius: 16, backgroundColor: day.active ? colors.forest : "transparent" }}
                     >
-                      <Text style={{ fontSize: 10, fontWeight: "700", letterSpacing: 0.4, color: day.active ? "#e5e5e5" : colors.muted }}>{day.weekdayShort}</Text>
-                      <Text style={{ fontSize: 18, fontWeight: "700", marginTop: 2, color: day.active ? "white" : colors.ink }}>{day.dayNumber}</Text>
-                      <View style={{ width: 4, height: 4, borderRadius: 2, marginTop: 4, backgroundColor: day.hasPlan ? (day.active ? "#e5e5e5" : colors.gold) : "transparent" }} />
+                      <DayArt weekday={civilWeekday(day.date)} size={40} compact />
+                      <Text style={{ fontSize: 10, fontWeight: "700", letterSpacing: 0.4, marginTop: 6, color: day.active ? "#e5e5e5" : colors.muted }}>{day.weekdayShort}</Text>
+                      <Text style={{ fontSize: 16, fontWeight: "700", marginTop: 1, color: day.active ? "white" : colors.ink }}>{day.dayNumber}</Text>
                     </Tap>
                   ))}
                 </View>

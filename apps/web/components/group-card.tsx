@@ -30,20 +30,22 @@ export function GroupCard({
 }) {
   return (
     <article className="group-card">
-      {href ? (
-        <Link className="group-card-cover" href={href} aria-label={name}>
-          <img src={`/group-covers/${id}`} alt="" />
-        </Link>
-      ) : (
-        <div className="group-card-cover">
-          <img src={`/group-covers/${id}`} alt="" />
-        </div>
-      )}
-      <div className="body">
+      <div className="group-card-top">
+        {href ? (
+          <Link className="group-card-avatar" href={href} aria-label={name}>
+            <img src={`/group-covers/${id}?avatar=1`} alt="" />
+          </Link>
+        ) : (
+          <div className="group-card-avatar">
+            <img src={`/group-covers/${id}?avatar=1`} alt="" />
+          </div>
+        )}
         <div className="group-card-head">
           <h2>{href ? <Link href={href}>{name}</Link> : name}</h2>
           <Pill status={status}>{statusLabel}</Pill>
         </div>
+      </div>
+      <div className="body">
         <p className="meta">{meta}</p>
         {summary ? <p className="summary">{summary}</p> : null}
         {note ? <p className="meta">{note}</p> : null}

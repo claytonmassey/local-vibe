@@ -34,8 +34,6 @@ export function GroupsToolbar({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [city, setCity] = useState(filters.city ?? "");
-  const active = activeFilters(filters);
-
   return (
     <div className="groups-tools">
       <div className="groups-actions">
@@ -44,12 +42,6 @@ export function GroupsToolbar({
         </button>
         <AddGroupForm />
       </div>
-      {active.length ? (
-        <div className="groups-active-filters">
-          {active.map((item) => <span key={item} className="pill neutral">{item}</span>)}
-          <Link className="btn quiet" href="/groups">Clear</Link>
-        </div>
-      ) : null}
       <dialog className="modal group-modal groups-search-modal" ref={dialog} aria-labelledby="groups-search-title">
         <form className="groups-search-panel" action="/groups">
           <header className="groups-search-head">
@@ -119,11 +111,58 @@ export function GroupsToolbar({
   );
 }
 
+const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function groupsHref(filters: GroupSearchFilters, day = filters.day): string {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  if (filters.city) params.set("city", filters.city);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.audience) params.set("audience", filters.audience);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.membership) params.set("membership", filters.membership);
+  if (day) params.set("day", day);
+  if (filters.chip) params.set("chip", filters.chip);
+  const query = params.toString();
+  return query ? `/groups?${query}` : "/groups";
+}
+
+export function GroupDaySwitch({ filters }: { filters: GroupSearchFilters }) {
+  const selected = filters.day ?? "";
+  return (
+    <div className="groups-days" role="tablist" aria-label="Posting day">
+      <Link className={selected ? "groups-day" : "groups-day on"} href={groupsHref(filters, "")} role="tab" aria-selected={!selected}>
+        All
+      </Link>
+      {DAY_SHORT.map((label, index) => {
+        const value = String(index);
+        const on = selected === value;
+        return (
+          <Link key={label} className={on ? "groups-day on" : "groups-day"} href={groupsHref(filters, value)} role="tab" aria-selected={on}>
+            {label}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+export function GroupActiveFilters({ filters }: { filters: GroupSearchFilters }) {
+  const active = otherFilters(filters);
+  if (!active.length && !filters.day) return null;
+  if (!active.length) return null;
+  return (
+    <div className="groups-active-filters">
+      {active.map((item) => <span key={item} className="pill neutral">{item}</span>)}
+    </div>
+  );
+}
+
 function labelAudience(value: string): string {
   return value.replaceAll("_", " ").replace(/^\w/, (char) => char.toUpperCase());
 }
 
-function activeFilters(filters: GroupSearchFilters): string[] {
+function otherFilters(filters: GroupSearchFilters): string[] {
   const labels: string[] = [];
   if (filters.q) labels.push(`“${filters.q}”`);
   if (filters.city) labels.push(filters.city);
@@ -133,7 +172,6 @@ function activeFilters(filters: GroupSearchFilters): string[] {
   if (filters.membership === "under-5000") labels.push("Under 5,000 members");
   if (filters.membership === "5000-15000") labels.push("5,000 to 15,000 members");
   if (filters.membership === "15000-plus") labels.push("15,000 or more members");
-  if (filters.day) labels.push(DAYS[Number(filters.day)] ?? filters.day);
   if (filters.chip === "favorites") labels.push("Joined");
   return labels;
 }

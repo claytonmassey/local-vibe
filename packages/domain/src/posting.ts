@@ -59,10 +59,24 @@ const WEEKDAY_PATTERNS = [
   /\b(saturday|saturdays|sat)\b/i,
 ];
 
+const DAY_SPELLINGS: Array<[RegExp, string]> = [
+  [/\bwednesay\b/gi, "Wednesday"],
+  [/\bwensday\b/gi, "Wednesday"],
+  [/\bwednsday\b/gi, "Wednesday"],
+  [/\bwendsday\b/gi, "Wednesday"],
+  [/\btusday\b/gi, "Tuesday"],
+  [/\bthurday\b/gi, "Thursday"],
+];
+
+function normalizePostingDayText(text: string): string {
+  return DAY_SPELLINGS.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), text);
+}
+
 /** Weekly posting days named in a group listing. Monthly recurrences stay unknown. */
 export function weekdaysFromPostingDays(text: string | null | undefined): number[] {
-  const raw = (text ?? "").trim();
+  const raw = normalizePostingDayText((text ?? "").trim());
   if (!raw) return [];
   if (/\b(first|second|third|fourth|fifth|last)\b/i.test(raw) || /\bof the month\b/i.test(raw)) return [];
+  if (/\b(every\s*day|everyday|daily)\b/i.test(raw)) return [0, 1, 2, 3, 4, 5, 6];
   return WEEKDAY_PATTERNS.flatMap((pattern, day) => (pattern.test(raw) ? [day] : []));
 }

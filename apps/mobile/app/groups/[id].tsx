@@ -11,18 +11,13 @@ import { syncReminders } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
 import { Button, Card, colors, Field, Flow, Screen, Status, Tap } from "@/components/ui";
 
-function ease(progress: number) {
-  const t = Math.min(1, Math.max(0, progress));
-  return t * t * (3 - 2 * t);
-}
-
-function easedSegment(fromProgress: number, toProgress: number, fromValue: number, toValue: number, steps = 6) {
+function scrollMap(distance: number, map: (progress: number) => number, steps = 40) {
   const inputRange: number[] = [];
   const outputRange: number[] = [];
   for (let step = 0; step <= steps; step += 1) {
-    const t = step / steps;
-    inputRange.push(fromProgress + (toProgress - fromProgress) * t);
-    outputRange.push(fromValue + (toValue - fromValue) * ease(t));
+    const progress = step / steps;
+    inputRange.push(distance * progress);
+    outputRange.push(map(progress));
   }
   return { inputRange, outputRange };
 }
@@ -39,45 +34,80 @@ export default function GroupDetail() {
   const pendingAdd = useRef(false);
   const requestNumber = useRef(0);
   const scrollY = useRef(new Animated.Value(0)).current;
+  const avatarDockX = useRef(new Animated.Value(0)).current;
+  const titleInHeaderRef = useRef(false);
   const insets = useSafeAreaInsets();
   const [frameWidth, setFrameWidth] = useState(390);
-  const [titleHeight, setTitleHeight] = useState(96);
+  const [titleHeight, setTitleHeight] = useState(64);
   const [titleAtTop, setTitleAtTop] = useState(false);
+  const [titleBeside, setTitleBeside] = useState(false);
   const { me } = useSession();
-  const expandedHeader = insets.top + 6 + 44 + 32 + 148 + 18 + titleHeight + 6 + 20 + 10;
   const collapsedHeader = insets.top + 56;
-  const collapseDistance = Math.max(1, expandedHeader - collapsedHeader);
-  const progress = scrollY.interpolate({ inputRange: [0, collapseDistance], outputRange: [0, 1], extrapolate: "clamp" });
-  const avatarEase = easedSegment(0, collapseDistance * 0.64, 0, 1);
-  const titleShiftEase = easedSegment(collapseDistance * 0.06, collapseDistance * 0.62, 0, 1);
-  const titleRiseEase = easedSegment(collapseDistance * 0.64, collapseDistance * 0.84, 0, 1);
-  const fadeEase = easedSegment(0, collapseDistance * 0.32, 1, 0);
-  const avatarMove = scrollY.interpolate({ inputRange: [...avatarEase.inputRange, collapseDistance], outputRange: [...avatarEase.outputRange, 1], extrapolate: "clamp" });
-  const avatarSize = avatarMove.interpolate({ inputRange: [0, 1], outputRange: [148, 36] });
-  const avatarRadius = avatarMove.interpolate({ inputRange: [0, 1], outputRange: [74, 18] });
-  const avatarLeft = avatarMove.interpolate({ inputRange: [0, 1], outputRange: [(frameWidth - 148) / 2, 52] });
-  const avatarTop = avatarMove.interpolate({ inputRange: [0, 1], outputRange: [insets.top + 82, insets.top + 10] });
-  const fadeOut = scrollY.interpolate({ inputRange: fadeEase.inputRange, outputRange: fadeEase.outputRange, extrapolate: "clamp" });
-  const titleShift = scrollY.interpolate({ inputRange: [0, ...titleShiftEase.inputRange, collapseDistance], outputRange: [0, ...titleShiftEase.outputRange, 1], extrapolate: "clamp" });
-  const titleLeft = titleShift.interpolate({ inputRange: [0, 1], outputRange: [20, 98] });
-  const titleRight = titleShift.interpolate({ inputRange: [0, 1], outputRange: [20, 96] });
-  const titleFollowTop = insets.top + 60;
-  const titleRestTop = insets.top + 82 + 148 + 14;
-  const titleFollowEase = easedSegment(0, collapseDistance * 0.64, titleRestTop, titleFollowTop);
-  const titleTop = scrollY.interpolate({
-    inputRange: [...titleFollowEase.inputRange, ...titleRiseEase.inputRange.slice(1), collapseDistance],
-    outputRange: [...titleFollowEase.outputRange, ...titleRiseEase.outputRange.slice(1).map((amount) => titleFollowTop + (insets.top + 16 - titleFollowTop) * amount), insets.top + 16],
+  const restAvatarTop = insets.top + 72;
+  const restTitleTop = restAvatarTop + 148 + 14;
+  const expandedHeader = Math.max(collapsedHeader + 160, restTitleTop + titleHeight + 12);
+  const headerCenter = insets.top + 10 + 18;
+  const avatarHitScroll = Math.max(0, restAvatarTop - collapsedHeader);
+  const avatarLockScroll = Math.max(0, restAvatarTop + 74 - headerCenter);
+  const titleHitScroll = Math.max(avatarHitScroll + 24, restTitleTop - collapsedHeader);
+  const dockDistance = 56;
+  const titleDockScroll = titleHitScroll;
+  const collapseDistance = titleHitScroll + dockDistance;
+  const scrollOf = (progress: number) => progress * collapseDistance;
+  const avatarShrinkOf = (scroll: number) => Math.min(1, Math.max(0, (scroll - avatarHitScroll) / Math.max(1, titleHitScroll - avatarHitScroll)));
+  const avatarSizeAtScroll = (scroll: number) => 148 + (36 - 148) * avatarShrinkOf(scroll);
+  const avatarSizeAt = (progress: number) => avatarSizeAtScroll(scrollOf(progress));
+  const avatarCenterLeftAt = (progress: number) => (frameWidth - avatarSizeAt(progress)) / 2;
+  const avatarTopAt = (progress: number) => {
+    const scroll = scrollOf(progress);
+    const size = avatarSizeAt(progress);
+    const center = scroll < avatarLockScroll ? restAvatarTop - scroll + 74 : headerCenter;
+    return center - size / 2;
+  };
+  const titleScrollTopAt = (progress: number) => restTitleTop - scrollOf(progress);
+  const titleDockTop = headerCenter - 11;
+  const titleLayoutAt = (progress: number) => {
+    const scroll = scrollOf(progress);
+    return { titleLeftNow: 20, titleRightNow: 20, titleTopNow: restTitleTop - scroll };
+  };
+  const avatarSize = scrollY.interpolate({
+    ...scrollMap(collapseDistance, avatarSizeAt),
     extrapolate: "clamp",
   });
-  const titleSize = progress.interpolate({ inputRange: [0, 0.84, 1], outputRange: [28, 17, 17] });
-  const titleLine = progress.interpolate({ inputRange: [0, 0.84, 1], outputRange: [32, 22, 22] });
-  const headerFollowEase = easedSegment(0, collapseDistance * 0.64, expandedHeader, titleFollowTop + titleHeight + 12);
+  const avatarRadius = scrollY.interpolate({
+    ...scrollMap(collapseDistance, (progress) => avatarSizeAt(progress) / 2),
+    extrapolate: "clamp",
+  });
+  const avatarCenterLeft = scrollY.interpolate({
+    ...scrollMap(collapseDistance, avatarCenterLeftAt),
+    extrapolate: "clamp",
+  });
+  const avatarLeft = Animated.add(avatarCenterLeft, Animated.multiply(avatarDockX, Animated.subtract(52, avatarCenterLeft)));
+  const avatarTop = scrollY.interpolate({
+    ...scrollMap(collapseDistance, avatarTopAt),
+    extrapolate: "clamp",
+  });
+  const titleScrollTop = scrollY.interpolate({
+    ...scrollMap(collapseDistance, titleScrollTopAt),
+    extrapolate: "clamp",
+  });
+  const titleLeft = Animated.add(20, Animated.multiply(avatarDockX, 78));
+  const titleRight = Animated.add(20, Animated.multiply(avatarDockX, 76));
+  const titleTop = Animated.add(titleScrollTop, Animated.multiply(avatarDockX, Animated.subtract(titleDockTop, titleScrollTop)));
+  const titleSize = Animated.add(28, Animated.multiply(avatarDockX, -11));
+  const titleLine = Animated.add(32, Animated.multiply(avatarDockX, -10));
   const headerHeight = scrollY.interpolate({
-    inputRange: [...headerFollowEase.inputRange, ...titleRiseEase.inputRange.slice(1), collapseDistance],
-    outputRange: [...headerFollowEase.outputRange, ...titleRiseEase.outputRange.slice(1).map((amount) => (titleFollowTop + titleHeight + 12) + (collapsedHeader - (titleFollowTop + titleHeight + 12)) * amount), collapsedHeader],
+    ...scrollMap(collapseDistance, (progress) => {
+      if (progress <= 0) return expandedHeader;
+      const scroll = scrollOf(progress);
+      if (scroll >= titleHitScroll) return collapsedHeader;
+      const scrolled = Math.max(collapsedHeader, expandedHeader - scroll);
+      const titleBottom = titleLayoutAt(progress).titleTopNow + titleHeight + 20;
+      const avatarBottom = avatarTopAt(progress) + avatarSizeAt(progress) + 12;
+      return Math.max(collapsedHeader, Math.min(expandedHeader, Math.max(scrolled, titleBottom, avatarBottom)));
+    }),
     extrapolate: "clamp",
   });
-  const placeTop = insets.top + 82 + 148 + 18 + Math.max(32, titleHeight - 28) + 6;
   const load = useCallback(async () => {
     if (!id) return;
     const request = ++requestNumber.current;
@@ -90,17 +120,23 @@ export default function GroupDetail() {
     }
   }, [id]);
   useEffect(() => {
-    setGroup(null); setAcknowledged({}); setMessage(null); setTitleHeight(96); setTitleAtTop(false); void load();
+    setGroup(null); setAcknowledged({}); setMessage(null); setTitleHeight(96); setTitleAtTop(false); setTitleBeside(false); titleInHeaderRef.current = false; avatarDockX.setValue(0); void load();
     return () => { requestNumber.current += 1; };
   }, [load]);
   useEffect(() => {
     const listener = scrollY.addListener(({ value }) => {
-      const next = value >= collapseDistance * 0.8;
-      setTitleAtTop((current) => (current === next ? current : next));
+      const inHeader = restTitleTop - value <= collapsedHeader;
+      if (inHeader !== titleInHeaderRef.current) {
+        titleInHeaderRef.current = inHeader;
+        avatarDockX.setValue(inHeader ? 1 : 0);
+      }
+      setTitleAtTop((current) => (current === inHeader ? current : inHeader));
+      setTitleBeside((current) => (current === inHeader ? current : inHeader));
     });
     setTitleAtTop(false);
+    setTitleBeside(false);
     return () => scrollY.removeListener(listener);
-  }, [collapseDistance, scrollY]);
+  }, [avatarDockX, collapsedHeader, restTitleTop, scrollY]);
 
   return (
     <Screen>
@@ -130,16 +166,12 @@ export default function GroupDetail() {
             <Animated.View style={{ position: "absolute", left: avatarLeft, top: avatarTop, width: avatarSize, height: avatarSize, borderRadius: avatarRadius, overflow: "hidden", borderWidth: 3, borderColor: colors.ink }}>
               <GroupPortrait name={group.name} city={group.city} image={group.image} />
             </Animated.View>
-            <Animated.View style={{ position: "absolute", top: Animated.add(avatarTop, avatarSize), left: 0, right: 0, alignItems: "center", opacity: fadeOut, transform: [{ translateY: -10 }] }}>
-              <View style={{ backgroundColor: colors.ink, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
-                <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: 11 }}>{group.statusLabel}</Text>
-              </View>
-            </Animated.View>
-            <Animated.View onLayout={(event) => setTitleHeight((current) => Math.max(current, Math.ceil(event.nativeEvent.layout.height) + 28))} style={{ position: "absolute", left: titleLeft, right: titleRight, top: titleTop }}>
-              <Animated.Text numberOfLines={titleAtTop ? 1 : undefined} ellipsizeMode="tail" style={{ fontSize: titleSize, lineHeight: titleLine, color: colors.ink, fontWeight: "700", textAlign: titleAtTop ? "left" : "center" }}>{group.name}</Animated.Text>
-            </Animated.View>
-            <Animated.View pointerEvents="none" style={{ position: "absolute", left: 20, right: 20, top: placeTop, opacity: fadeOut }}>
-              <Text style={{ color: colors.muted, fontSize: 15, textAlign: "center" }}>{group.locationLabel || group.city}</Text>
+            <Animated.View onLayout={(event) => {
+              if (titleBeside) return;
+              const next = Math.ceil(event.nativeEvent.layout.height);
+              setTitleHeight((current) => (current === next ? current : next));
+            }} style={{ position: "absolute", left: titleLeft, right: titleRight, top: titleTop }}>
+              <Animated.Text numberOfLines={titleBeside ? 1 : 3} ellipsizeMode="tail" style={{ fontSize: titleSize, lineHeight: titleLine, color: colors.ink, fontWeight: "700", textAlign: titleBeside ? "left" : "center" }}>{group.name}</Animated.Text>
             </Animated.View>
           </>
         ) : null}
@@ -150,11 +182,12 @@ export default function GroupDetail() {
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false })}
       >
         <Flow style={{ gap: 0 }}>
-          <View style={{ paddingHorizontal: 20, paddingTop: 8, gap: 18, backgroundColor: colors.cream }}>
+          <View style={{ paddingHorizontal: 20, paddingTop: 4, gap: 18, backgroundColor: colors.cream }}>
           {(!group && !error) || error ? <Status loading={!group && !error} error={error} onRetry={load} skeleton="detail" /> : null}
           {group ? (
             <>
               <View style={{ gap: 12 }}>
+                  {group.locationLabel || group.city ? <Text style={{ color: colors.muted, fontSize: 15 }}>{group.locationLabel || group.city}</Text> : null}
                   <Text style={{ lineHeight: 22 }}>{group.ruleSummary}</Text>
                   {group.fixture ? <Text style={{ color: colors.muted }}>Fixture listing · demonstration data</Text> : null}
                   {group.correction ? <Text style={{ backgroundColor: "#f4f4f5", padding: 12, borderRadius: 12 }}>{group.correction}</Text> : null}
