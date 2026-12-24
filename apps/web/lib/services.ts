@@ -7,6 +7,7 @@ import {
   verifiedWindows,
   civilToday,
   civilWeekday,
+  cleanPostBody,
   composeDraft,
   daysInMonth,
   formatCivilDate,
@@ -61,7 +62,7 @@ import { removeGroupCover, saveGroupCover } from "./covers";
 import { draftImageFromDataUrl, MAX_DRAFT_IMAGE_BYTES, removeDraftImageFile, saveDraftImageFile } from "./draft-images";
 import { facebookGroupUrl, readGroupPage } from "./group-page";
 import { PREVIEW_VERSION } from "./preview-version";
-import { isAgentAuthError, moderatePost, writePost } from "./writer";
+import { assistPost, isAgentAuthError, moderatePost, writePost } from "./writer";
 import { distanceLabel, groupStatusLabel, money, statusLabel, timeLabel } from "./labels";
 import { lookupTownPoint } from "./towns";
 import { hashPassword, verifyPassword } from "./password";
@@ -129,6 +130,11 @@ export async function actorFromToken(token: string | null): Promise<Actor | null
         const store = readStore();
         const entitled = store.entitlements.some((item) => item.userId === account.user.id && item.status === "active");
         const business = withNotificationSettingsOrNull(account.business ?? store.businesses.find((item) => item.ownerId === account.user.id) ?? null);
+        if (business && !store.businesses.some((item) => item.id === business.id)) {
+          updateStore((next) => {
+            if (!next.businesses.some((item) => item.id === business.id)) next.businesses.push(business);
+          });
+        }
         if (!store.sessions.some((item) => item.token === token)) rememberFileSession(account.user, token);
         syncFileUser(account.user);
         return { user: account.user, business, entitled };
@@ -155,6 +161,32 @@ function requireActor(actor: Actor | null): Actor {
 function requireBusiness(actor: Actor): Business {
   if (!actor.business) throw new ApiError(422, "needs_onboarding", "Add your business before planning.");
   return actor.business;
+}
+
+function ownedBusinessIds(store: ReturnType<typeof readStore>, actor: Actor) {
+  const ids = new Set<string>();
+  if (actor.business) ids.add(actor.business.id);
+  for (const business of store.businesses) {
+    if (business.ownerId === actor.user.id) ids.add(business.id);
+  }
+  return ids;
+}
+
+function ownsDraft(store: ReturnType<typeof readStore>, actor: Actor, draft: { businessId: string }) {
+  return ownedBusinessIds(store, actor).has(draft.businessId);
+}
+
+export function actorOwnsDraft(actor: Actor, draft: { businessId: string }) {
+  return ownsDraft(readStore(), actor, draft);
+}
+
+function joinForGroup(store: ReturnType<typeof readStore>, actor: Actor, groupId: string) {
+  const ids = ownedBusinessIds(store, actor);
+  return store.favorites.find((item) => ids.has(item.businessId) && item.groupId === groupId) ?? null;
+}
+
+function groupWindows(group: GroupListing) {
+  return Array.isArray(group.windows) ? group.windows : [];
 }
 
 function requireEntitled(actor: Actor) {
@@ -458,7 +490,8 @@ export function getHome(actor: Actor | null, date?: string): HomeDto {
   const theme = themeForDate(today);
   const mine = current.business ? store.planItems.filter((item) => item.businessId === current.business!.id) : [];
   const week = weekDates(today);
-  const drafts = current.business ? store.drafts.filter((item) => item.businessId === current.business!.id) : [];
+  const draftBusinessIds = current.business ? ownedBusinessIds(store, current) : new Set<string>();
+  const drafts = store.drafts.filter((item) => draftBusinessIds.has(item.businessId));
   const todayItems = mine.filter((item) => item.date === today);
   const suggestions = current.entitled ? opportunitiesForDate(published(store), today, mine.map(toPlanDraft), civilToday(ZONE)).map(toOpportunity) : [];
   const notices = noticesFor(store, current);
@@ -500,7 +533,7 @@ export function getHome(actor: Actor | null, date?: string): HomeDto {
 
 function groupPostsOnDay(group: GroupListing, day: number): boolean {
   if (!Number.isInteger(day) || day < 0 || day > 6) return false;
-  if (group.windows.some((window) => window.weekdays.includes(day))) return true;
+  if (groupWindows(group).some((window) => window.weekdays.includes(day))) return true;
   if (weekdaysFromPostingDays(group.postingDays).includes(day)) return true;
   if (weekdaysFromPostingDays(group.ruleSummary).includes(day)) return true;
   if (weekdaysFromPostingDays(group.postingFrequency).includes(day)) return true;
@@ -541,7 +574,7 @@ export function listFollowedGroups(actor: Actor | null): Array<{ id: string; nam
 
 function draftGroupRules(store: Store, group: GroupListing, date: string, schedule?: PostingSchedule | null) {
   const day = civilWeekday(date);
-  const window = group.windows.find((item) => item.weekdays.includes(day));
+  const window = groupWindows(group).find((item) => item.weekdays.includes(day));
   return {
     id: group.id,
     name: group.name,
@@ -569,10 +602,11 @@ function groupAvailableOnDate(group: GroupListing, date: string, schedule?: Post
 
 export function listDraftGroups(actor: Actor | null, date: string) {
   const current = requireActor(actor);
-  const business = requireBusiness(current);
+  requireBusiness(current);
   const store = readStore();
+  const businessIds = ownedBusinessIds(store, current);
   const items = store.favorites
-    .filter((item) => item.businessId === business.id)
+    .filter((item) => businessIds.has(item.businessId))
     .flatMap((join) => {
       const group = store.groups.find((entry) => entry.id === join.groupId);
       if (!group || !groupAvailableOnDate(group, date, join.schedule)) return [];
@@ -1017,20 +1051,63 @@ export function patchPlanItem(actor: Actor | null, id: string, input: { revision
   });
 }
 
+export async function assistDraft(actor: Actor | null, input: { prompt: string; date: string; tone: string; groupId?: string; currentBody?: string }) {
+  const current = requireActor(actor);
+  const business = requireBusiness(current);
+  const preview = readStore();
+  const group = input.groupId ? preview.groups.find((item) => item.id === input.groupId) : undefined;
+  if (input.groupId && !group) throw new ApiError(404, "not_found", "That group is not in this edition.");
+  const theme = themeForDate(input.date);
+  const window = group ? groupWindows(group).find((item) => item.weekdays.includes(civilWeekday(input.date))) : undefined;
+  const prompt = input.prompt.trim();
+  const facts = {
+    businessName: business.name,
+    category: business.category,
+    city: business.town.trim() || preview.edition.coverage[0] || "Magnolia",
+    zip: business.zip,
+    offerings: business.offerings,
+    audience: business.audience,
+    serviceArea: business.serviceArea,
+    hours: business.hours,
+    contact: business.contact,
+    boundaries: business.boundaries,
+    tone: input.tone || business.tone,
+    themeName: theme.name,
+    themePrompt: theme.prompt,
+    talkingPoints: [prompt, input.currentBody?.trim() ? `Current post:\n${input.currentBody.trim()}` : ""].filter(Boolean).join("\n\n"),
+    groupName: group?.name,
+    conditions: window?.conditions ?? group?.ruleSummary,
+  };
+  if (!process.env.OPENAI_API_KEY?.trim()) {
+    throw new ApiError(502, "agent_unavailable", "The post writer is not connected yet. Add an OpenAI key, then try again.");
+  }
+  try {
+    const written = await assistPost(facts, prompt, input.currentBody);
+    if (written.writer !== "agent") {
+      throw new ApiError(502, "agent_unavailable", written.reminders.at(-1) || "The post writer could not build that post. Try again.");
+    }
+    return { title: written.title, body: written.body };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (isAgentAuthError(error)) throw new ApiError(502, "agent_unavailable", "The writing agent rejected the API key. Check OPENAI_API_KEY and try again.");
+    throw error;
+  }
+}
+
 export async function generateDraft(actor: Actor | null, input: { date: string; talkingPoints: string; tone: string; groupId?: string; planItemId?: string }) {
   const current = requireActor(actor);
   const business = requireBusiness(current);
   const preview = readStore();
   const group = input.groupId ? preview.groups.find((item) => item.id === input.groupId) : undefined;
   if (input.groupId && !group) throw new ApiError(404, "not_found", "That group is not in this edition.");
-    const following = Boolean(group && business && preview.favorites.some((item) => item.businessId === business.id && item.groupId === group.id));
-    if (group && !following && !current.entitled && group.submittedBy !== current.user.id) requireEntitled(current);
-  const join = group ? preview.favorites.find((item) => item.businessId === business.id && item.groupId === group.id) : null;
+  const join = group ? joinForGroup(preview, current, group.id) : null;
+  const following = Boolean(group && join);
+  if (group && !following && !current.entitled && group.submittedBy !== current.user.id) requireEntitled(current);
   if (group && !groupAvailableOnDate(group, input.date, join?.schedule)) {
     throw new ApiError(422, "no_posting_day", "That group does not have posting available on this day.");
   }
   const theme = themeForDate(input.date);
-  const window = group?.windows.find((item) => item.weekdays.includes(civilWeekday(input.date)));
+  const window = group ? groupWindows(group).find((item) => item.weekdays.includes(civilWeekday(input.date))) : undefined;
   const facts = {
     businessName: business.name,
     category: business.category,
@@ -1049,12 +1126,22 @@ export async function generateDraft(actor: Actor | null, input: { date: string; 
     groupName: group?.name,
     conditions: window?.conditions ?? group?.ruleSummary,
   };
+  const ownWords = cleanPostBody(input.talkingPoints);
   let written;
-  try {
-    written = await writePost(facts, composeDraft(facts));
-  } catch (error) {
-    if (isAgentAuthError(error)) throw new ApiError(502, "agent_unavailable", "The writing agent rejected the API key. Check OPENAI_API_KEY and try again.");
-    throw error;
+  if (ownWords) {
+    written = {
+      title: `${theme.name} · ${business.name}`,
+      body: ownWords,
+      reminders: composeDraft(facts).reminders,
+      writer: "template" as const,
+    };
+  } else {
+    try {
+      written = await writePost(facts, composeDraft(facts));
+    } catch (error) {
+      if (isAgentAuthError(error)) throw new ApiError(502, "agent_unavailable", "The writing agent rejected the API key. Check OPENAI_API_KEY and try again.");
+      throw error;
+    }
   }
   let moderation = null;
   if (group) {
@@ -1065,7 +1152,7 @@ export async function generateDraft(actor: Actor | null, input: { date: string; 
         promotionStatus: group.promotionStatus,
         ruleSummary: group.ruleSummary,
         conditions: facts.conditions,
-        postingLabel: postingLabel(group, preview.favorites.find((item) => item.businessId === business.id && item.groupId === group.id)?.schedule),
+        postingLabel: postingLabel(group, join?.schedule),
         date: input.date,
       });
     } catch (error) {
@@ -1097,16 +1184,18 @@ export async function generateDraft(actor: Actor | null, input: { date: string; 
 function draftDate(store: ReturnType<typeof readStore>, draft: Draft) {
   if (draft.date) return draft.date;
   const plan = draft.planItemId ? store.planItems.find((entry) => entry.id === draft.planItemId) : null;
-  return plan?.date ?? draft.createdAt.slice(0, 10);
+  if (plan?.date) return plan.date;
+  return typeof draft.createdAt === "string" ? draft.createdAt.slice(0, 10) : "";
 }
 
 function draftDto(store: ReturnType<typeof readStore>, draft: Draft, version: number) {
   const group = draft.groupId ? store.groups.find((item) => item.id === draft.groupId) : null;
+  const createdAt = typeof draft.createdAt === "string" ? draft.createdAt : "";
   return {
     id: draft.id,
     title: draft.title,
-    body: draft.body,
-    reminders: draft.reminders,
+    body: typeof draft.body === "string" ? draft.body : "",
+    reminders: Array.isArray(draft.reminders) ? draft.reminders : [],
     revision: draft.revision,
     groupId: draft.groupId,
     groupUrl: group?.url ?? null,
@@ -1114,8 +1203,8 @@ function draftDto(store: ReturnType<typeof readStore>, draft: Draft, version: nu
     date: draftDate(store, draft),
     version,
     imageUrl: draft.imageFile ? `/draft-images/${draft.id}` : null,
-    createdAt: draft.createdAt,
-    updatedAt: draft.updatedAt || draft.createdAt,
+    createdAt,
+    updatedAt: draft.updatedAt || createdAt,
     rules: group ? draftGroupRules(store, group, draftDate(store, draft)) : null,
     moderation: draft.moderation ?? null,
   };
@@ -1123,9 +1212,9 @@ function draftDto(store: ReturnType<typeof readStore>, draft: Draft, version: nu
 
 export function latestDraft(actor: Actor | null, date?: string) {
   const current = requireActor(actor);
-  const business = requireBusiness(current);
+  requireBusiness(current);
   const store = readStore();
-  const drafts = store.drafts.filter((item) => item.businessId === business.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const drafts = store.drafts.filter((item) => ownsDraft(store, current, item)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const draft = drafts.find((item) => !date || draftDate(store, item) === date);
   if (!draft) return null;
   return draftDto(store, draft, 1);
@@ -1133,24 +1222,34 @@ export function latestDraft(actor: Actor | null, date?: string) {
 
 export function listDraftsForDate(actor: Actor | null, date: string) {
   const current = requireActor(actor);
-  const business = requireBusiness(current);
+  requireBusiness(current);
   const store = readStore();
   const drafts = store.drafts
-    .filter((item) => item.businessId === business.id && draftDate(store, item) === date)
+    .filter((item) => ownsDraft(store, current, item) && draftDate(store, item) === date)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return { items: drafts.map((draft, index) => draftDto(store, draft, index + 1)) };
+}
+
+export function listAllDrafts(actor: Actor | null) {
+  const current = requireActor(actor);
+  requireBusiness(current);
+  const store = readStore();
+  const drafts = store.drafts
+    .filter((item) => ownsDraft(store, current, item))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || draftDate(store, b).localeCompare(draftDate(store, a)));
   return { items: drafts.map((draft, index) => draftDto(store, draft, index + 1)) };
 }
 
 export async function patchDraft(actor: Actor | null, id: string, input: { body: string; revision: number }) {
   const current = requireActor(actor);
-  const business = requireBusiness(current);
+  requireBusiness(current);
   const preview = readStore();
-  const existing = preview.drafts.find((item) => item.id === id && item.businessId === business.id);
+  const existing = preview.drafts.find((item) => item.id === id && ownsDraft(preview, current, item));
   if (!existing) throw new ApiError(404, "not_found", "That draft is not on this account.");
   if (existing.revision !== input.revision) throw new ApiError(409, "stale_write", "This draft changed elsewhere. Reload before saving so you do not overwrite it.");
   const moderation = await moderateExistingDraft(preview, existing, input.body);
   return updateStore((store) => {
-    const draft = store.drafts.find((item) => item.id === id && item.businessId === business.id);
+    const draft = store.drafts.find((item) => item.id === id && ownsDraft(store, current, item));
     if (!draft) throw new ApiError(404, "not_found", "That draft is not on this account.");
     if (draft.revision !== input.revision) throw new ApiError(409, "stale_write", "This draft changed elsewhere. Reload before saving so you do not overwrite it.");
     draft.body = input.body;
@@ -1163,13 +1262,13 @@ export async function patchDraft(actor: Actor | null, id: string, input: { body:
 
 export async function moderateDraft(actor: Actor | null, id: string) {
   const current = requireActor(actor);
-  const business = requireBusiness(current);
+  requireBusiness(current);
   const preview = readStore();
-  const existing = preview.drafts.find((item) => item.id === id && item.businessId === business.id);
+  const existing = preview.drafts.find((item) => item.id === id && ownsDraft(preview, current, item));
   if (!existing) throw new ApiError(404, "not_found", "That draft is not on this account.");
   const moderation = await moderateExistingDraft(preview, existing, existing.body);
   return updateStore((store) => {
-    const draft = store.drafts.find((item) => item.id === id && item.businessId === business.id);
+    const draft = store.drafts.find((item) => item.id === id && ownsDraft(store, current, item));
     if (!draft) throw new ApiError(404, "not_found", "That draft is not on this account.");
     draft.moderation = moderation;
     return { id: draft.id, moderation };
@@ -1195,23 +1294,51 @@ async function moderateExistingDraft(store: Store, draft: Draft, body: string) {
   }
 }
 
+function requireOwnedDraft(actor: Actor | null, id: string) {
+  const current = requireActor(actor);
+  requireBusiness(current);
+  const store = readStore();
+  const draft = store.drafts.find((item) => item.id === id && ownsDraft(store, current, item));
+  if (!draft) throw new ApiError(404, "not_found", "That draft is not on this account.");
+  return { actor: current, draft };
+}
+
+export async function startOwnedDraftImageUpload(actor: Actor | null, id: string, bytes: number) {
+  requireOwnedDraft(actor, id);
+  const { startDraftImageUpload } = await import("./draft-image-uploads");
+  return startDraftImageUpload(id, bytes);
+}
+
+export async function saveOwnedDraftImageChunk(actor: Actor | null, id: string, uploadId: string, index: number, data: string) {
+  requireOwnedDraft(actor, id);
+  const { saveDraftImageChunk } = await import("./draft-image-uploads");
+  return saveDraftImageChunk(id, uploadId, index, data);
+}
+
+export async function finishOwnedDraftImageUpload(actor: Actor | null, id: string, uploadId: string) {
+  requireOwnedDraft(actor, id);
+  const { finishDraftImageUpload } = await import("./draft-image-uploads");
+  const bytes = await finishDraftImageUpload(id, uploadId);
+  return saveDraftImage(actor, id, { bytes });
+}
+
 export async function saveDraftImage(actor: Actor | null, id: string, input: { bytes?: Buffer; image?: string }) {
   const current = requireActor(actor);
-  const business = requireBusiness(current);
+  requireBusiness(current);
   const store = readStore();
-  const draft = store.drafts.find((item) => item.id === id && item.businessId === business.id);
+  const draft = store.drafts.find((item) => item.id === id && ownsDraft(store, current, item));
   if (!draft) throw new ApiError(404, "not_found", "That draft is not on this account.");
   const bytes = input.bytes ?? (input.image ? draftImageFromDataUrl(input.image) : null);
-  if (!bytes || bytes.length > MAX_DRAFT_IMAGE_BYTES) throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF image under 5 MB.");
+  if (!bytes || bytes.length > MAX_DRAFT_IMAGE_BYTES) throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF image under 24 MB.");
   const ext = await saveDraftImageFile(id, bytes);
-  if (!ext) throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF image under 5 MB.");
+  if (!ext) throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF image under 24 MB.");
   return updateStore((next) => {
-    const saved = next.drafts.find((item) => item.id === id && item.businessId === business.id);
+    const saved = next.drafts.find((item) => item.id === id && ownsDraft(next, current, item));
     if (!saved) throw new ApiError(404, "not_found", "That draft is not on this account.");
     saved.imageFile = ext;
     saved.updatedAt = new Date().toISOString();
     const versions = next.drafts
-      .filter((item) => item.businessId === business.id && draftDate(next, item) === draftDate(next, saved))
+      .filter((item) => ownsDraft(next, current, item) && draftDate(next, item) === draftDate(next, saved))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return draftDto(next, saved, versions.findIndex((item) => item.id === saved.id) + 1);
   });
@@ -1219,13 +1346,13 @@ export async function saveDraftImage(actor: Actor | null, id: string, input: { b
 
 export async function deleteDraft(actor: Actor | null, id: string) {
   const current = requireActor(actor);
-  const business = requireBusiness(current);
+  requireBusiness(current);
   const store = readStore();
-  const draft = store.drafts.find((item) => item.id === id && item.businessId === business.id);
+  const draft = store.drafts.find((item) => item.id === id && ownsDraft(store, current, item));
   if (!draft) throw new ApiError(404, "not_found", "That draft is not on this account.");
   await removeDraftImageFile(id, draft.imageFile);
   return updateStore((next) => {
-    const index = next.drafts.findIndex((item) => item.id === id && item.businessId === business.id);
+    const index = next.drafts.findIndex((item) => item.id === id && ownsDraft(next, current, item));
     if (index < 0) throw new ApiError(404, "not_found", "That draft is not on this account.");
     next.drafts.splice(index, 1);
     return { id, deleted: true };
@@ -1234,18 +1361,18 @@ export async function deleteDraft(actor: Actor | null, id: string) {
 
 export async function clearDraftImage(actor: Actor | null, id: string) {
   const current = requireActor(actor);
-  const business = requireBusiness(current);
+  requireBusiness(current);
   const store = readStore();
-  const draft = store.drafts.find((item) => item.id === id && item.businessId === business.id);
+  const draft = store.drafts.find((item) => item.id === id && ownsDraft(store, current, item));
   if (!draft) throw new ApiError(404, "not_found", "That draft is not on this account.");
   await removeDraftImageFile(id, draft.imageFile);
   return updateStore((next) => {
-    const saved = next.drafts.find((item) => item.id === id && item.businessId === business.id);
+    const saved = next.drafts.find((item) => item.id === id && ownsDraft(next, current, item));
     if (!saved) throw new ApiError(404, "not_found", "That draft is not on this account.");
     saved.imageFile = null;
     saved.updatedAt = new Date().toISOString();
     const versions = next.drafts
-      .filter((item) => item.businessId === business.id && draftDate(next, item) === draftDate(next, saved))
+      .filter((item) => ownsDraft(next, current, item) && draftDate(next, item) === draftDate(next, saved))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return draftDto(next, saved, versions.findIndex((item) => item.id === saved.id) + 1);
   });

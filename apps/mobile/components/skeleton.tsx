@@ -42,11 +42,6 @@ export function SkeletonScreen({ variant }: { variant: SkeletonKind }) {
   if (variant === "home") {
     return (
       <Skeleton style={{ gap: 16 }}>
-        <View style={{ gap: 8 }}>
-          <Bone width={92} height={10} />
-          <Bone width={180} height={28} radius={10} />
-          <Bone width={140} height={12} />
-        </View>
         <Card>
           <Bone width={64} height={10} />
           <Bone width="72%" height={26} radius={10} />

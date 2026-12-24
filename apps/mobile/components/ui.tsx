@@ -1,8 +1,9 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewProps, type TextInputProps } from "react-native";
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, TextInput, View, type ScrollViewProps, type TextInputProps } from "react-native";
 import { Appear, Flow, Tap, usePressScale, useReduceMotion } from "@/components/motion";
+import { KeyboardAvoid, KeyboardScrollView, keyboardInputProps, useKeyboardHeight, useScrollFocusedIntoView } from "@/components/keyboard";
 import { SkeletonScreen, type SkeletonKind } from "@/components/skeleton";
 
 export { SkeletonScreen };
@@ -11,10 +12,20 @@ export type { SkeletonKind };
 export { Appear, Flow, Tap };
 
 export function PageScroll({ children, replayKey, contentContainerStyle, ...props }: ScrollViewProps & { replayKey?: string | number }) {
+  const keyboardHeight = useKeyboardHeight();
   return (
-    <ScrollView {...props} contentContainerStyle={[page, contentContainerStyle]}>
-      <Flow replayKey={replayKey}>{children}</Flow>
-    </ScrollView>
+    <KeyboardAvoid>
+      <KeyboardScrollView
+        {...props}
+        style={[{ flex: 1 }, props.style]}
+        keyboardShouldPersistTaps={props.keyboardShouldPersistTaps ?? "handled"}
+        keyboardDismissMode={props.keyboardDismissMode ?? "interactive"}
+        automaticallyAdjustKeyboardInsets={false}
+        contentContainerStyle={[page, contentContainerStyle, keyboardHeight ? { paddingBottom: 48 } : null]}
+      >
+        <Flow replayKey={replayKey}>{children}</Flow>
+      </KeyboardScrollView>
+    </KeyboardAvoid>
   );
 }
 
@@ -39,6 +50,7 @@ export const colors = {
   clay: "#b42318",
   olive: "#525252",
   wash: "#f4f4f5",
+  blue: "#1877F2",
 };
 
 export function Screen({ children }: { children: ReactNode }) {
@@ -73,16 +85,21 @@ export function Field({ label, style, reveal, secureTextEntry, ...props }: TextI
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
   const concealed = reveal ? hidden : secureTextEntry;
+  const scrollIntoView = useScrollFocusedIntoView();
   return (
     <View style={styles.fieldWrap}>
       {label ? <Text style={styles.fieldLabel}>{label}</Text> : null}
       <View>
         <TextInput
           placeholderTextColor={colors.muted}
+          {...keyboardInputProps}
           {...props}
           secureTextEntry={concealed}
+          returnKeyType={props.returnKeyType ?? (props.multiline ? "default" : "done")}
+          blurOnSubmit={props.blurOnSubmit ?? !props.multiline}
           onFocus={(event) => {
             setFocused(true);
+            scrollIntoView(event);
             props.onFocus?.(event);
           }}
           onBlur={(event) => {

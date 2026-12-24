@@ -3,12 +3,13 @@ import { addDays, civilToday, civilWeekday } from "@marketmap/domain";
 import { Ionicons } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
-import { Animated, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Animated, Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { GroupDetailDto, GroupMemberDto } from "@marketmap/contracts";
 import { api, apiBase } from "@/lib/api";
 import { syncReminders } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
+import { KeyboardAvoid, KeyboardScrollView } from "@/components/keyboard";
 import { Button, Card, colors, Field, Flow, Screen, Status, Tap } from "@/components/ui";
 
 function scrollMap(distance: number, map: (progress: number) => number, steps = 40) {
@@ -299,7 +300,7 @@ export default function GroupDetail() {
       </Animated.ScrollView>
         <Modal visible={helpOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setHelpOpen(false)}>
           <SafeAreaView style={{ flex: 1, backgroundColor: colors.cream }}>
-            <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+            <KeyboardAvoid>
               <View style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.olive, fontWeight: "700", letterSpacing: 1.4, textTransform: "uppercase", fontSize: 12 }}>Facebook groups</Text>
@@ -309,7 +310,7 @@ export default function GroupDetail() {
                   <Ionicons name="close" size={22} color={colors.ink} />
                 </Pressable>
               </View>
-              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}>
+              <KeyboardScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}>
                 {(group?.history ?? []).length === 0 ? <Text style={{ color: colors.muted }}>No buyer-visible changes yet.</Text> : (group?.history ?? []).map((item) => (
                   <Text key={item.at + item.text} style={{ lineHeight: 20 }}>{item.at} — {item.text}</Text>
                 ))}
@@ -329,8 +330,8 @@ export default function GroupDetail() {
                   }} />
                   {message ? <Text>{message}</Text> : null}
                 </Card>
-              </ScrollView>
-            </KeyboardAvoidingView>
+              </KeyboardScrollView>
+            </KeyboardAvoid>
           </SafeAreaView>
         </Modal>
     </Screen>

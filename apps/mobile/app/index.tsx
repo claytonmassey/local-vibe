@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Redirect, router } from "expo-router";
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardAvoid, KeyboardScrollView } from "@/components/keyboard";
 import { Appear, Button, colors, Field, Flow, Screen, serif, Status } from "@/components/ui";
 import { useSession } from "@/lib/session";
 
@@ -51,8 +52,8 @@ export default function SignInScreen() {
   return (
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }} keyboardShouldPersistTaps="handled">
+        <KeyboardAvoid>
+          <KeyboardScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }}>
             <Flow style={{ gap: 22 }}>
             <View style={{ alignItems: "center", gap: 10 }}>
               <Image source={require("../assets/icon.png")} style={{ width: 72, height: 72, borderRadius: 20 }} />
@@ -80,8 +81,8 @@ export default function SignInScreen() {
               </Text>
             </Pressable>
             </Flow>
-          </ScrollView>
-        </KeyboardAvoidingView>
+          </KeyboardScrollView>
+        </KeyboardAvoid>
       </SafeAreaView>
     </Screen>
   );

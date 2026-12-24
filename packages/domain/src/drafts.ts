@@ -43,6 +43,14 @@ export function composeDraft(input: DraftInput): DraftOutput {
     .filter(Boolean);
 
   const ownWords = input.talkingPoints.trim();
+  if (ownWords) {
+    return {
+      title: `${input.themeName} · ${input.businessName}`,
+      body: points.join("\n"),
+      reminders,
+    };
+  }
+
   const lines = [
     `${input.themeName} for ${input.businessName}.`,
     "",
@@ -55,7 +63,7 @@ export function composeDraft(input: DraftInput): DraftOutput {
       input.contact?.trim() ? `How to reach them: ${input.contact.trim()}` : "",
     ].filter(Boolean),
     "",
-    ownWords ? points.join("\n") : input.themePrompt,
+    input.themePrompt,
   ];
 
   return {
@@ -65,8 +73,8 @@ export function composeDraft(input: DraftInput): DraftOutput {
   };
 }
 
-export function cleanPostBody(body: string) {
-  const kept = body.replace(/\r\n/g, "\n").split("\n").filter((line) => {
+export function cleanPostBody(body: string | null | undefined) {
+  const kept = (typeof body === "string" ? body : "").replace(/\r\n/g, "\n").split("\n").filter((line) => {
     const text = line.trim();
     if (!text) return true;
     if (/^notes from you:\s*$/i.test(text)) return false;
@@ -77,6 +85,50 @@ export function cleanPostBody(body: string) {
     return true;
   });
   return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+const POST_URL = /((?:https?:\/\/|www\.)[^\s]+)/gi;
+
+export type PostTextPart = { kind: "text"; value: string } | { kind: "link"; value: string; href: string };
+
+export function postLinkHref(raw: string) {
+  const value = raw.replace(/[),.;!?]+$/g, "");
+  return /^https?:\/\//i.test(value) ? value : `https://${value}`;
+}
+
+export function splitPostLinks(text: string): PostTextPart[] {
+  const source = typeof text === "string" ? text : "";
+  const parts: PostTextPart[] = [];
+  let last = 0;
+  for (const match of source.matchAll(POST_URL)) {
+    const raw = match[0];
+    const start = match.index ?? 0;
+    const value = raw.replace(/[),.;!?]+$/g, "");
+    if (!value) continue;
+    if (start > last) parts.push({ kind: "text", value: source.slice(last, start) });
+    parts.push({ kind: "link", value, href: postLinkHref(value) });
+    const trailing = raw.slice(value.length);
+    if (trailing) parts.push({ kind: "text", value: trailing });
+    last = start + raw.length;
+  }
+  if (last < source.length) parts.push({ kind: "text", value: source.slice(last) });
+  return parts.length ? parts : [{ kind: "text", value: source }];
+}
+
+export function postLinks(text: string) {
+  return [...new Set(splitPostLinks(text).filter((part): part is Extract<PostTextPart, { kind: "link" }> => part.kind === "link").map((part) => part.href))];
+}
+
+export function escapePostHtml(text: string) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+export function postHtml(text: string) {
+  return splitPostLinks(text).map((part) => (
+    part.kind === "link"
+      ? `<a href="${escapePostHtml(part.href)}" target="_blank" rel="noreferrer">${escapePostHtml(part.value)}</a>`
+      : escapePostHtml(part.value).replace(/\n/g, "<br>")
+  )).join("");
 }
 
 export type RuleCheckInput = {

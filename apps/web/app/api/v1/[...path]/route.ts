@@ -6,7 +6,10 @@ import {
   correctionBody,
   favoriteBody,
   draftImageBody,
+  draftImageChunkBody,
+  draftImageUploadStartBody,
   generateDraftBody,
+  assistDraftBody,
   grantAdminBody,
   isoDate,
   notificationSettingsBody,
@@ -41,6 +44,7 @@ import {
   devReset,
   catalog,
   generateDraft,
+  assistDraft,
   getCalendar,
   getBusiness,
   getGroup,
@@ -57,10 +61,14 @@ import {
   recommendedGroups,
   listOrders,
   latestDraft,
+  listAllDrafts,
   listDraftsForDate,
   listDraftGroups,
   moderateDraft,
   saveDraftImage,
+  startOwnedDraftImageUpload,
+  saveOwnedDraftImageChunk,
+  finishOwnedDraftImageUpload,
   clearDraftImage,
   deleteDraft,
   matchQuery,
@@ -86,7 +94,7 @@ import { ZodError } from "zod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 20;
+export const maxDuration = 60;
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
@@ -156,25 +164,37 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
     return Response.json(patchPlanItem(actor, path[1], patchPlanBody.parse(await req.json())));
   }
   if (key === "POST drafts/generate") return Response.json(await generateDraft(actor, generateDraftBody.parse(await req.json())), { status: 201 });
+  if (key === "POST drafts/assist") return Response.json(await assistDraft(actor, assistDraftBody.parse(await req.json())));
   if (key === "GET drafts/day") return Response.json(listDraftsForDate(actor, isoDate.parse(query.date)));
+  if (key === "GET drafts/all") return Response.json(listAllDrafts(actor));
   if (key === "GET drafts/groups") return Response.json(listDraftGroups(actor, isoDate.parse(query.date)));
   if (path[0] === "drafts" && path[1] && path[2] === "moderate" && req.method === "POST") {
     return Response.json(await moderateDraft(actor, path[1]));
   }
   if (key === "GET drafts") return Response.json(latestDraft(actor, query.date));
-  if (path[0] === "drafts" && path[1] && path[2] === "image" && req.method === "POST") {
+  if (path[0] === "drafts" && path[1] && path[2] === "image" && !path[3] && req.method === "POST") {
     const contentType = req.headers.get("content-type") ?? "";
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
       const file = form.get("file");
-      if (!(file instanceof File) || file.size < 32 || file.size > 5_000_000) {
-        throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF image under 5 MB.");
+      if (!(file instanceof File) || file.size < 32 || file.size > 24 * 1024 * 1024) {
+        throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF image under 24 MB.");
       }
       return Response.json(await saveDraftImage(actor, path[1], { bytes: Buffer.from(await file.arrayBuffer()) }));
     }
     return Response.json(await saveDraftImage(actor, path[1], { image: draftImageBody.parse(await req.json()).image }));
   }
-  if (path[0] === "drafts" && path[1] && path[2] === "image" && req.method === "DELETE") {
+  if (path[0] === "drafts" && path[1] && path[2] === "image" && path[3] === "uploads" && !path[4] && req.method === "POST") {
+    return Response.json(await startOwnedDraftImageUpload(actor, path[1], draftImageUploadStartBody.parse(await req.json()).bytes), { status: 201 });
+  }
+  if (path[0] === "drafts" && path[1] && path[2] === "image" && path[3] === "uploads" && path[4] && path[5] === "chunks" && req.method === "POST") {
+    const body = draftImageChunkBody.parse(await req.json());
+    return Response.json(await saveOwnedDraftImageChunk(actor, path[1], path[4], body.index, body.data));
+  }
+  if (path[0] === "drafts" && path[1] && path[2] === "image" && path[3] === "uploads" && path[4] && path[5] === "finish" && req.method === "POST") {
+    return Response.json(await finishOwnedDraftImageUpload(actor, path[1], path[4]));
+  }
+  if (path[0] === "drafts" && path[1] && path[2] === "image" && !path[3] && req.method === "DELETE") {
     return Response.json(await clearDraftImage(actor, path[1]));
   }
   if (path[0] === "drafts" && path[1] && req.method === "DELETE") {

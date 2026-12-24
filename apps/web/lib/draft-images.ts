@@ -3,7 +3,7 @@ import path from "node:path";
 import { getPool, hasDatabase } from "./accounts";
 
 const IMAGES = path.join(process.cwd(), "data", "draft-images");
-export const MAX_DRAFT_IMAGE_BYTES = 5_000_000;
+export const MAX_DRAFT_IMAGE_BYTES = 24 * 1024 * 1024;
 const EXTENSIONS = ["jpg", "png", "webp", "gif", "avif"] as const;
 
 type ImageExt = (typeof EXTENSIONS)[number];

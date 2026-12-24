@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "@/lib/api";
 import { requestReminderPermission, syncReminders, type ReminderPermission } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
+import { appVersionLabel } from "@/lib/updates";
 import { ReminderTimeFields } from "@/components/reminder-time";
 import { BackLink, Button, Card, CheckRow, colors, PageScroll, Screen, serif } from "@/components/ui";
 
@@ -32,6 +33,7 @@ export default function NotificationsScreen() {
           <PageScroll>
             <BackLink />
             <Text style={{ fontFamily: serif, fontSize: 32, color: colors.ink }}>Reminders</Text>
+            <Text style={{ color: colors.muted, fontSize: 13 }}>{appVersionLabel()}</Text>
             <Text style={{ color: colors.muted }}>Add a business first. Reminders use its timezone.</Text>
             <Button label="Business profile" onPress={() => router.push("/onboarding")} />
           </PageScroll>
@@ -48,6 +50,7 @@ export default function NotificationsScreen() {
           <View style={{ gap: 6 }}>
             <Text style={{ color: colors.olive, letterSpacing: 1.4, fontSize: 11, fontWeight: "700" }}>SETTINGS</Text>
             <Text style={{ fontFamily: serif, fontSize: 32, color: colors.ink }}>Reminders</Text>
+            <Text style={{ color: colors.muted, fontSize: 13 }}>{appVersionLabel()}</Text>
             <Text style={{ color: colors.muted, lineHeight: 21 }}>Choose the hour and minutes for a notification when you can post in a group.</Text>
           </View>
           <Card>
@@ -81,6 +84,7 @@ export default function NotificationsScreen() {
             {error ? <Text style={{ color: colors.clay }}>{error}</Text> : null}
           </Card>
           <Button label="Open system settings" kind="ghost" onPress={() => Linking.openSettings()} />
+          <Text style={{ color: colors.muted, fontSize: 13 }}>{appVersionLabel()}</Text>
         </PageScroll>
       </SafeAreaView>
     </Screen>

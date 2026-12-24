@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardAvoid, KeyboardScrollView } from "@/components/keyboard";
 import { Button, Chip, colors, Field } from "@/components/ui";
 
 export type BusinessSearchFilters = {
@@ -47,13 +48,15 @@ export function BusinessesSearchModal({
             <Ionicons name="close" size={22} color={colors.ink} />
           </Pressable>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: 40 }}>
+        <KeyboardAvoid>
+        <KeyboardScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: 40 }}>
           <Field value={draft.q} onChangeText={(q) => setDraft((current) => ({ ...current, q }))} placeholder="Name, service, town, ZIP, or owner" accessibilityLabel="Search businesses" returnKeyType="search" />
           <FilterBlock title="Town" values={filterOptions.towns} selected={draft.town} onSelect={(town) => setDraft((current) => ({ ...current, town: current.town === town ? "" : town }))} />
           <FilterBlock title="Service type" values={filterOptions.categories} selected={draft.category} onSelect={(category) => setDraft((current) => ({ ...current, category: current.category === category ? "" : category }))} />
           <Button label="Show businesses" onPress={() => onApply({ ...draft, q: draft.q.trim() })} />
           <Button label="Clear search" kind="ghost" onPress={() => onApply(emptyBusinessSearch)} />
-        </ScrollView>
+        </KeyboardScrollView>
+        </KeyboardAvoid>
       </SafeAreaView>
     </Modal>
   );

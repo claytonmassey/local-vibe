@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, Menu, MenuRow, PageScroll, Screen, serif } from "@/components/ui";
 import { useSession } from "@/lib/session";
+import { appVersionLabel } from "@/lib/updates";
 
 const staffRoles = new Set(["publisher", "admin", "super_admin"]);
 
@@ -50,6 +51,7 @@ export default function MoreScreen() {
             <MenuRow label="Sign out" destructive last onPress={async () => { await signOut(); router.replace("/"); }} />
           </Menu>
           <Text style={{ color: colors.muted, lineHeight: 20, fontSize: 13 }}>Settings holds the hour and minutes for a notification when you can post in a group. Corrections from a group page land in the publisher queue.</Text>
+          <Text style={{ color: colors.muted, fontSize: 13 }}>{appVersionLabel()}</Text>
         </PageScroll>
       </SafeAreaView>
     </Screen>

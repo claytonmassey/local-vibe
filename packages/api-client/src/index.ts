@@ -37,11 +37,69 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
     if (token) headers.set("authorization", `Bearer ${token}`);
     const response = await fetch(`${base}${path}`, { ...init, headers });
     if (response.status === 204) return undefined as T;
-    const payload = (await response.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+    const raw = await response.text();
+    let payload: { error?: { code?: string; message?: string } } | T | null = null;
+    try {
+      payload = raw ? JSON.parse(raw) as { error?: { code?: string; message?: string } } | T : null;
+    } catch {
+      payload = null;
+    }
     if (!response.ok) {
-      throw new ApiClientError(payload?.error?.message ?? "Request failed", response.status, payload?.error?.code ?? "request_failed");
+      const errorPayload = payload as { error?: { code?: string; message?: string } } | null;
+      throw new ApiClientError(errorPayload?.error?.message ?? requestFailedMessage(response.status), response.status, errorPayload?.error?.code ?? "request_failed");
     }
     return payload as T;
+  }
+
+  function requestFailedMessage(status: number) {
+    if (status === 413) return "That photo is too large to upload. Try a smaller photo.";
+    if (status === 502 || status === 504) return "The post took too long to create. Try again.";
+    return "Request failed";
+  }
+
+  type DraftListItem = {
+    id: string;
+    title: string;
+    body: string;
+    reminders: string[];
+    revision: number;
+    groupId: string | null;
+    groupUrl: string | null;
+    groupName: string | null;
+    date: string;
+    version: number;
+    imageUrl: string | null;
+    createdAt: string;
+    updatedAt: string;
+    rules: { id: string; name: string; ruleSummary: string; statusLabel: string; promotionStatus: string; postingLabel: string; postingFrequency: string; conditions: string; approvalRequired: boolean | null } | null;
+    moderation: { allowed: boolean; summary: string; issues: string[]; source: "agent" | "rules" } | null;
+  };
+
+  async function listDrafts(): Promise<{ items: DraftListItem[] }> {
+    try {
+      return await request<{ items: DraftListItem[] }>("/api/v1/drafts/all");
+    } catch (error) {
+      if (!(error instanceof ApiClientError) || error.status !== 404) throw error;
+      const dates: string[] = [];
+      const now = new Date();
+      for (let offset = 0; offset < 28; offset += 1) {
+        const day = new Date(now);
+        day.setDate(now.getDate() - offset);
+        dates.push(day.toISOString().slice(0, 10));
+      }
+      const pages = await Promise.all(dates.map((date) => request<{ items: DraftListItem[] }>(`/api/v1/drafts/day?date=${encodeURIComponent(date)}`)));
+      const seen = new Set<string>();
+      const items: DraftListItem[] = [];
+      for (const page of pages) {
+        for (const item of page.items ?? []) {
+          if (seen.has(item.id)) continue;
+          seen.add(item.id);
+          items.push(item);
+        }
+      }
+      items.sort((left, right) => (right.createdAt || "").localeCompare(left.createdAt || ""));
+      return { items };
+    }
   }
 
   return {
@@ -148,8 +206,13 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
     }) => request<PlanItemDto>("/api/v1/plan-items", { method: "POST", body: JSON.stringify(body) }),
     patchPlanItem: (id: string, body: { revision: number; status?: "planned" | "done"; notes?: string; date?: string; acknowledgeConditions?: boolean }) =>
       request<PlanItemDto>(`/api/v1/plan-items/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    assistDraft: (body: { prompt: string; date: string; tone: string; groupId?: string; currentBody?: string }) =>
+      request<{ title: string; body: string }>("/api/v1/drafts/assist", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
     generateDraft: (body: { date: string; talkingPoints?: string; tone: string; groupId?: string; planItemId?: string }) =>
-      request<{ id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null; date?: string | null }>("/api/v1/drafts/generate", {
+      request<{ id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null; date?: string | null; moderation?: { allowed: boolean; summary: string; issues: string[]; source: "agent" | "rules" } | null }>("/api/v1/drafts/generate", {
         method: "POST",
         body: JSON.stringify(body),
       }),
@@ -158,9 +221,10 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
         `/api/v1/drafts${date ? `?date=${date}` : ""}`,
       ),
     draftsForDate: (date: string) =>
-      request<{ items: Array<{ id: string; title: string; body: string; reminders: string[]; revision: number; groupId: string | null; groupUrl: string | null; groupName: string | null; date: string; version: number; imageUrl: string | null; createdAt: string; updatedAt: string; rules: { id: string; name: string; ruleSummary: string; statusLabel: string; promotionStatus: string; postingLabel: string; postingFrequency: string; conditions: string; approvalRequired: boolean | null } | null; moderation: { allowed: boolean; summary: string; issues: string[]; source: "agent" | "rules" } | null }> }>(
+      request<{ items: DraftListItem[] }>(
         `/api/v1/drafts/day?date=${encodeURIComponent(date)}`,
       ),
+    drafts: () => listDrafts(),
     draftGroups: (date: string) =>
       request<{ items: Array<{ id: string; name: string; ruleSummary: string; statusLabel: string; promotionStatus: string; postingLabel: string; postingFrequency: string; conditions: string; approvalRequired: boolean | null }> }>(
         `/api/v1/drafts/groups?date=${encodeURIComponent(date)}`,
@@ -171,6 +235,12 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       request<{ id: string; moderation: { allowed: boolean; summary: string; issues: string[]; source: "agent" | "rules" } | null }>(`/api/v1/drafts/${id}/moderate`, { method: "POST" }),
     saveDraftImage: (id: string, image: string) =>
       request<{ id: string; imageUrl: string | null }>(`/api/v1/drafts/${id}/image`, { method: "POST", body: JSON.stringify({ image }) }),
+    startDraftImageUpload: (id: string, bytes: number) =>
+      request<{ uploadId: string; chunkSize: number; chunkCount: number }>(`/api/v1/drafts/${id}/image/uploads`, { method: "POST", body: JSON.stringify({ bytes }) }),
+    saveDraftImageChunk: (id: string, uploadId: string, index: number, data: string) =>
+      request<{ received: number; chunkCount: number }>(`/api/v1/drafts/${id}/image/uploads/${uploadId}/chunks`, { method: "POST", body: JSON.stringify({ index, data }) }),
+    finishDraftImageUpload: (id: string, uploadId: string) =>
+      request<{ id: string; imageUrl: string | null; updatedAt?: string }>(`/api/v1/drafts/${id}/image/uploads/${uploadId}/finish`, { method: "POST", body: JSON.stringify({}) }),
     saveDraftImageFile: (id: string, file: Blob, filename = "post.jpg") => {
       const body = new FormData();
       body.append("file", file, filename);

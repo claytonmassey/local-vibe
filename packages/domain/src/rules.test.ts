@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanPostBody, composeDraft, unsupportedClaims } from "./drafts";
+import { cleanPostBody, composeDraft, postLinks, splitPostLinks, unsupportedClaims } from "./drafts";
 import { assessDirectoryQualification, assessEligibility, isFacebookGroupUrl, verifiedWindows } from "./eligibility";
 import { ZIP_77354_CENTROID, haversineMiles } from "./distance";
 import { mapPromotionCell, validateFacebookGroupRows } from "./import";
@@ -282,6 +282,23 @@ describe("drafts", () => {
     expect(draft.body).not.toContain("Group conditions:");
   });
 
+  it("uses the owner's words as the post", () => {
+    const draft = composeDraft({
+      businessName: "Clay's Hut",
+      category: "Photography",
+      city: "Magnolia",
+      zip: "77354",
+      offerings: "",
+      tone: "Friendly",
+      themeName: "Thankful Thursday",
+      themePrompt: "Share appreciation, an approved testimonial or community support.",
+      talkingPoints: "This is a new post",
+    });
+    expect(draft.body).toBe("This is a new post");
+    expect(draft.body).not.toContain("Offerings were not provided");
+    expect(draft.body).not.toContain("Thankful Thursday for");
+  });
+
   it("strips template notes so the preview is just the post", () => {
     expect(cleanPostBody([
       "Thankful Thursday for Clay's Hut.",
@@ -292,6 +309,19 @@ describe("drafts", () => {
       "Written for Moms of SPRING.",
       "Group conditions: Be respectful.",
     ].join("\n"))).toBe("Thankful Thursday for Clay's Hut.\n\nThis is a new post");
+    expect(cleanPostBody(undefined)).toBe("");
+    expect(cleanPostBody(null)).toBe("");
+  });
+
+  it("keeps links in the post text", () => {
+    expect(splitPostLinks("See https://posternia.com and www.example.com.")).toEqual([
+      { kind: "text", value: "See " },
+      { kind: "link", value: "https://posternia.com", href: "https://posternia.com" },
+      { kind: "text", value: " and " },
+      { kind: "link", value: "www.example.com", href: "https://www.example.com" },
+      { kind: "text", value: "." },
+    ]);
+    expect(postLinks("Book at https://clayshut.example/session")).toEqual(["https://clayshut.example/session"]);
   });
 
   it("includes only the profile facts that were saved", () => {

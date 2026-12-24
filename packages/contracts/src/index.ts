@@ -59,10 +59,18 @@ export const patchPlanBody = z.object({
 
 export const generateDraftBody = z.object({
   date: isoDate,
-  talkingPoints: z.string().max(2000).default(""),
+  talkingPoints: z.string().max(8000).default(""),
   tone: z.string().min(1).max(40),
   groupId: z.string().optional(),
   planItemId: z.string().optional(),
+});
+
+export const assistDraftBody = z.object({
+  prompt: z.string().trim().min(1, "Add a prompt for the post.").max(4000),
+  date: isoDate,
+  tone: z.string().min(1).max(40),
+  groupId: z.string().optional(),
+  currentBody: z.string().max(8000).optional(),
 });
 
 export const patchDraftBody = z.object({
@@ -70,8 +78,20 @@ export const patchDraftBody = z.object({
   revision: z.number().int().nonnegative(),
 });
 
+export const MAX_DRAFT_IMAGE_BYTES = 24 * 1024 * 1024;
+export const DRAFT_IMAGE_CHUNK_BYTES = 750_000;
+
 export const draftImageBody = z.object({
-  image: z.string().min(32).max(8_000_000),
+  image: z.string().min(32).max(34_000_000),
+});
+
+export const draftImageUploadStartBody = z.object({
+  bytes: z.number().int().min(32).max(MAX_DRAFT_IMAGE_BYTES),
+});
+
+export const draftImageChunkBody = z.object({
+  index: z.number().int().nonnegative(),
+  data: z.string().min(1).max(1_200_000),
 });
 
 export const favoriteBody = z.object({ groupId: z.string().min(1) });

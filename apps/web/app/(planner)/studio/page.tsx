@@ -2,41 +2,33 @@ import { redirect } from "next/navigation";
 import { civilToday, themeForDate } from "@marketmap/domain";
 import { Studio } from "@/components/studio";
 import { currentActor } from "@/lib/current";
-import { latestDraft, listFollowedGroups } from "@/lib/services";
+import { listAllDrafts } from "@/lib/services";
 
 export const metadata = { title: "Post studio" };
 
-export default async function StudioPage({ searchParams }: { searchParams: Promise<{ date?: string; group?: string; plan?: string }> }) {
+export default async function StudioPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const params = await searchParams;
   const actor = await currentActor();
   if (!actor) redirect("/login");
   const zone = actor.business?.timeZone ?? "America/Chicago";
   const date = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : civilToday(zone);
   const theme = themeForDate(date);
-  const groups = listFollowedGroups(actor);
-  const initial = actor.business ? latestDraft(actor, date) : null;
+  const posts = actor.business ? listAllDrafts(actor).items : [];
   return (
     <div className="stack" style={{ gap: 18 }}>
       <header>
         <p className="eyebrow">Post studio</p>
-        <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)" }}>Write today’s post.</h1>
-        <p className="lede">Uses your business, today’s theme, the group rules, and any notes you type.</p>
+        <h1 className="display" style={{ fontSize: "clamp(40px, 6vw, 64px)" }}>Your posts.</h1>
+        <p className="lede">See every post, then create a new one for the day or days it should run.</p>
       </header>
-      {actor?.business ? (
-        <Studio
-          date={date}
-          themeName={theme.name}
-          themePrompt={theme.prompt}
-          tone={actor.business.tone}
-          groups={groups}
-          initialGroupId={params.group}
-          planItemId={params.plan}
-          initial={initial}
-          businessName={actor.business.name}
-        />
-      ) : (
-        <div className="empty"><p>Add a business profile before drafting.</p></div>
-      )}
+      <Studio
+        date={date}
+        themeName={theme.name}
+        tone={actor.business?.tone || "Friendly"}
+        initial={posts}
+        businessName={actor.business?.name || "Your business"}
+        hasBusiness={Boolean(actor.business)}
+      />
     </div>
   );
 }

@@ -1,115 +1,174 @@
 "use client";
 
-import { useState } from "react";
-import { cleanPostBody } from "@marketmap/domain";
+import { useEffect, useRef, useState } from "react";
+import { cleanPostBody, formatCivilDate } from "@marketmap/domain";
 import { CopyButton } from "./actions";
-import { FacebookPreview } from "./draft-post-modal";
+import { DraftPostButton, FacebookPreview } from "./draft-post-modal";
+import { IconClose } from "./icons";
+import { uploadDraftImageFile } from "@/lib/upload-draft-image";
 
-type GroupOption = { id: string; name: string };
-type Draft = { id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null; writer?: "agent" | "template"; imageUrl?: string | null };
+type DraftModeration = { allowed: boolean; summary: string; issues: string[]; source: "agent" | "rules" };
+type Draft = {
+  id: string;
+  title: string;
+  body: string;
+  reminders: string[];
+  revision: number;
+  groupId: string | null;
+  groupUrl: string | null;
+  groupName: string | null;
+  date: string;
+  version: number;
+  imageUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+  moderation: DraftModeration | null;
+};
+
+async function send(path: string, init?: RequestInit) {
+  const headers = new Headers(init?.headers);
+  if (init?.body && !(init.body instanceof FormData) && !headers.has("content-type")) {
+    headers.set("content-type", "application/json");
+  }
+  const response = await fetch(path, { ...init, credentials: "same-origin", headers });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error?.message || "Try again.");
+  return data;
+}
+
+function formatWhen(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function wasEdited(item: Draft) {
+  return Boolean(item.updatedAt && item.createdAt && item.updatedAt !== item.createdAt);
+}
+
+function postSnippet(body: string) {
+  return cleanPostBody(body).replace(/\s+/g, " ").trim() || "Untitled post";
+}
 
 export function Studio({
   date,
   themeName,
-  themePrompt,
   tone,
-  groups,
-  initialGroupId,
-  planItemId,
   initial,
   businessName,
+  hasBusiness,
 }: {
   date: string;
   themeName: string;
-  themePrompt: string;
   tone: string;
-  groups: GroupOption[];
-  initialGroupId?: string;
-  planItemId?: string;
-  initial: Draft | null;
+  initial: Draft[];
   businessName: string;
+  hasBusiness: boolean;
 }) {
-  const [draft, setDraft] = useState<Draft | null>(initial);
-  const [body, setBody] = useState(cleanPostBody(initial?.body ?? ""));
+  const previewDialog = useRef<HTMLDialogElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [posts, setPosts] = useState<Draft[]>(initial);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [body, setBody] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [localImage, setLocalImage] = useState<string | null>(null);
+  const [imageStamp, setImageStamp] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const active = posts.find((item) => item.id === activeId) ?? null;
+  const previewImage = localImage || (active?.imageUrl ? `${active.imageUrl}?v=${imageStamp}` : null);
 
-  async function generate(form: FormData) {
-    setPending(true);
-    setError(null);
-    setSaved(false);
-    try {
-      const response = await fetch("/api/v1/drafts/generate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          date,
-          tone: form.get("tone"),
-          talkingPoints: form.get("talkingPoints") || "",
-          groupId: form.get("groupId") || undefined,
-          planItemId,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error?.message || "The draft could not be written.");
-      setDraft(data);
-      setBody(cleanPostBody(data.body));
-      setReviewing(true);
-      setEditing(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Try again.");
-    } finally {
-      setPending(false);
+  async function load(keepId?: string | null) {
+    const result = await send("/api/v1/drafts/all");
+    const items = (result.items ?? []) as Draft[];
+    setPosts(items);
+    if (keepId) {
+      const latest = items.find((item) => item.id === keepId) ?? null;
+      setActiveId(latest?.id ?? null);
+      setBody(cleanPostBody(latest?.body ?? ""));
+      setSaved(false);
+      setLocalImage(null);
     }
+  }
+
+  useEffect(() => {
+    if (!active?.groupId || active.moderation) return;
+    void send(`/api/v1/drafts/${active.id}/moderate`, { method: "POST" })
+      .then((next) => setPosts((current) => current.map((item) => item.id === active.id ? { ...item, moderation: next.moderation ?? null } : item)))
+      .catch((err) => setError(err instanceof Error ? err.message : "The rules check could not finish."));
+  }, [active?.id, active?.groupId, active?.moderation]);
+
+  function openPost(item: Draft) {
+    setActiveId(item.id);
+    setBody(cleanPostBody(item.body));
+    setSaved(false);
+    setLocalImage(null);
+    setError(null);
   }
 
   async function save() {
-    if (!draft) return false;
+    if (!active) return;
     setPending(true);
     setError(null);
     try {
-      const response = await fetch(`/api/v1/drafts/${draft.id}`, {
+      const next = await send(`/api/v1/drafts/${active.id}`, {
         method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ body, revision: draft.revision }),
+        body: JSON.stringify({ body, revision: active.revision }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error?.message || "Save failed. Your text is still in the box.");
-      setDraft({ ...draft, body: data.body, revision: data.revision });
+      setPosts((current) => current.map((item) => item.id === active.id ? { ...item, body: next.body, revision: next.revision, updatedAt: next.updatedAt || new Date().toISOString(), moderation: next.moderation ?? item.moderation } : item));
       setSaved(true);
-      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Try again.");
-      return false;
+      setError(err instanceof Error ? err.message : "Save failed. Your text is still in the box.");
     } finally {
       setPending(false);
     }
   }
 
-  async function approve() {
-    if (!draft) return;
-    if (body !== draft.body && !(await save())) return;
-    setReviewing(false);
-    setEditing(false);
+  async function uploadImage(file: File) {
+    if (!active) return;
+    setPending(true);
+    setUploadProgress(1);
+    setError(null);
+    try {
+      const { prepared, saved: next } = await uploadDraftImageFile(active.id, file, setUploadProgress);
+      setLocalImage(URL.createObjectURL(prepared));
+      setImageStamp(Date.now());
+      setPosts((current) => current.map((item) => item.id === active.id ? { ...item, imageUrl: next.imageUrl } : item));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The image could not be saved.");
+    } finally {
+      setPending(false);
+      setUploadProgress(null);
+    }
   }
 
-  async function remove() {
-    if (!draft) return;
+  async function removeImage() {
+    if (!active) return;
+    setPending(true);
+    setError(null);
+    try {
+      await send(`/api/v1/drafts/${active.id}/image`, { method: "DELETE" });
+      setLocalImage(null);
+      setPosts((current) => current.map((item) => item.id === active.id ? { ...item, imageUrl: null } : item));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The image could not be removed.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function removePost() {
+    if (!active) return;
     if (!window.confirm("Remove this post?")) return;
     setPending(true);
     setError(null);
     try {
-      const response = await fetch(`/api/v1/drafts/${draft.id}`, { method: "DELETE" });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error?.message || "The post could not be removed.");
-      setDraft(null);
+      await send(`/api/v1/drafts/${active.id}`, { method: "DELETE" });
+      setActiveId(null);
       setBody("");
-      setReviewing(false);
-      setEditing(false);
-      setSaved(false);
+      setLocalImage(null);
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "The post could not be removed.");
     } finally {
@@ -117,75 +176,111 @@ export function Studio({
     }
   }
 
+  if (!hasBusiness) {
+    return <div className="empty"><p>Add a business profile before drafting.</p></div>;
+  }
+
   return (
-    <div className="studio">
-      <form
-        className="card stack studio-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void generate(new FormData(event.currentTarget));
-        }}
-      >
-        <div className="studio-intro">
-          <p className="eyebrow">{themeName}</p>
-          <h2>Write the post</h2>
-          <p className="muted">{themePrompt}</p>
-        </div>
-        <label className="field">
-          <span>Group</span>
-          <select name="groupId" defaultValue={groups.some((group) => group.id === initialGroupId) ? initialGroupId : ""}>
-            <option value="">No group yet</option>
-            {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-          </select>
-          <p className="meta">{groups.length === 0 ? "Join a group and it will show here." : "The draft can follow that group’s rules."}</p>
-        </label>
-        <label className="field">
-          <span>Tone</span>
-          <select name="tone" defaultValue={tone}>
-            {["Friendly", "Professional", "Warm", "Direct"].map((item) => <option key={item}>{item}</option>)}
-          </select>
-        </label>
-        <label className="field">
-          <span>Talking points</span>
-          <textarea name="talkingPoints" placeholder="A detail you want included." />
-          <p className="meta">Optional. Leave this blank and no testimonial or offer will be invented.</p>
-        </label>
-        <button className="btn primary" disabled={pending}>{pending ? "Creating the post…" : "Create post"}</button>
-        {error ? <p className="error" role="alert">{error}</p> : null}
-      </form>
-      <section className="card stack studio-draft">
-        <p className="eyebrow">{reviewing ? "Review post" : "Draft"}</p>
-        {draft && reviewing ? (
-          <>
-            <p>Approve this post, edit it, or remove it.</p>
-            <FacebookPreview businessName={businessName} groupName={draft.groupName ?? null} body={body} imageSrc={draft.imageUrl ?? null} />
-            {editing ? <textarea value={body} onChange={(event) => { setBody(event.target.value); setSaved(false); }} aria-label="Draft text" /> : null}
-            <div className="btn-row">
-              <button className="btn primary" type="button" disabled={pending} onClick={() => void approve()}>Approve</button>
-              <button className="btn ghost" type="button" disabled={pending} onClick={() => setEditing(true)}>Edit</button>
-              <button className="btn danger" type="button" disabled={pending} onClick={() => void remove()}>Remove</button>
+    <div className="studio-library">
+      <div className="studio-library-bar">
+        <DraftPostButton
+          date={date}
+          themeName={themeName}
+          tone={tone}
+          businessName={businessName}
+          hasBusiness={hasBusiness}
+          chooseDays
+          buttonLabel="Create new"
+          onChanged={() => { void load(activeId).catch(() => undefined); }}
+        />
+      </div>
+      {active ? (
+        <section className="card stack studio-draft">
+          <button type="button" className="btn quiet" onClick={() => { setActiveId(null); setLocalImage(null); void load(); }}>Back to posts</button>
+          <p className="eyebrow">{formatCivilDate(active.date)}</p>
+          <h2>{postSnippet(active.body)}</h2>
+          <p className="meta">{active.groupName || "No group"} · Created {formatWhen(active.createdAt)}{wasEdited(active) ? ` · Edited ${formatWhen(active.updatedAt)}` : ""}</p>
+          <div className="draft-image-card">
+            {previewImage ? <img className="draft-image-thumb" src={previewImage} alt="Post image" /> : <span className="draft-image-empty" aria-hidden="true" />}
+            <div className="draft-image-copy">
+              <strong>{previewImage ? "Post image" : "No image yet"}</strong>
+              <div className="draft-image-actions">
+                <label className="draft-image-action">
+                  {previewImage ? "Replace" : "Upload"}
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept="image/*"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      if (file) void uploadImage(file);
+                    }}
+                  />
+                </label>
+                {previewImage ? <button type="button" className="draft-image-remove" disabled={pending} onClick={() => void removeImage()}>Remove</button> : null}
+              </div>
+              {uploadProgress != null ? (
+                <>
+                  <div className="draft-image-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress} aria-label="Image upload progress">
+                    <span style={{ width: `${uploadProgress}%` }} />
+                  </div>
+                  <p className="draft-image-progress-label">Uploading {uploadProgress}%</p>
+                </>
+              ) : null}
             </div>
-          </>
-        ) : draft ? (
-          <>
-            <h2>{draft.title}</h2>
-            {draft.groupName ? <p className="meta">{draft.groupName}</p> : null}
-            {draft.writer === "agent" ? <p className="meta">Written by the agent.</p> : null}
-            <textarea value={body} onChange={(event) => { setBody(event.target.value); setSaved(false); }} aria-label="Draft text" />
-            <div className="btn-row">
-              <button className="btn primary" type="button" disabled={pending} onClick={() => void save()}>{saved ? "Saved" : "Save edits"}</button>
-              <CopyButton text={body} />
-              {draft.groupUrl ? <a className="btn ghost" href={draft.groupUrl} target="_blank" rel="noreferrer">Open group</a> : null}
-              <button className="btn danger" type="button" disabled={pending} onClick={() => void remove()}>Remove post</button>
-            </div>
-          </>
-        ) : (
-          <div className="empty">
-            <h2>Nothing drafted yet</h2>
-            <p className="muted">Write a post when you are ready. If it fails, what you typed stays in the form.</p>
           </div>
-        )}
-      </section>
+          <FacebookPreview businessName={businessName} groupName={active.groupName} body={body} imageSrc={previewImage} editable onChangeBody={(value) => { setBody(value); setSaved(false); }} />
+          {active.moderation ? (
+            <div className={active.moderation.allowed ? "draft-moderation pass" : "draft-moderation fail"} role="status">
+              <strong>{active.moderation.allowed ? "Rules check passed" : "Rules check found issues"}</strong>
+              <p>{active.moderation.summary}</p>
+              {active.moderation.issues.length ? <ul>{active.moderation.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul> : null}
+            </div>
+          ) : active.groupId ? <p className="meta">Checking this post against the group rules…</p> : null}
+          <div className="btn-row">
+            <button type="button" className="btn primary" onClick={() => previewDialog.current?.showModal()}>Preview post</button>
+            <button type="button" className="btn ghost" disabled={pending} onClick={() => void save()}>{saved ? "Saved" : "Save edits"}</button>
+            <CopyButton text={body} />
+            <a className="btn ghost" href={active.groupUrl || "https://www.facebook.com/"} target="_blank" rel="noreferrer">Open Facebook</a>
+            <button type="button" className="btn danger" disabled={pending} onClick={() => void removePost()}>Remove post</button>
+          </div>
+        </section>
+      ) : posts.length ? (
+        <div className="draft-post-list">
+          {posts.map((item) => (
+            <button key={item.id} type="button" className="draft-post-row" onClick={() => openPost(item)}>
+              {item.imageUrl ? (
+                <img className="draft-post-avatar" src={item.imageUrl} alt="" />
+              ) : (
+                <span className="draft-post-avatar empty" aria-hidden="true" />
+              )}
+              <span className="draft-post-copy">
+                <strong>{postSnippet(item.body)}</strong>
+                <span>{formatCivilDate(item.date)} · {item.groupName || "No group"}</span>
+                <span className="draft-post-times">Created {formatWhen(item.createdAt)}{wasEdited(item) ? ` · Edited ${formatWhen(item.updatedAt)}` : ""}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="empty">
+          <h2>No posts yet</h2>
+          <p className="muted">Create a post, pick the days it should run, then review it here.</p>
+        </div>
+      )}
+      {error ? <p className="error" role="alert">{error}</p> : null}
+      <dialog className="fb-preview-screen" ref={previewDialog} aria-labelledby="studio-preview-title">
+        <div className="fb-preview-stage">
+          <header className="fb-preview-bar">
+            <p id="studio-preview-title">Facebook</p>
+            <button type="button" className="icon-btn" aria-label="Close preview" onClick={() => previewDialog.current?.close()}>
+              <IconClose />
+            </button>
+          </header>
+          <FacebookPreview businessName={businessName} groupName={active?.groupName ?? null} body={body} imageSrc={previewImage} />
+        </div>
+      </dialog>
     </div>
   );
 }

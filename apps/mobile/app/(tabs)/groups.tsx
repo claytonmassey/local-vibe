@@ -11,6 +11,7 @@ import { AddGroupModal } from "@/components/add-group";
 import { DraftPostModal, PostsModal } from "@/components/draft-post-modal";
 import { GroupThumb } from "@/components/group-thumb";
 import { emptyGroupSearch, groupSearchActive, GroupsSearchModal, type GroupSearchFilters } from "@/components/groups-search";
+import { KeyboardAvoid, KeyboardScrollView } from "@/components/keyboard";
 import { colors, page, Screen, Status, Tap } from "@/components/ui";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -94,22 +95,23 @@ export default function GroupsScreen() {
   return (
     <Screen>
       <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
-        <ScrollView keyboardShouldPersistTaps="handled" stickyHeaderIndices={[2]} contentContainerStyle={page}>
-          <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={{ fontSize: 34, lineHeight: 38, color: colors.ink, fontWeight: "700" }}>Groups</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        <KeyboardAvoid>
+        <KeyboardScrollView stickyHeaderIndices={[2]} contentContainerStyle={page}>
+          <View style={{ gap: 8 }}>
+            <Text numberOfLines={1} style={{ fontSize: 34, lineHeight: 38, color: colors.ink, fontWeight: "700" }}>Groups</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 4 }}>
                 <Ionicons name="location-outline" size={16} color={colors.muted} />
-                <Text style={{ color: colors.muted, fontWeight: "650" }}>{place}</Text>
+                <Text style={{ color: colors.muted, fontWeight: "650", flex: 1 }}>{place}</Text>
               </View>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Tap accessibilityRole="button" accessibilityLabel="Post" onPress={() => setPostsOpen(true)} style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line }}>
-                <Text style={{ color: colors.ink, fontWeight: "700" }}>Post</Text>
-              </Tap>
-              <Tap accessibilityRole="button" accessibilityLabel="Add group" onPress={() => setAddOpen(true)} style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: colors.forest }}>
-                <Text style={{ color: "#ffffff", fontWeight: "700" }}>+ Add group</Text>
-              </Tap>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Tap accessibilityRole="button" accessibilityLabel="Post" onPress={() => setPostsOpen(true)} style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line }}>
+                  <Text style={{ color: colors.ink, fontWeight: "700" }}>Post</Text>
+                </Tap>
+                <Tap accessibilityRole="button" accessibilityLabel="Add group" onPress={() => setAddOpen(true)} style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: colors.forest }}>
+                  <Text style={{ color: "#ffffff", fontWeight: "700" }}>+ Add group</Text>
+                </Tap>
+              </View>
             </View>
           </View>
 
@@ -176,9 +178,9 @@ export default function GroupsScreen() {
                   {dayName ? ` on ${dayName}` : searching ? " matching this search" : ""}
                   {added.length ? ` · ${added.length} waiting for review` : ""}
                 </Text>
-                <Tap accessibilityRole="button" accessibilityLabel="Draft a post" onPress={() => setDraftOpen(true)} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 999, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line }}>
-                  <Ionicons name="create-outline" size={16} color={colors.ink} />
-                  <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>Draft a post</Text>
+                <Tap accessibilityRole="button" accessibilityLabel="Draft a post" onPress={() => setDraftOpen(true)} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 999, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.blue, borderWidth: 1, borderColor: colors.blue }}>
+                  <Ionicons name="create-outline" size={16} color="#ffffff" />
+                  <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: 13 }}>Draft a post</Text>
                 </Tap>
               </View>
               {rows.length === 0 ? <Text>No groups match. Try another name, town, or filter.</Text> : null}
@@ -199,7 +201,8 @@ export default function GroupsScreen() {
               ))}
             </>
           ) : null}
-        </ScrollView>
+        </KeyboardScrollView>
+        </KeyboardAvoid>
         <AddGroupModal visible={addOpen} onClose={() => setAddOpen(false)} onAdded={() => load()} />
         <DraftPostModal visible={draftOpen} date={draftDate} onClose={() => setDraftOpen(false)} />
         <PostsModal visible={postsOpen} date={draftDate} onClose={() => setPostsOpen(false)} />

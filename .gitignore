@@ -10,6 +10,7 @@ coverage
 !.env.example
 apps/web/data/runtime-store.json
 apps/web/data/group-covers/
+apps/web/data/draft-image-uploads/
 .vercel
 playwright-report
 test-results

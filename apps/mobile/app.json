@@ -55,6 +55,7 @@
         }
       ],
       "expo-updates",
+      "expo-document-picker",
       [
         "expo-image-picker",
         {

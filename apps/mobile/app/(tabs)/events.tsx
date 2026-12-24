@@ -2,6 +2,7 @@ import { useState } from "react";
 import { LOCAL_EVENTS, type LocalEvent } from "@marketmap/domain";
 import { Modal, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardAvoid } from "@/components/keyboard";
 import { Appear, Button, colors, Field, PageScroll, Screen, Segmented, serif, Title } from "@/components/ui";
 
 export default function EventsScreen() {
@@ -50,6 +51,7 @@ export default function EventsScreen() {
           })}
           <Button label="Submit a local event" onPress={() => setOpen(true)} />
           <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+            <KeyboardAvoid>
             <Pressable onPress={() => setOpen(false)} style={{ flex: 1, backgroundColor: "rgba(27,42,34,0.45)", justifyContent: "center", padding: 22 }}>
               <Pressable onPress={() => undefined}>
               <Appear style={{ backgroundColor: colors.paper, borderRadius: 24, padding: 18, gap: 14 }}>
@@ -73,6 +75,7 @@ export default function EventsScreen() {
               </Appear>
               </Pressable>
             </Pressable>
+            </KeyboardAvoid>
           </Modal>
         </PageScroll>
       </SafeAreaView>

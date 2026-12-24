@@ -3,6 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { KeyboardDoneBar } from "@/components/keyboard";
 import { colors } from "@/components/ui";
 import { syncReminders } from "@/lib/reminders";
 import { SessionProvider, useSession } from "@/lib/session";
@@ -35,6 +36,7 @@ export default function RootLayout() {
         <OtaSync />
         <StatusBar style="dark" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.cream }, animation: "simple_push", animationDuration: 320 }} />
+        <KeyboardDoneBar />
       </SessionProvider>
     </SafeAreaProvider>
   );

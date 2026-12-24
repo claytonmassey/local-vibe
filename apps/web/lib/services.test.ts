@@ -7,7 +7,7 @@ import type { GroupListing } from "@marketmap/domain";
 import { isoDate } from "@marketmap/contracts";
 import {
   commitImport, createPlanItem, getGroup, getHome, getOpportunities, getPlan, importGroupCsv, previewGroup,
-  getPublisherGroup, listBusinesses, listFollowedGroups, listGroups, patchPlanItem, postingReminders, recommendedGroups, resolveCorrection,
+  generateDraft, getPublisherGroup, listAllDrafts, listBusinesses, listDraftsForDate, listFollowedGroups, listGroups, patchPlanItem, postingReminders, recommendedGroups, resolveCorrection,
   savePublisherGroup, setFavorite, submitCorrection, type Actor,
 } from "./services";
 import { parseGroupWorkbook } from "./workbook-import";
@@ -436,5 +436,73 @@ describe("publisher evidence and correction history", () => {
     expect(saved.cities).toEqual(["Oceanside", "Carlsbad"]);
     expect(saved.locationLabel).toBe("Oceanside · Carlsbad");
     expect(listGroups(publisher, { q: "Carlsbad", scope: "all" }).items.some((item) => item.id === created.id)).toBe(true);
+  });
+
+  it("lists a day's posts even when the saved business id differs from the signed-in business", () => {
+    const business = buyer.business!;
+    updateStore((store) => {
+      store.businesses.push({ ...business, id: "biz_account_copy" });
+      store.drafts.push({
+        id: "drf_owner_copy",
+        businessId: business.id,
+        planItemId: null,
+        groupId: null,
+        date: "2026-12-02",
+        title: "Owner copy",
+        body: "A saved post",
+        reminders: [],
+        revision: 1,
+        createdAt: "2026-12-02T18:00:00.000Z",
+      });
+    });
+    const listed = listDraftsForDate({ ...buyer, business: { ...business, id: "biz_account_copy" } }, "2026-12-02");
+    expect(listed.items.map((item) => item.id)).toContain("drf_owner_copy");
+  });
+
+  it("lists a day's posts even when the saved group is missing windows", () => {
+    const business = buyer.business!;
+    const group = readStore().groups[0];
+    updateStore((store) => {
+      const saved = store.groups.find((item) => item.id === group.id);
+      if (saved) saved.windows = undefined as unknown as typeof saved.windows;
+      store.drafts.push({
+        id: "drf_missing_windows",
+        businessId: business.id,
+        planItemId: null,
+        groupId: group.id,
+        date: "2026-12-02",
+        title: "Windowless group",
+        body: "A saved post",
+        reminders: [],
+        revision: 1,
+        createdAt: "2026-12-02T18:00:00.000Z",
+      });
+    });
+    const listed = listDraftsForDate(buyer, "2026-12-02");
+    expect(listed.items.map((item) => item.id)).toContain("drf_missing_windows");
+    expect(listed.items.find((item) => item.id === "drf_missing_windows")?.body).toBe("A saved post");
+  });
+
+  it("creates a dated post that the day list can return", async () => {
+    const created = await generateDraft(buyer, { date: "2026-12-02", talkingPoints: "", tone: "Friendly" });
+    const listed = listDraftsForDate(buyer, "2026-12-02");
+    expect(listed.items.map((item) => item.id)).toContain(created.id);
+    expect(listed.items.find((item) => item.id === created.id)?.body).toBe(created.body);
+  });
+
+  it("saves the owner's typed post instead of rewriting it", async () => {
+    const created = await generateDraft(buyer, { date: "2026-12-02", talkingPoints: "This is a new post", tone: "Friendly" });
+    expect(created.body).toBe("This is a new post");
+    const listed = listDraftsForDate(buyer, "2026-12-02");
+    expect(listed.items.find((item) => item.id === created.id)?.body).toBe("This is a new post");
+  });
+
+  it("lists posts from every day for the studio", async () => {
+    const first = await generateDraft(buyer, { date: "2026-12-02", talkingPoints: "Wednesday post", tone: "Friendly" });
+    const second = await generateDraft(buyer, { date: "2026-12-03", talkingPoints: "Thursday post", tone: "Friendly" });
+    const listed = listAllDrafts(buyer);
+    expect(listed.items.map((item) => item.id)).toEqual(expect.arrayContaining([first.id, second.id]));
+    expect(listed.items.find((item) => item.id === first.id)?.date).toBe("2026-12-02");
+    expect(listed.items.find((item) => item.id === second.id)?.date).toBe("2026-12-03");
   });
 });

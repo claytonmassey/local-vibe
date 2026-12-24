@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { townsWithinRadius } from "@marketmap/domain";
 import { api } from "@/lib/api";
+import { KeyboardAvoid, KeyboardScrollView } from "@/components/keyboard";
 import { TownSearch } from "@/components/town-search";
 import { Button, colors, Field, serif } from "@/components/ui";
 
@@ -179,7 +180,8 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
             <Ionicons name="close" size={22} color={colors.ink} />
           </Pressable>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}>
+        <KeyboardAvoid>
+        <KeyboardScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}>
           {path === "choose" ? <Text style={{ color: colors.muted, lineHeight: 22 }}>Upload a CSV, or add one group step by step. New groups stay not verified until the rules are checked.</Text> : null}
 
           {path === "choose" ? (
@@ -411,7 +413,8 @@ export function AddGroupModal({ visible, onClose, onAdded }: Props) {
               </View>
             </View>
           ) : null}
-        </ScrollView>
+        </KeyboardScrollView>
+        </KeyboardAvoid>
       </SafeAreaView>
       </SafeAreaProvider>
     </Modal>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardAvoid, KeyboardScrollView } from "@/components/keyboard";
 import { TownSearch } from "@/components/town-search";
 import { Button, colors, Field } from "@/components/ui";
 
@@ -88,7 +89,8 @@ export function GroupsSearchModal({
             <Ionicons name="close" size={22} color={colors.ink} />
           </Pressable>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 22, paddingBottom: 28 }}>
+        <KeyboardAvoid>
+        <KeyboardScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 22, paddingBottom: 28 }}>
           <Field
             label="Keyword"
             value={draft.q}
@@ -160,12 +162,13 @@ export function GroupsSearchModal({
             selected={draft.chip === "favorites" ? "Only groups I joined" : "All groups"}
             onSelect={(label) => setDraft((current) => ({ ...current, chip: label === "Only groups I joined" ? "favorites" : "" }))}
           />
-        </ScrollView>
+        </KeyboardScrollView>
         <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, gap: 10, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.cream }}>
           <Text style={{ color: colors.muted }}>{activeCount ? `${activeCount} ${activeCount === 1 ? "filter" : "filters"} selected` : "No filters selected"}</Text>
           <Button label="Show groups" onPress={() => onApply({ ...draft, q: draft.q.trim() })} />
           <Button label="Clear search" kind="ghost" onPress={() => onApply(emptyGroupSearch)} />
         </View>
+        </KeyboardAvoid>
       </SafeAreaView>
     </Modal>
   );

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { PlanButtons } from "@/components/actions";
 import { DayArt } from "@/components/day-art";
 import { AppIcon } from "@/components/app-icon";
-import { IconChevron } from "@/components/icons";
+import { IconCalendar, IconChevron, IconPlus, IconSearch } from "@/components/icons";
 import { Pill } from "@/components/ui";
 import { currentActor } from "@/lib/current";
 import { getHome } from "@/lib/services";
@@ -33,10 +33,6 @@ export default async function HomePage() {
   const day = Number(home.today.slice(8));
   const month = MONTHS[Number(home.today.slice(5, 7)) - 1];
   const tasksToday = home.plan.filter((item) => item.status !== "done").length;
-  const businessLine = home.businessName
-    ? `${home.businessName}${home.businessCategory ? ` · ${home.businessCategory}` : ""}${home.businessTown ? ` · ${home.businessTown}` : ""}`
-    : "Your business marketing hub";
-
   return (
     <div className="hub hub-home">
       <header className="hub-hello">
@@ -45,7 +41,6 @@ export default async function HomePage() {
             {home.greeting}, {home.displayName}
             <AppIcon name="sunny-outline" size={28} />
           </h1>
-          <p>{businessLine}</p>
         </div>
         <Link className="btn primary" href="/studio">+ New post</Link>
       </header>
@@ -102,7 +97,7 @@ export default async function HomePage() {
       <section>
         <div className="section-head week-head">
           <h2 className="week-title">This week <span>{weekRange(home.week)}</span></h2>
-          <Link className="section-link" href="/calendar">Open planner</Link>
+          <Link className="icon-btn blue" href="/calendar" aria-label="Open planner"><IconCalendar /></Link>
         </div>
         <div className="week-row">
           {home.week.map((dayItem) => (
@@ -127,7 +122,7 @@ export default async function HomePage() {
         <section className="hub-panel stack">
           <div className="section-head">
             <h2 className="week-title">Groups you follow</h2>
-            <Link className="section-link" href="/groups">Find groups</Link>
+            <Link className="icon-btn blue" href="/groups" aria-label="Find groups"><IconSearch /></Link>
           </div>
           {home.followed.length === 0 ? (
             <p className="meta">Join a group and it will show here. Recommendations use your town and business type.</p>
@@ -151,7 +146,7 @@ export default async function HomePage() {
         <section className="hub-panel stack">
           <div className="section-head">
             <h2 className="week-title">Today’s tasks</h2>
-            <Link className="section-link" href={`/today?date=${home.today}`}>+ Add task</Link>
+            <Link className="icon-btn blue" href={`/today?date=${home.today}`} aria-label="Add task"><IconPlus /></Link>
           </div>
           {home.plan.length === 0 ? (
             <div className="task-empty">

@@ -14,6 +14,20 @@ const SYSTEM = [
   'Reply with JSON only: {"title":"short label","body":"the post"}',
 ].join(" ");
 
+const ASSIST_SYSTEM = [
+  "You write Facebook group posts for one local business.",
+  "Follow the owner's prompt and write the post they asked for.",
+  "Use the business facts in the user message. If a current post is included, revise it to match the prompt.",
+  "Do not add prices, discounts, testimonials, results, awards, years in business, or customer names unless the owner wrote them in the prompt or current post.",
+  "If a fact is missing, leave it out.",
+  "Write in the requested tone, as a post the owner can paste into the group.",
+  "Keep it between 70 and 150 words, in short paragraphs.",
+  "No hashtags, markdown, or emoji unless the owner wrote them.",
+  "Do not mention Posternia or that you are an AI.",
+  "Follow the group conditions. If they forbid links, do not include a link.",
+  'Reply with JSON only: {"title":"short label","body":"the post"}',
+].join(" ");
+
 export async function writePost(input: DraftInput, fallback: DraftOutput): Promise<WrittenDraft> {
   const key = process.env.OPENAI_API_KEY?.trim();
   if (!key) {
@@ -47,6 +61,51 @@ export async function writePost(input: DraftInput, fallback: DraftOutput): Promi
       ...fallback,
       writer: "template",
       reminders: [...fallback.reminders, "The agent could not be reached, so this draft was assembled from your facts."],
+    };
+  }
+}
+
+export async function assistPost(input: DraftInput, prompt: string, currentBody?: string): Promise<WrittenDraft> {
+  const fallback: DraftOutput = {
+    title: `${input.themeName} · ${input.businessName}`,
+    body: "",
+    reminders: [],
+  };
+  const key = process.env.OPENAI_API_KEY?.trim();
+  if (!key) {
+    return {
+      ...fallback,
+      writer: "template",
+      reminders: ["The post writer is not connected yet. Add an OpenAI key, then try again."],
+    };
+  }
+  try {
+    const text = await askModel(key, ASSIST_SYSTEM, [
+      factSheet({ ...input, talkingPoints: prompt }),
+      `Owner prompt: ${prompt.trim()}`,
+      currentBody?.trim() ? `Current post:\n${currentBody.trim()}` : "",
+    ].filter(Boolean).join("\n"));
+    const parsed = parsePost(text);
+    const claims = unsupportedClaims(parsed.body, `${allowedFacts(input)}\n${prompt}\n${currentBody ?? ""}`);
+    if (!parsed.body.trim() || claims.length > 0) {
+      return {
+        ...fallback,
+        writer: "template",
+        reminders: ["The post writer added a claim that was not in your prompt or business facts, so that post was discarded. Try a more specific prompt."],
+      };
+    }
+    return {
+      title: parsed.title || fallback.title,
+      body: parsed.body.trim(),
+      reminders: ["The post writer wrote this from your prompt. Read it before you post."],
+      writer: "agent",
+    };
+  } catch (error) {
+    if (error instanceof AgentAuthError) throw error;
+    return {
+      ...fallback,
+      writer: "template",
+      reminders: ["The post writer could not be reached. Try again."],
     };
   }
 }

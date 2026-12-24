@@ -1,4 +1,4 @@
-import { actorFromToken } from "@/lib/services";
+import { actorFromToken, actorOwnsDraft } from "@/lib/services";
 import { readDraftImage } from "@/lib/draft-images";
 import { hydrateStore, readStore } from "@/lib/store";
 import { cookies } from "next/headers";
@@ -23,7 +23,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
   const actor = await actorFromToken(bearer || jar.get("mm_session")?.value || null);
   if (!actor?.business) return new Response(null, { status: 401 });
   await hydrateStore();
-  const draft = readStore().drafts.find((item) => item.id === id && item.businessId === actor.business!.id);
+  const draft = readStore().drafts.find((item) => item.id === id && actorOwnsDraft(actor, item));
   if (!draft?.imageFile) return new Response(null, { status: 404 });
   const saved = await readDraftImage(id, draft.imageFile);
   if (!saved) return new Response(null, { status: 404 });

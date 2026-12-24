@@ -34,30 +34,22 @@ export default function HomeScreen() {
           {(!home && !error) || error ? <Status loading={!home && !error} error={error} onRetry={load} skeleton="home" /> : null}
           {home && openTasks ? (
             <>
-              <View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>{home.greeting}, {home.displayName}</Text>
-                  <Ionicons name="sunny-outline" size={26} color={colors.ink} />
-                </View>
-                <Text style={{ color: colors.muted, marginTop: 4 }}>{home.businessName ? [home.businessName, home.businessCategory, home.businessTown].filter(Boolean).join(" · ") : "Your marketing hub"}</Text>
-              </View>
-
-              <View style={{ backgroundColor: colors.paper, borderRadius: 22, borderWidth: 1, borderColor: colors.line, overflow: "hidden", flexDirection: "row", minHeight: 210 }}>
-                <View style={{ flex: 1.2, minWidth: 176, padding: 16, gap: 8, justifyContent: "center" }}>
-                  <Text style={{ color: colors.olive, letterSpacing: 0.6, fontSize: 11, fontWeight: "700" }}>TODAY’S IDEA · {prettyDate(home.today).toUpperCase()}</Text>
-                  <Text style={{ fontFamily: serif, fontSize: 26, lineHeight: 30, color: colors.ink }}>{home.theme.name}</Text>
-                  <Text style={{ color: colors.muted, lineHeight: 20 }}>{home.theme.prompt}</Text>
-                  <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
-                    <Tap onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(home.theme.weekday), draft: "1" } })} style={{ backgroundColor: colors.forest, borderRadius: 999, paddingHorizontal: 10, minHeight: 36, justifyContent: "center" }}>
-                      <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: 13 }}>Draft a post</Text>
-                    </Tap>
-                    <Tap onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(home.theme.weekday) } })} style={{ backgroundColor: colors.paper, borderRadius: 999, paddingHorizontal: 10, minHeight: 36, justifyContent: "center", borderWidth: 1, borderColor: colors.line }}>
-                      <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>New idea</Text>
-                    </Tap>
+              <View style={{ backgroundColor: colors.paper, borderRadius: 22, borderWidth: 1, borderColor: colors.line, overflow: "hidden", padding: 16, gap: 8 }}>
+                <Text numberOfLines={1} style={{ color: colors.olive, letterSpacing: 0.4, fontSize: 11, fontWeight: "700" }}>TODAY’S IDEA · {prettyDate(home.today).toUpperCase()}</Text>
+                <Text numberOfLines={1} style={{ fontFamily: serif, fontSize: 26, lineHeight: 30, color: colors.ink }}>{home.theme.name}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                  <Text style={{ flex: 1, color: colors.muted, lineHeight: 20 }}>{home.theme.prompt}</Text>
+                  <View style={{ width: 108, height: 108 }}>
+                    <DayArt weekday={home.theme.weekday} size={108} fill />
                   </View>
                 </View>
-                <View style={{ flex: 0.9, minWidth: 132, maxWidth: 168 }}>
-                  <DayArt weekday={home.theme.weekday} size={132} fill />
+                <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+                  <Tap onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(home.theme.weekday), draft: "1" } })} style={{ backgroundColor: colors.forest, borderRadius: 999, paddingHorizontal: 12, minHeight: 36, justifyContent: "center" }}>
+                    <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: 13 }}>Draft a post</Text>
+                  </Tap>
+                  <Tap onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(home.theme.weekday) } })} style={{ backgroundColor: colors.paper, borderRadius: 999, paddingHorizontal: 12, minHeight: 36, justifyContent: "center", borderWidth: 1, borderColor: colors.line }}>
+                    <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>New idea</Text>
+                  </Tap>
                 </View>
               </View>
 
@@ -70,8 +62,14 @@ export default function HomeScreen() {
               <View style={{ gap: 10 }}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
                   <Text style={{ fontFamily: serif, fontSize: 24, color: colors.ink }}>This week</Text>
-                  <Pressable onPress={() => router.push("/(tabs)/calendar")} hitSlop={8}>
-                    <Text style={{ color: colors.forest, fontWeight: "700" }}>Open planner</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Open planner"
+                    onPress={() => router.push("/(tabs)/calendar")}
+                    hitSlop={8}
+                    style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.blue }}
+                  >
+                    <Ionicons name="calendar-outline" size={20} color="#ffffff" />
                   </Pressable>
                 </View>
                 <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
@@ -93,8 +91,14 @@ export default function HomeScreen() {
               <View style={{ gap: 10 }}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
                   <Text style={{ flex: 1, fontFamily: serif, fontSize: 24, color: colors.ink }} numberOfLines={1}>Groups you follow</Text>
-                  <Pressable onPress={() => router.push("/(tabs)/groups")} hitSlop={8}>
-                    <Text style={{ color: colors.forest, fontWeight: "700" }}>Find groups</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Find groups"
+                    onPress={() => router.push("/(tabs)/groups")}
+                    hitSlop={8}
+                    style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.blue }}
+                  >
+                    <Ionicons name="search-outline" size={20} color="#ffffff" />
                   </Pressable>
                 </View>
                 {followed.length === 0 ? (
@@ -138,8 +142,14 @@ export default function HomeScreen() {
               <View style={{ gap: 10 }}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
                   <Text style={{ flex: 1, fontFamily: serif, fontSize: 24, color: colors.ink }} numberOfLines={1}>Today’s tasks</Text>
-                  <Pressable onPress={openTasks} hitSlop={8}>
-                    <Text style={{ color: colors.forest, fontWeight: "700" }}>+ Add task</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add task"
+                    onPress={openTasks}
+                    hitSlop={8}
+                    style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.blue }}
+                  >
+                    <Ionicons name="add" size={22} color="#ffffff" />
                   </Pressable>
                 </View>
                 {home.plan.length === 0 ? (
@@ -175,9 +185,9 @@ export default function HomeScreen() {
 
 function Stat({ value, label, onPress }: { value: number; label: string; onPress: () => void }) {
   return (
-    <Tap grow onPress={onPress} style={{ backgroundColor: colors.paper, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 12, minHeight: 68, borderWidth: 1, borderColor: colors.line, justifyContent: "center" }}>
-      <Text style={{ fontSize: 22, fontWeight: "700", color: colors.ink }}>{value}</Text>
-      <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700", marginTop: 4 }}>{label}</Text>
+    <Tap grow onPress={onPress} style={{ backgroundColor: colors.paper, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10, minHeight: 44, borderWidth: 1, borderColor: colors.line, flexDirection: "row", alignItems: "baseline", justifyContent: "center", gap: 6 }}>
+      <Text style={{ fontSize: 20, fontWeight: "700", color: colors.ink }}>{value}</Text>
+      <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "700" }}>{label}</Text>
     </Tap>
   );
 }

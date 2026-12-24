@@ -2,120 +2,193 @@ import { useCallback, useRef, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
-import { civilToday, cleanPostBody, themeForDate } from "@marketmap/domain";
-import { Alert, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { civilToday, cleanPostBody, formatCivilDate } from "@marketmap/domain";
+import { Alert, Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { api } from "@/lib/api";
-import { Button, Card, Chip, colors, Field, PageScroll, Screen, SkeletonScreen, Title } from "@/components/ui";
+import { Button, colors, PageScroll, Screen, SkeletonScreen, Title } from "@/components/ui";
 import { useSession } from "@/lib/session";
-import { FacebookPreview } from "@/components/draft-post-modal";
+import { DraftPostModal, FacebookPreview, ImageUploadProgress, loadRemoteImage, pickLibraryImage, uploadPickedImage } from "@/components/draft-post-modal";
 
-type Draft = { id: string; title: string; body: string; reminders: string[]; revision: number; groupUrl: string | null; groupName?: string | null };
+type Draft = {
+  id: string;
+  title: string;
+  body: string;
+  reminders: string[];
+  revision: number;
+  groupId: string | null;
+  groupUrl: string | null;
+  groupName: string | null;
+  date: string;
+  version: number;
+  imageUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+  moderation: { allowed: boolean; summary: string; issues: string[]; source: "agent" | "rules" } | null;
+};
 
-const tones = ["Friendly", "Professional", "Warm", "Direct"];
+function formatWhen(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function wasEdited(item: Draft) {
+  return Boolean(item.updatedAt && item.createdAt && item.updatedAt !== item.createdAt);
+}
+
+function postSnippet(body: string) {
+  return cleanPostBody(body).replace(/\s+/g, " ").trim() || "Untitled post";
+}
 
 export default function StudioScreen() {
   const { me } = useSession();
   const params = useLocalSearchParams<{ date?: string }>();
   const zone = me?.business?.timeZone || "America/Chicago";
   const date = typeof params.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : civilToday(zone);
-  const theme = themeForDate(date);
-  const [groups, setGroups] = useState<Array<{ id: string; name: string }>>([]);
-  const [groupId, setGroupId] = useState("");
-  const [tone, setTone] = useState(me?.business?.tone || "Friendly");
-  const [points, setPoints] = useState("");
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [posts, setPosts] = useState<Draft[]>([]);
+  const [listImages, setListImages] = useState<Record<string, string>>({});
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
   const [ready, setReady] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [localImage, setLocalImage] = useState<string | null>(null);
+  const [remoteImage, setRemoteImage] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const loadId = useRef(0);
+  const active = posts.find((item) => item.id === activeId) ?? null;
+  const previewImage = localImage || remoteImage;
 
-  const load = useCallback(() => {
+  const load = useCallback((keepId?: string | null) => {
     const id = ++loadId.current;
-    let left = 2;
-    const finish = () => {
-      left -= 1;
-      if (left === 0 && id === loadId.current) setReady(true);
-    };
-    api.home(date).then((home) => setGroups(home.followed.map((group) => ({ id: group.id, name: group.name })))).catch(() => setGroups([])).finally(finish);
-    api.latestDraft(date).then((found) => {
-      if (!found) return;
-      setDraft(found);
-      setBody(cleanPostBody(found.body));
-    }).catch(() => undefined).finally(finish);
-  }, [date]);
+    if (!me?.business) {
+      setPosts([]);
+      setReady(true);
+      return Promise.resolve();
+    }
+    return api.drafts().then(async (result) => {
+      if (id !== loadId.current) return;
+      const items = (result.items ?? []) as Draft[];
+      setPosts(items);
+      const withImages = items.filter((item) => item.imageUrl);
+      const entries = await Promise.all(withImages.map(async (item) => [item.id, await loadRemoteImage(item.imageUrl!)] as const));
+      if (id !== loadId.current) return;
+      const next: Record<string, string> = {};
+      for (const [postId, value] of entries) {
+        if (value) next[postId] = value;
+      }
+      setListImages(next);
+      if (keepId) {
+        const latest = items.find((item) => item.id === keepId) ?? null;
+        setActiveId(latest?.id ?? null);
+        setBody(cleanPostBody(latest?.body ?? ""));
+      }
+    }).catch((err) => {
+      if (id === loadId.current) setError(err instanceof Error ? err.message : "Could not load posts.");
+    }).finally(() => {
+      if (id === loadId.current) setReady(true);
+    });
+  }, [me?.business]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { void load(activeId); }, [load]));
 
-  async function write() {
-    if (!me?.business) return;
+  async function openPost(item: Draft) {
+    setActiveId(item.id);
+    setBody(cleanPostBody(item.body));
+    setSaved(false);
+    setLocalImage(null);
+    setError(null);
+    if (item.imageUrl) {
+      const value = await loadRemoteImage(item.imageUrl).catch(() => null);
+      setRemoteImage(value);
+    } else {
+      setRemoteImage(null);
+    }
+    if (item.groupId && !item.moderation) {
+      try {
+        const next = await api.moderateDraft(item.id);
+        setPosts((current) => current.map((entry) => entry.id === item.id ? { ...entry, moderation: next.moderation ?? null } : entry));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "The rules check could not finish.");
+      }
+    }
+  }
+
+  async function pickImage() {
+    if (!active) return;
+    setError(null);
+    try {
+      const image = await pickLibraryImage();
+      if (!image) return;
+      setLocalImage(image.uri);
+      setPending(true);
+      setUploadProgress(1);
+      const next = await uploadPickedImage(active.id, image, setUploadProgress);
+      setPosts((current) => current.map((item) => item.id === active.id ? { ...item, imageUrl: next.imageUrl } : item));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "The image could not be saved.";
+      setError(message.includes("ExponentImagePicker") || message.includes("native module") || message.includes("unknown module")
+        ? "Photo upload is not available in this app build."
+        : message);
+    } finally {
+      setPending(false);
+      setUploadProgress(null);
+    }
+  }
+
+  async function removeImage() {
+    if (!active) return;
     setPending(true);
     setError(null);
-    setSaved(false);
     try {
-      const next = await api.generateDraft({ date, tone, talkingPoints: points, groupId: groupId || undefined });
-      setDraft(next);
-      setBody(cleanPostBody(next.body));
-      setReviewing(true);
-      setEditing(false);
+      await api.clearDraftImage(active.id);
+      setLocalImage(null);
+      setRemoteImage(null);
+      setPosts((current) => current.map((item) => item.id === active.id ? { ...item, imageUrl: null } : item));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The draft could not be written. Your notes are still above.");
+      setError(err instanceof Error ? err.message : "The image could not be removed.");
     } finally {
       setPending(false);
     }
   }
 
   async function save() {
-    if (!draft) return false;
+    if (!active) return;
     setPending(true);
     setError(null);
     try {
-      const next = await api.saveDraft(draft.id, { body, revision: draft.revision });
-      setDraft({ ...draft, body: next.body, revision: next.revision });
+      const next = await api.saveDraft(active.id, { body, revision: active.revision });
+      setPosts((current) => current.map((item) => item.id === active.id ? { ...item, body: next.body, revision: next.revision, updatedAt: next.updatedAt || new Date().toISOString(), moderation: next.moderation ?? item.moderation } : item));
       setSaved(true);
-      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed. Your text is still in the box.");
-      return false;
     } finally {
       setPending(false);
     }
   }
 
-  async function approve() {
-    if (!draft) return;
-    if (body !== draft.body && !(await save())) return;
-    setReviewing(false);
-    setEditing(false);
-  }
-
-  async function remove() {
-    if (!draft) return;
+  async function removePost() {
+    if (!active) return;
     setPending(true);
     setError(null);
     try {
-      await api.deleteDraft(draft.id);
-      setDraft(null);
+      await api.deleteDraft(active.id);
+      setActiveId(null);
       setBody("");
-      setReviewing(false);
-      setEditing(false);
-      setSaved(false);
+      setLocalImage(null);
+      setRemoteImage(null);
+      setPreviewOpen(false);
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "The post could not be removed.");
     } finally {
       setPending(false);
     }
-  }
-
-  function confirmRemove() {
-    Alert.alert("Remove this post?", "This post will be deleted.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Remove", style: "destructive", onPress: () => { void remove(); } },
-    ]);
   }
 
   return (
@@ -124,56 +197,119 @@ export default function StudioScreen() {
         <PageScroll keyboardShouldPersistTaps="handled">
           {ready ? <>
           <View style={{ gap: 6 }}>
-            <Title kicker={theme.name}>Write the post.</Title>
-            <Text style={{ color: colors.muted, lineHeight: 21 }}>{theme.prompt}</Text>
-            <Text style={{ color: colors.muted }}>{me?.business ? `${me.business.name} · ${date}` : "Add a business in More before drafting."}</Text>
+            <Title kicker="Post studio">{active ? "Post" : "Your posts"}</Title>
+            <Text style={{ color: colors.muted, lineHeight: 21 }}>{active ? formatCivilDate(active.date) : "See every post, then create a new one for the day or days it should run."}</Text>
           </View>
-          <Card>
-            <View style={{ gap: 8 }}>
-              <Text style={{ fontWeight: "700" }}>Group</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                <Chip label="No group yet" selected={groupId === ""} onPress={() => setGroupId("")} />
-                {groups.map((group) => <Chip key={group.id} label={group.name} selected={groupId === group.id} onPress={() => setGroupId(group.id)} />)}
+          {!me?.business ? <Text>Add a business in More before drafting.</Text> : active ? (
+            <View style={{ gap: 10 }}>
+              <Pressable accessibilityRole="button" onPress={() => { setActiveId(null); setLocalImage(null); setRemoteImage(null); void load(); }} style={{ alignSelf: "flex-start", minHeight: 36, paddingHorizontal: 12, borderRadius: 999, justifyContent: "center", backgroundColor: colors.wash }}>
+                <Text style={{ color: colors.ink, fontWeight: "700" }}>Back to posts</Text>
+              </Pressable>
+              <Text style={{ color: colors.muted }}>{active.groupName || "No group"} · Created {formatWhen(active.createdAt)}{wasEdited(active) ? ` · Edited ${formatWhen(active.updatedAt)}` : ""}</Text>
+              <Text style={{ fontSize: 20, fontWeight: "700", color: colors.ink }}>{postSnippet(active.body)}</Text>
+              <Button label="Preview post" onPress={() => setPreviewOpen(true)} />
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper }}>
+                {previewImage ? (
+                  <Image source={{ uri: previewImage }} style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: colors.wash }} resizeMode="cover" accessibilityLabel="Post image" />
+                ) : (
+                  <View style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: colors.wash, alignItems: "center", justifyContent: "center" }}>
+                    <Ionicons name="image-outline" size={22} color={colors.muted} />
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
+                  <Text style={{ fontWeight: "700", color: colors.ink }}>{previewImage ? "Post image" : "No image yet"}</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={previewImage ? "Replace image" : "Upload a post image"} disabled={pending} onPress={() => { void pickImage(); }} style={{ minHeight: 32, paddingHorizontal: 12, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: colors.wash }}>
+                      <Text style={{ color: colors.ink, fontWeight: "700", fontSize: 13 }}>{previewImage ? "Replace" : "Upload"}</Text>
+                    </Pressable>
+                    {previewImage ? (
+                      <Pressable accessibilityRole="button" accessibilityLabel="Remove image" disabled={pending} onPress={() => { void removeImage(); }} style={{ minHeight: 32, paddingHorizontal: 12, borderRadius: 999, alignItems: "center", justifyContent: "center" }}>
+                        <Text style={{ color: colors.muted, fontWeight: "700", fontSize: 13 }}>Remove</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  <ImageUploadProgress percent={uploadProgress} />
+                </View>
               </View>
-              <Text style={{ color: colors.muted, lineHeight: 20 }}>{groups.length === 0 ? "Join a group and it will show here." : "The draft can follow that group’s rules."}</Text>
+              <FacebookPreview businessName={me.business.name} groupName={active.groupName} body={body} imageSrc={previewImage} editable onChangeBody={(value) => { setBody(value); setSaved(false); }} />
+              {active.moderation ? (
+                <View style={{ gap: 6, padding: 12, borderRadius: 16, backgroundColor: active.moderation.allowed ? colors.wash : "#fff5f4", borderWidth: 1, borderColor: active.moderation.allowed ? colors.line : "rgba(180,35,24,0.25)" }}>
+                  <Text style={{ fontWeight: "700", color: active.moderation.allowed ? colors.ink : colors.clay }}>{active.moderation.allowed ? "Rules check passed" : "Rules check found issues"}</Text>
+                  <Text style={{ color: colors.muted, lineHeight: 20 }}>{active.moderation.summary}</Text>
+                  {active.moderation.issues.map((issue) => <Text key={issue} style={{ color: colors.clay, lineHeight: 20 }}>{issue}</Text>)}
+                </View>
+              ) : active.groupId ? <Text style={{ color: colors.muted }}>Checking this post against the group rules…</Text> : null}
+              <Button label={saved ? "Saved" : "Save edits"} kind="ghost" disabled={pending} onPress={() => { void save(); }} />
+              <Button label="Copy for Facebook" kind="ghost" onPress={() => { void Clipboard.setStringAsync(body); }} />
+              <Button label="Open Facebook" kind="ghost" onPress={() => { void Linking.openURL(active.groupUrl || "https://www.facebook.com/"); }} />
+              <Button
+                label="Remove post"
+                kind="ghost"
+                disabled={pending}
+                onPress={() => Alert.alert("Remove this post?", "This post will be deleted.", [
+                  { text: "Cancel", style: "cancel" },
+                  { text: "Remove", style: "destructive", onPress: () => { void removePost(); } },
+                ])}
+              />
             </View>
-            <View style={{ gap: 8 }}>
-              <Text style={{ fontWeight: "700" }}>Tone</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {tones.map((item) => <Chip key={item} label={item} selected={tone === item} onPress={() => setTone(item)} />)}
-              </View>
-            </View>
-            <Field label="Talking points" value={points} onChangeText={setPoints} multiline placeholder="A detail you want included." />
-            <Text style={{ color: colors.muted, lineHeight: 20 }}>Optional. Leave this blank and no testimonial or offer will be invented.</Text>
-            <Button label={pending ? "Creating the post…" : "Create post"} disabled={pending || !me?.business} onPress={write} />
-            {error ? <Text style={{ color: colors.clay }}>{error}</Text> : null}
-          </Card>
-          <Card>
-            <Text style={{ color: colors.olive, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", fontSize: 12 }}>{reviewing ? "Review post" : "Draft"}</Text>
-            {draft && reviewing ? (
-              <>
-                <Text>Approve this post, edit it, or remove it.</Text>
-                <FacebookPreview businessName={me?.business?.name || "Your business"} groupName={draft.groupName ?? null} body={body} imageSrc={null} />
-                {editing ? <Field value={body} onChangeText={(value) => { setBody(value); setSaved(false); }} multiline style={{ minHeight: 160 }} /> : null}
-                <Button label="Approve" disabled={pending} onPress={() => { void approve(); }} />
-                <Button label="Edit" kind="ghost" disabled={pending} onPress={() => setEditing(true)} />
-                <Button label="Remove" kind="ghost" disabled={pending} onPress={confirmRemove} />
-              </>
-            ) : draft ? (
-              <>
-                {draft.groupName ? <Text style={{ color: colors.muted }}>{draft.groupName}</Text> : null}
-                <Field value={body} onChangeText={(value) => { setBody(value); setSaved(false); }} multiline style={{ minHeight: 160 }} />
-                <Button label={saved ? "Saved" : "Save draft"} kind="ghost" disabled={pending} onPress={save} />
-                <Button label="Copy draft" kind="ghost" onPress={() => Clipboard.setStringAsync(body)} />
-                {draft.groupUrl ? <Button label="Open group" kind="ghost" onPress={() => Linking.openURL(draft.groupUrl!)} /> : null}
-                <Button label="Remove post" kind="ghost" disabled={pending} onPress={confirmRemove} />
-              </>
-            ) : <Text style={{ color: colors.muted }}>Nothing drafted yet.</Text>}
-          </Card>
+          ) : (
+            <>
+              <Button label="Create new" disabled={!me.business} onPress={() => setCreateOpen(true)} />
+              {posts.length ? (
+                <View style={{ gap: 8 }}>
+                  {posts.map((item) => (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="button"
+                      onPress={() => { void openPost(item); }}
+                      style={{ padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper, flexDirection: "row", alignItems: "center", gap: 12 }}
+                    >
+                      {listImages[item.id] ? (
+                        <Image source={{ uri: listImages[item.id] }} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.wash }} resizeMode="cover" accessibilityLabel="Post image" />
+                      ) : (
+                        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.wash, alignItems: "center", justifyContent: "center" }}>
+                          <Ionicons name="image-outline" size={18} color={colors.muted} />
+                        </View>
+                      )}
+                      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                        <Text numberOfLines={2} style={{ fontWeight: "700", color: colors.ink }}>{postSnippet(item.body)}</Text>
+                        <Text style={{ color: colors.muted, fontSize: 13 }}>{formatCivilDate(item.date)} · {item.groupName || "No group"}</Text>
+                        <Text style={{ color: colors.muted, fontSize: 13 }}>Created {formatWhen(item.createdAt)}{wasEdited(item) ? ` · Edited ${formatWhen(item.updatedAt)}` : ""}</Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : <Text style={{ color: colors.muted }}>No posts yet. Create a post, pick the days it should run, then review it here.</Text>}
+            </>
+          )}
+          {error ? <Text accessibilityRole="alert" style={{ color: colors.clay }}>{error}</Text> : null}
           </> : <SkeletonScreen variant="studio" />}
         </PageScroll>
       </SafeAreaView>
+      <DraftPostModal
+        visible={createOpen}
+        date={date}
+        chooseDays
+        onClose={() => {
+          setCreateOpen(false);
+          void load();
+        }}
+      />
+      <Modal visible={previewOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setPreviewOpen(false)}>
+        <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          <SafeAreaView style={{ flex: 1, backgroundColor: "#f0f2f5" }} edges={["top", "right", "bottom", "left"]}>
+            <View style={{ paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#ffffff", borderBottomWidth: 1, borderBottomColor: "#dddfe2" }}>
+              <Text style={{ color: "#1877f2", fontWeight: "800", fontSize: 22 }}>Facebook</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close preview" onPress={() => setPreviewOpen(false)} style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.wash }}>
+                <Ionicons name="close" size={22} color={colors.ink} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+              <FacebookPreview businessName={me?.business?.name || "Your business"} groupName={active?.groupName ?? null} body={body} imageSrc={previewImage} />
+            </ScrollView>
+          </SafeAreaView>
+        </SafeAreaProvider>
+      </Modal>
     </Screen>
   );
 }
-

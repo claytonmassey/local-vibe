@@ -66,6 +66,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
             businessName={actor.business?.name || "Your business"}
             hasBusiness={Boolean(actor.business)}
             autoOpen={query.draft === "1"}
+            buttonClassName="btn blue"
           />
           <AddGroupForm label="+ Add group" />
         </div>
