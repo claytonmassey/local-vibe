@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { Animated, Easing, Image } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Image, View } from "react-native";
 import { useReduceMotion } from "@/components/motion";
 
 const DAY_IMAGES = [
@@ -19,6 +19,7 @@ export function DayArt({ weekday, size = 88, compact = false, fill = false }: { 
   const inset = compact ? 3 : 0;
   const art = size - inset * 2;
   const zoom = fill ? 1.12 : 1;
+  const [fillHeight, setFillHeight] = useState(size);
 
   useEffect(() => {
     if (reduce || compact || fill) {
@@ -33,7 +34,22 @@ export function DayArt({ weekday, size = 88, compact = false, fill = false }: { 
     );
     loop.start();
     return () => loop.stop();
-  }, [compact, float, reduce]);
+  }, [compact, fill, float, reduce]);
+
+  if (fill) {
+    return (
+      <View
+        onLayout={(event) => setFillHeight(event.nativeEvent.layout.height)}
+        style={{ width: size, alignSelf: "stretch", minHeight: size, overflow: "hidden", backgroundColor: "#f7f1e6", alignItems: "center", justifyContent: "center" }}
+      >
+        <Image
+          source={DAY_IMAGES[weekday] ?? DAY_IMAGES[3]}
+          style={{ width: size, height: fillHeight, transform: [{ scale: zoom }] }}
+          resizeMode="contain"
+        />
+      </View>
+    );
+  }
 
   return (
     <Animated.View

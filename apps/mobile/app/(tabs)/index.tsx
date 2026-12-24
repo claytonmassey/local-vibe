@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { useFocusEffect, router } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { HomeDto } from "@marketmap/contracts";
@@ -39,21 +40,19 @@ export default function HomeScreen() {
                 <Text style={{ color: colors.muted, marginTop: 4 }}>{home.businessName ? [home.businessName, home.businessCategory, home.businessTown].filter(Boolean).join(" · ") : "Your marketing hub"}</Text>
               </View>
 
-              <Tap onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(home.theme.weekday) } })} style={[invert, { flexDirection: "row", alignItems: "center", borderRadius: 22, overflow: "hidden", minHeight: 128, borderWidth: 1 }]}>
-                <DayArt weekday={home.theme.weekday} size={128} inverted fill />
+              <Tap onPress={() => router.push({ pathname: "/(tabs)/groups", params: { day: String(home.theme.weekday) } })} style={[invert, { flexDirection: "row", alignItems: "stretch", borderRadius: 22, overflow: "hidden", minHeight: 128, borderWidth: 1 }]}>
+                <DayArt weekday={home.theme.weekday} size={112} inverted fill />
                 <View style={{ flex: 1, justifyContent: "center", paddingVertical: 14, paddingHorizontal: 14, gap: 4 }}>
                   <Text style={{ color: "#d4d4d4", fontSize: 13 }}>{prettyDate(home.today)}</Text>
-                  <Text style={{ fontFamily: serif, fontSize: 22, lineHeight: 26, color: "#ffffff" }} numberOfLines={2}>{home.theme.name}</Text>
-                  <Text style={{ color: "#e5e5e5", lineHeight: 20 }}>{home.theme.prompt}</Text>
+                  <Text style={{ fontFamily: serif, fontSize: 22, lineHeight: 26, color: "#ffffff" }} numberOfLines={1}>{home.theme.name}</Text>
+                  <Text style={{ color: "#e5e5e5", lineHeight: 20 }} numberOfLines={2}>{home.theme.prompt}</Text>
                 </View>
               </Tap>
 
-              <View style={[panel, invert, { flexDirection: "row", paddingVertical: 6, paddingHorizontal: 0 }]}>
-                <Stat value={followed.length} label="Groups" inverted onPress={() => router.push("/(tabs)/groups")} />
-                <View style={{ width: 1, backgroundColor: "rgba(255,255,255,0.16)", marginVertical: 12 }} />
-                <Stat value={home.counts.drafts} label="Drafts" inverted onPress={() => router.push("/(tabs)/studio")} />
-                <View style={{ width: 1, backgroundColor: "rgba(255,255,255,0.16)", marginVertical: 12 }} />
-                <Stat value={tasks} label="Tasks" inverted onPress={openTasks} />
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Stat value={followed.length} label="Groups" icon="people-outline" onPress={() => router.push("/(tabs)/groups")} />
+                <Stat value={home.counts.drafts} label="Drafts" icon="create-outline" onPress={() => router.push("/(tabs)/studio")} />
+                <Stat value={tasks} label="Tasks" icon="checkmark-circle-outline" onPress={openTasks} />
               </View>
 
               <View style={{ gap: 10 }}>
@@ -87,7 +86,7 @@ export default function HomeScreen() {
                   <View style={[panel, { padding: 0, overflow: "hidden" }]}>
                     {followed.map((group, index) => (
                       <Pressable key={group.id} onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })} style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 12, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line, flexDirection: "row", alignItems: "center" }}>
-                        <GroupThumb name={group.name} city={group.city} image={group.image || `/group-covers/${group.id}`} />
+                        <GroupThumb name={group.name} city={group.city} image={group.image || `/group-covers/${group.id}`} round />
                         <View style={{ flex: 1, gap: 3 }}>
                           <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>{group.name}</Text>
                           <Text style={{ color: colors.muted, fontSize: 13 }}>{[group.city, group.postingLabel].filter(Boolean).join(" · ")}</Text>
@@ -106,7 +105,7 @@ export default function HomeScreen() {
                   <View style={[panel, { padding: 0, overflow: "hidden" }]}>
                     {recommended.map((group, index) => (
                       <Pressable key={group.id} onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })} style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 12, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.line, flexDirection: "row", alignItems: "center" }}>
-                        <GroupThumb name={group.name} city={group.city} image={group.image || `/group-covers/${group.id}`} />
+                        <GroupThumb name={group.name} city={group.city} image={group.image || `/group-covers/${group.id}`} round />
                         <View style={{ flex: 1, gap: 3 }}>
                           <Text style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}>{group.name}</Text>
                           <Text style={{ color: colors.muted, fontSize: 13 }}>{group.city} · {group.reason}</Text>
@@ -154,11 +153,16 @@ export default function HomeScreen() {
   );
 }
 
-function Stat({ value, label, inverted = false, onPress }: { value: number; label: string; inverted?: boolean; onPress: () => void }) {
+function Stat({ value, label, icon, onPress }: { value: number; label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void }) {
   return (
-    <Tap grow onPress={onPress} style={{ alignItems: "center", paddingVertical: 14, gap: 2 }}>
-      <Text style={{ fontSize: 24, fontWeight: "700", color: inverted ? "#ffffff" : colors.ink }}>{value}</Text>
-      <Text style={{ color: inverted ? "#d4d4d4" : colors.muted, fontSize: 12, fontWeight: "700" }}>{label}</Text>
+    <Tap grow onPress={onPress} style={{ backgroundColor: colors.forest, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 12, minHeight: 78, justifyContent: "space-between" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+        <Text style={{ fontSize: 24, fontWeight: "700", color: "#ffffff" }}>{value}</Text>
+        <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" }}>
+          <Ionicons name={icon} size={16} color="#ffffff" />
+        </View>
+      </View>
+      <Text style={{ color: "#d4d4d4", fontSize: 12, fontWeight: "700", marginTop: 8 }}>{label}</Text>
     </Tap>
   );
 }
