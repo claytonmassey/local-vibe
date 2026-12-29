@@ -24,7 +24,7 @@ export default function ApprovalsScreen() {
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
         <PageScroll keyboardShouldPersistTaps="handled">
-          <BackLink label="More" />
+          <BackLink label="More" fallback="/(tabs)/more" />
           <View style={{ gap: 6 }}>
             <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>Approvals</Text>
             <Text style={{ color: colors.muted, lineHeight: 21 }}>Review submitted groups. Approving a submission lists it in the directory. It does not become a verified posting slot.</Text>

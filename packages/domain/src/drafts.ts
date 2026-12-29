@@ -1,12 +1,18 @@
 export type DraftInput = {
   businessName: string;
+  ownerName?: string;
   category: string;
   city: string;
   zip: string;
+  about?: string;
+  services?: string;
   offerings: string;
   audience?: string;
   serviceArea?: string;
   hours?: string;
+  website?: string;
+  phone?: string;
+  email?: string;
   contact?: string;
   boundaries?: string;
   tone: string;
@@ -55,11 +61,16 @@ export function composeDraft(input: DraftInput): DraftOutput {
     `${input.themeName} for ${input.businessName}.`,
     "",
     `${input.businessName} is a ${input.category.toLowerCase()} business based in ${input.city} (${input.zip}).`,
-    input.offerings.trim() ? `What we actually offer: ${input.offerings.trim()}` : "Offerings were not provided, so none are described here.",
     ...[
+      input.about?.trim() || "",
+      input.services?.trim() ? `Services: ${input.services.trim().replace(/\n+/g, ", ")}` : "",
+      input.offerings.trim() ? `What we actually offer: ${input.offerings.trim()}` : "Offerings were not provided, so none are described here.",
       input.audience?.trim() ? `Who it is for: ${input.audience.trim()}` : "",
       input.serviceArea?.trim() ? `Also works in: ${input.serviceArea.trim()}` : "",
       input.hours?.trim() ? `Hours: ${input.hours.trim()}` : "",
+      input.website?.trim() ? `Website: ${input.website.trim()}` : "",
+      input.phone?.trim() ? `Phone: ${input.phone.trim()}` : "",
+      input.email?.trim() ? `Email: ${input.email.trim()}` : "",
       input.contact?.trim() ? `How to reach them: ${input.contact.trim()}` : "",
     ].filter(Boolean),
     "",

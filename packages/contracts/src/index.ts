@@ -12,21 +12,32 @@ export const grantAdminBody = z.object({
   userIds: z.array(z.string().trim().min(1)).min(1, "Select at least one account.").max(30),
 });
 
+export const addGroupAdminBody = z.object({
+  email: z.string().trim().email("Enter a valid email."),
+});
+
 export const signInBody = z.object({
   email: z.string().trim().email("Enter a valid email."),
   password: z.string().min(1, "Enter your password.").max(200),
 });
 
 export const onboardingBody = z.object({
+  ownerName: z.string().trim().max(80).optional(),
   businessName: z.string().trim().min(1).max(120),
-  category: z.string().trim().min(1).max(80),
+  category: z.string().trim().min(1).max(1700),
   town: z.string().trim().min(2, "Enter the town.").max(80),
+  cities: z.array(z.string().trim().min(2).max(80)).max(12).optional(),
   zip: z.string().regex(/^\d{5}$/),
   timeZone: z.string().min(1),
+  about: z.string().trim().max(400).optional(),
+  services: z.string().trim().max(800).optional(),
   offerings: z.string().trim().max(800).default(""),
   audience: z.string().trim().max(240).default(""),
   serviceArea: z.string().trim().max(240).default(""),
   hours: z.string().trim().max(240).default(""),
+  website: z.string().trim().max(200).optional(),
+  phone: z.string().trim().max(40).optional(),
+  email: z.string().trim().max(120).optional(),
   contact: z.string().trim().max(240).default(""),
   boundaries: z.string().trim().max(400).default(""),
   tone: z.string().trim().min(1).max(40),
@@ -85,6 +96,12 @@ export const draftImageBody = z.object({
   image: z.string().min(32).max(34_000_000),
 });
 
+export const MAX_BUSINESS_LOGO_BYTES = 2 * 1024 * 1024;
+
+export const businessLogoBody = z.object({
+  image: z.string().min(32).max(3_000_000),
+});
+
 export const draftImageUploadStartBody = z.object({
   bytes: z.number().int().min(32).max(MAX_DRAFT_IMAGE_BYTES),
 });
@@ -122,7 +139,7 @@ const groupDetailsFields = {
   region: z.string().trim().max(80).optional().default(""),
   zips: z.string().trim().max(120).optional().default(""),
   memberCount: z.string().trim().max(12).optional().default(""),
-  category: z.string().trim().max(80).optional().default(""),
+  category: z.string().trim().max(400).optional().default(""),
   audience: z.string().trim().max(80).optional().default(""),
   promotion: z.enum(["", "yes", "conditional", "no", "unknown"]).optional().default(""),
   postingDays: z.string().trim().max(160).optional().default(""),
@@ -135,6 +152,19 @@ const groupDetailsFields = {
 
 const townName = z.string().trim().min(2, "Enter the town.").max(80);
 const townsField = z.array(townName).max(12, "Add at most 12 towns.").optional();
+
+export const captureGroupBody = z.object({
+  url: z.string().trim().min(12, "Open a Facebook group page.").max(400),
+  name: z.string().trim().min(2, "Enter the group name.").max(120),
+  city: z.string().trim().max(80).optional().default(""),
+  cities: townsField,
+  about: z.string().trim().max(500).optional().default(""),
+  rules: z.string().trim().max(2000).optional().default(""),
+  notes: z.string().trim().optional().default("").transform((value) => value.slice(0, 1000)),
+  memberCount: z.string().trim().max(12).optional().default(""),
+  privacy: z.enum(["", "public", "private", "unknown"]).optional().default(""),
+  image: z.string().trim().max(1_800_000).optional().default(""),
+});
 
 export const submitGroupBody = z.object({
   name: z.string().trim().min(2, "Enter the group name.").max(120),
@@ -198,12 +228,15 @@ export type GroupCardDto = {
   region: string;
   zips: string[];
   postingDays: string;
+  postingWeekdays: number[];
+  everyday: boolean;
   postingFrequency: string;
   approvalRequired: boolean | null;
   nextReviewDate: string | null;
   verificationStatus: string;
   notes: string;
   canEdit: boolean;
+  canRemove: boolean;
   url: string;
   locality: string;
   distanceLabel: string;
@@ -238,9 +271,18 @@ export type GroupMemberDto = {
   fixture: boolean;
 };
 
+export type GroupAdminDto = {
+  id: string;
+  name: string;
+  email: string;
+  owner: boolean;
+};
+
 export type GroupDetailDto = GroupCardDto & {
-  history: { at: string; text: string }[];
+  history: { id: string; at: string; text: string }[];
   members: GroupMemberDto[];
+  canManageAdmins: boolean;
+  admins: GroupAdminDto[];
 };
 
 export type PlanItemDto = {
@@ -305,12 +347,21 @@ export type BusinessDirectoryDto = {
   name: string;
   ownerName: string;
   category: string;
+  categories: string[];
   town: string;
+  cities: string[];
   zip: string;
+  about: string;
+  services: string;
+  serviceTypes: string[];
   offerings: string;
   audience: string;
   serviceArea: string;
   hours: string;
+  website: string;
+  phone: string;
+  email: string;
+  logoUrl: string | null;
   you: boolean;
   fixture: boolean;
 };
@@ -363,15 +414,25 @@ export type MeDto = {
   user: { id: string; name: string; email: string; role: string };
   business: {
     id: string;
+    ownerName: string;
     name: string;
     category: string;
+    categories: string[];
     town: string;
+    cities: string[];
     zip: string;
     timeZone: string;
+    about: string;
+    services: string;
+    serviceTypes: string[];
     offerings: string;
     audience: string;
     serviceArea: string;
     hours: string;
+    website: string;
+    phone: string;
+    email: string;
+    logoUrl: string | null;
     contact: string;
     boundaries: string;
     tone: string;

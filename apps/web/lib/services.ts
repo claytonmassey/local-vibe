@@ -17,6 +17,8 @@ import {
   postingDates,
   postingDaysLabel,
   weekdaysFromPostingDays,
+  postingWeekdaysForGroup,
+  isEverydayPosting,
   groupCities,
   groupDistanceMiles,
   groupWithinRadius,
@@ -35,6 +37,10 @@ import {
   weekDates,
   weekdayShort,
   dayNumber,
+  joinCategories,
+  joinServiceTypes,
+  parseCategories,
+  parseServiceTypes,
   type GroupListing,
   type PlanDraft,
 } from "@marketmap/domain";
@@ -43,6 +49,7 @@ import type {
   BusinessDirectoryDto,
   BusinessDirectoryResult,
   FollowedGroupDto,
+  GroupAdminDto,
   GroupCardDto,
   GroupDetailDto,
   GroupMemberDto,
@@ -60,6 +67,7 @@ import { ApiError } from "./errors";
 import type { Favorite, PostingSchedule } from "./model";
 import { removeGroupCover, saveGroupCover } from "./covers";
 import { draftImageFromDataUrl, MAX_DRAFT_IMAGE_BYTES, removeDraftImageFile, saveDraftImageFile } from "./draft-images";
+import { businessLogoFromDataUrl, MAX_BUSINESS_LOGO_BYTES, removeBusinessLogoFile, saveBusinessLogoFile } from "./business-logos";
 import { facebookGroupUrl, readGroupPage } from "./group-page";
 import { PREVIEW_VERSION } from "./preview-version";
 import { assistPost, isAgentAuthError, moderatePost, writePost } from "./writer";
@@ -78,6 +86,7 @@ import {
   listBusinessRecords,
   listUsersWithRoles,
   saveBusinessRecord,
+  updateUserName,
   updateUserRole,
   userHasBusiness,
 } from "./accounts";
@@ -310,38 +319,90 @@ export async function signOut(token: string | null) {
   });
 }
 
+function optionalText(value: string | undefined, fallback: string): string {
+  return value == null ? fallback : value.trim();
+}
+
+function normalizeWebsite(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("bad protocol");
+    return url.toString().replace(/\/$/, "");
+  } catch {
+    throw new ApiError(422, "invalid_website", "Enter a website like clayshut.com.");
+  }
+}
+
+function normalizeEmail(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+    throw new ApiError(422, "invalid_email", "Enter a public email people can use.");
+  }
+  return trimmed;
+}
+
 export async function saveBusiness(actor: Actor | null, input: {
+  ownerName?: string;
   businessName: string;
   category: string;
   town: string;
+  cities?: string[];
   zip: string;
   timeZone: string;
+  about?: string;
+  services?: string;
   offerings: string;
   audience: string;
   serviceArea: string;
   hours: string;
+  website?: string;
+  phone?: string;
+  email?: string;
   contact: string;
   boundaries: string;
   tone: string;
   remindersOptIn?: boolean;
 }): Promise<MeDto> {
   const current = requireActor(actor);
+  const categories = parseCategories(input.category);
+  if (!categories.length) throw new ApiError(422, "invalid_category", "Add at least one category.");
+  const website = input.website == null ? undefined : normalizeWebsite(input.website);
+  const email = input.email == null ? undefined : normalizeEmail(input.email);
+  const cities = normalizeCities(input.town, input.cities);
+  const town = cities[0] ?? input.town.trim();
+  const serviceArea = input.serviceArea.trim() || cities.slice(1).join(", ");
   const saved = updateStore((store) => {
     const user = store.users.find((item) => item.id === current.user.id) ?? current.user;
+    const ownerName = optionalText(input.ownerName, user.name);
+    if (ownerName) user.name = ownerName;
     let business = store.businesses.find((item) => item.ownerId === user.id);
     if (!business) {
       business = withNotificationSettings({
         id: randomUUID(),
         ownerId: user.id,
+        ownerName,
         name: input.businessName.trim(),
-        category: input.category.trim(),
-        town: input.town.trim(),
+        category: joinCategories(categories),
+        categories,
+        town,
+        cities,
         zip: input.zip,
         timeZone: input.timeZone,
+        about: optionalText(input.about, ""),
+        services: joinServiceTypes(input.services ?? ""),
+        serviceTypes: parseServiceTypes(input.services ?? ""),
         offerings: input.offerings.trim(),
         audience: input.audience.trim(),
-        serviceArea: input.serviceArea.trim(),
+        serviceArea,
         hours: input.hours.trim(),
+        website: website ?? "",
+        phone: optionalText(input.phone, ""),
+        email: email ?? "",
+        logoFile: null,
         contact: input.contact.trim(),
         boundaries: input.boundaries.trim(),
         tone: input.tone,
@@ -356,24 +417,37 @@ export async function saveBusiness(actor: Actor | null, input: {
       business.notificationTime = settings.notificationTime;
       business.notifyWindows = settings.notifyWindows;
       business.notifyPersonal = settings.notifyPersonal;
+      business.ownerName = ownerName || settings.ownerName;
       business.name = input.businessName.trim();
-      business.category = input.category.trim();
-      business.town = input.town.trim();
+      business.categories = categories;
+      business.category = joinCategories(categories);
+      business.town = town;
+      business.cities = cities;
       business.zip = input.zip;
       business.timeZone = input.timeZone;
+      business.about = optionalText(input.about, settings.about);
+      business.serviceTypes = input.services == null ? settings.serviceTypes ?? parseServiceTypes(settings.services) : parseServiceTypes(input.services);
+      business.services = joinServiceTypes(business.serviceTypes);
       business.offerings = input.offerings.trim();
       business.audience = input.audience.trim();
-      business.serviceArea = input.serviceArea.trim();
+      business.serviceArea = serviceArea;
       business.hours = input.hours.trim();
+      business.website = website ?? settings.website;
+      business.phone = optionalText(input.phone, settings.phone);
+      business.email = email ?? settings.email;
+      business.logoFile = settings.logoFile || current.business?.logoFile || null;
       business.contact = input.contact.trim();
       business.boundaries = input.boundaries.trim();
       business.tone = input.tone;
       if (input.remindersOptIn != null) business.remindersOptIn = input.remindersOptIn;
     }
     const entitled = store.entitlements.some((item) => item.userId === user.id && item.status === "active");
-    return { profile: meFrom(store, user, business, entitled), business };
+    return { profile: meFrom(store, user, business, entitled), business, ownerName: user.name };
   });
-  if (hasDatabase()) await saveBusinessRecord(saved.business);
+  if (hasDatabase()) {
+    await saveBusinessRecord(saved.business);
+    if (saved.ownerName) await updateUserName(current.user.id, saved.ownerName);
+  }
   return saved.profile;
 }
 
@@ -418,15 +492,25 @@ function meFrom(store: Store, user: User, business: Business | null, entitled: b
     business: settings
       ? {
           id: settings.id,
+          ownerName: settings.ownerName || user.name,
           name: settings.name,
           category: settings.category,
+          categories: settings.categories ?? parseCategories(settings.category),
           town: settings.town,
+          cities: settings.cities?.length ? settings.cities : normalizeCities(settings.town, settings.serviceArea ? [settings.town, ...settings.serviceArea.split(/,| and /i)] : [settings.town]),
           zip: settings.zip,
           timeZone: settings.timeZone,
+          about: settings.about,
+          services: settings.services,
+          serviceTypes: settings.serviceTypes ?? parseServiceTypes(settings.services),
           offerings: settings.offerings,
           audience: settings.audience,
           serviceArea: settings.serviceArea,
           hours: settings.hours,
+          website: settings.website,
+          phone: settings.phone,
+          email: settings.email,
+          logoUrl: businessLogoUrl(settings.id, settings.logoFile),
           contact: settings.contact,
           boundaries: settings.boundaries,
           tone: settings.tone,
@@ -500,7 +584,7 @@ export function getHome(actor: Actor | null, date?: string): HomeDto {
     greeting: greetingFor(zone),
     displayName: current.user.name.split(" ")[0] || current.user.name,
     businessName: current.business?.name ?? null,
-    businessCategory: current.business?.category ?? null,
+    businessCategory: current.business ? joinCategories(current.business.categories?.length ? current.business.categories : current.business.category) : null,
     businessTown: current.business?.town ?? null,
     timezone: zone,
     edition: current.entitled
@@ -521,7 +605,7 @@ export function getHome(actor: Actor | null, date?: string): HomeDto {
       theme: themeForDate(iso).name,
       active: iso === today,
       hasPlan: mine.some((item) => item.date === iso),
-      groupCount: published(store).filter((group) => groupPostsOnDay(group, civilWeekday(iso))).length,
+      groupCount: published(store).filter((group) => groupPostsOnDay(group, civilWeekday(iso)) && !isEverydayPosting(groupPostingWeekdays(group))).length,
     })),
     plan: todayItems.map((item) => toPlanItem(store, item)),
     suggestions,
@@ -531,13 +615,18 @@ export function getHome(actor: Actor | null, date?: string): HomeDto {
   };
 }
 
+function groupPostingWeekdays(group: GroupListing): number[] {
+  return postingWeekdaysForGroup({
+    windows: groupWindows(group),
+    postingDays: group.postingDays,
+    ruleSummary: group.ruleSummary,
+    postingFrequency: group.postingFrequency,
+  });
+}
+
 function groupPostsOnDay(group: GroupListing, day: number): boolean {
   if (!Number.isInteger(day) || day < 0 || day > 6) return false;
-  if (groupWindows(group).some((window) => window.weekdays.includes(day))) return true;
-  if (weekdaysFromPostingDays(group.postingDays).includes(day)) return true;
-  if (weekdaysFromPostingDays(group.ruleSummary).includes(day)) return true;
-  if (weekdaysFromPostingDays(group.postingFrequency).includes(day)) return true;
-  return false;
+  return groupPostingWeekdays(group).includes(day);
 }
 
 function postingLabel(group: GroupListing, schedule: PostingSchedule | null | undefined): string {
@@ -644,9 +733,11 @@ function recommendedFor(store: Store, actor: Actor): RecommendedGroupDto[] {
         score += 4;
         reasons.push(`Serves ${zip}`);
       }
-      if (categoryFits(group, business.category)) {
+      const businessCategories = parseCategories(business.categories?.length ? business.categories : business.category);
+      const matchedCategory = businessCategories.find((item) => categoryFits(group, item));
+      if (matchedCategory || (!businessCategories.length && categoryFits(group, ""))) {
         score += 3;
-        reasons.push(group.categories.some((item) => item.toLowerCase() === "all businesses") ? "Open to local businesses" : `Fits ${business.category}`);
+        reasons.push(group.categories.some((item) => item.toLowerCase() === "all businesses") ? "Open to local businesses" : `Fits ${matchedCategory || business.category}`);
       }
       if (group.locality === "core") score += 1;
       return { group, score, reason: reasons.join(" · ") || `${locationLabel(group)} listing` };
@@ -682,12 +773,21 @@ type DirectorySource = {
   ownerName: string;
   name: string;
   category: string;
+  categories: string[];
   town: string;
+  cities?: string[];
   zip: string;
+  about: string;
+  services: string;
+  serviceTypes: string[];
   offerings: string;
   audience: string;
   serviceArea: string;
   hours: string;
+  website: string;
+  phone: string;
+  email: string;
+  logoFile: string | null;
 };
 
 function directoryText(value: unknown): string {
@@ -701,20 +801,29 @@ function directoryEntry(input: DirectorySource, actor: Actor): BusinessDirectory
     id: input.id,
     name,
     ownerName: input.ownerName.trim(),
-    category: input.category.trim(),
+    category: joinCategories(input.categories.length ? input.categories : input.category),
+    categories: parseCategories(input.categories.length ? input.categories : input.category),
     town: input.town.trim(),
+    cities: input.cities?.length ? normalizeCities(input.town, input.cities) : normalizeCities(input.town, input.serviceArea ? [input.town, ...input.serviceArea.split(/,| and /i)] : [input.town]),
     zip: input.zip.trim(),
+    about: input.about.trim(),
+    services: joinServiceTypes(input.serviceTypes.length ? input.serviceTypes : input.services),
+    serviceTypes: parseServiceTypes(input.serviceTypes.length ? input.serviceTypes : input.services),
     offerings: input.offerings.trim(),
     audience: input.audience.trim(),
     serviceArea: input.serviceArea.trim(),
     hours: input.hours.trim(),
+    website: input.website.trim(),
+    phone: input.phone.trim(),
+    email: input.email.trim(),
+    logoUrl: businessLogoUrl(input.id, input.logoFile),
     you: input.ownerId === actor.user.id,
     fixture: input.id.startsWith("biz_") || input.ownerId.startsWith("user_"),
   };
 }
 
 function businessSearchText(item: BusinessDirectoryDto): string {
-  return [item.name, item.ownerName, item.category, item.town, item.zip, item.offerings, item.audience, item.serviceArea, item.hours]
+  return [item.name, item.ownerName, item.category, ...(item.categories ?? []), item.town, ...(item.cities ?? []), item.zip, item.about, item.services, item.offerings, item.audience, item.serviceArea, item.hours, item.website, item.phone]
     .join(" ")
     .toLowerCase();
 }
@@ -741,15 +850,24 @@ async function directoryItems(actor: Actor): Promise<BusinessDirectoryDto[]> {
     const source: DirectorySource = {
       id: business.id,
       ownerId: business.ownerId,
-      ownerName: directoryText(owner?.name),
+      ownerName: directoryText(business.ownerName) || directoryText(owner?.name),
       name: directoryText(business.name),
       category: directoryText(business.category),
+      categories: parseCategories(business.categories?.length ? business.categories : business.category),
       town: directoryText(business.town),
+      cities: business.cities,
       zip: directoryText(business.zip),
+      about: directoryText(business.about),
+      services: directoryText(business.services),
+      serviceTypes: parseServiceTypes(business.serviceTypes ?? business.services),
       offerings: directoryText(business.offerings),
       audience: directoryText(business.audience),
       serviceArea: directoryText(business.serviceArea),
       hours: directoryText(business.hours),
+      website: directoryText(business.website),
+      phone: directoryText(business.phone),
+      email: directoryText(business.email),
+      logoFile: business.logoFile || null,
     };
     const existing = byId.get(business.id);
     if (existing) {
@@ -757,11 +875,21 @@ async function directoryItems(actor: Actor): Promise<BusinessDirectoryDto[]> {
         ...existing,
         ownerName: existing.ownerName || source.ownerName,
         town: existing.town || source.town,
+        cities: existing.cities?.length ? existing.cities : (source.cities ?? existing.cities),
         zip: existing.zip || source.zip,
+        about: existing.about || source.about,
+        category: existing.category || source.category,
+        categories: existing.categories.length ? existing.categories : source.categories,
+        services: existing.services || source.services,
+        serviceTypes: existing.serviceTypes.length ? existing.serviceTypes : source.serviceTypes,
         offerings: existing.offerings || source.offerings,
         audience: existing.audience || source.audience,
         serviceArea: existing.serviceArea || source.serviceArea,
         hours: existing.hours || source.hours,
+        website: existing.website || source.website,
+        phone: existing.phone || source.phone,
+        email: existing.email || source.email,
+        logoUrl: existing.logoUrl || businessLogoUrl(source.id, source.logoFile),
       });
       continue;
     }
@@ -779,18 +907,59 @@ export async function listBusinesses(actor: Actor | null, query: { q?: string; t
   const category = query.category?.trim().toLowerCase() ?? "";
   const items = all.filter((item) => {
     if (needle && !businessSearchText(item).includes(needle)) return false;
-    if (town && item.town.toLowerCase() !== town && !item.serviceArea.toLowerCase().includes(town)) return false;
-    if (category && item.category.toLowerCase() !== category) return false;
+    if (town && item.town.toLowerCase() !== town && !(item.cities ?? []).some((city) => city.toLowerCase() === town) && !item.serviceArea.toLowerCase().includes(town)) return false;
+    if (category && !listingTypes(item).some((itemType) => itemType.toLowerCase() === category)) return false;
     return true;
   });
   return {
     items,
     total: items.length,
     filterOptions: {
-      towns: directoryChoices(all.flatMap((item) => [item.town, ...item.serviceArea.split(/,| and /i)])),
-      categories: directoryChoices(all.map((item) => item.category)),
+      towns: directoryChoices(all.flatMap((item) => [...(item.cities ?? [item.town]), ...item.serviceArea.split(/,| and /i)])),
+      categories: directoryChoices(all.flatMap((item) => listingTypes(item))),
     },
   };
+}
+
+function listingTypes(item: BusinessDirectoryDto): string[] {
+  const categories = item.categories?.length ? item.categories : parseCategories(item.category);
+  return [...categories, ...item.serviceTypes].map((value) => value.trim()).filter(Boolean);
+}
+
+function businessLogoUrl(id: string, logoFile?: string | null): string | null {
+  return logoFile ? `/business-logos/${id}` : null;
+}
+
+export async function saveBusinessLogo(actor: Actor | null, input: { bytes?: Buffer; image?: string }): Promise<MeDto> {
+  const current = requireActor(actor);
+  const existing = requireBusiness(current);
+  const bytes = input.bytes ?? (input.image ? businessLogoFromDataUrl(input.image) : null);
+  if (!bytes || bytes.length > MAX_BUSINESS_LOGO_BYTES) throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF logo under 2 MB.");
+  const ext = await saveBusinessLogoFile(existing.id, bytes);
+  if (!ext) throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF logo under 2 MB.");
+  if (existing.logoFile && existing.logoFile !== ext) await removeBusinessLogoFile(existing.id, existing.logoFile);
+  const next = withNotificationSettings({ ...existing, logoFile: ext });
+  updateStore((store) => {
+    const index = store.businesses.findIndex((item) => item.ownerId === current.user.id);
+    if (index === -1) store.businesses.push(next);
+    else store.businesses[index] = next;
+  });
+  if (hasDatabase()) await saveBusinessRecord(next);
+  return meFrom(readStore(), current.user, next, current.entitled);
+}
+
+export async function clearBusinessLogo(actor: Actor | null): Promise<MeDto> {
+  const current = requireActor(actor);
+  const existing = requireBusiness(current);
+  await removeBusinessLogoFile(existing.id, existing.logoFile);
+  const next = withNotificationSettings({ ...existing, logoFile: null });
+  updateStore((store) => {
+    const index = store.businesses.findIndex((item) => item.ownerId === current.user.id);
+    if (index === -1) store.businesses.push(next);
+    else store.businesses[index] = next;
+  });
+  if (hasDatabase()) await saveBusinessRecord(next);
+  return meFrom(readStore(), current.user, next, current.entitled);
 }
 
 export async function getBusiness(actor: Actor | null, id: string): Promise<BusinessDirectoryDto> {
@@ -881,7 +1050,7 @@ export function listGroups(actor: Actor | null, query: Record<string, string | u
   if (query.membership === "5000-15000") items = items.filter((group) => (group.memberCount ?? 0) >= 5000 && (group.memberCount ?? 0) < 15000);
   if (query.membership === "15000-plus") items = items.filter((group) => (group.memberCount ?? 0) >= 15000);
   items = [...items].sort((a, b) => (distanceOf(a) ?? 999) - (distanceOf(b) ?? 999));
-  let added = store.groups.filter((group) => group.submittedBy === current.user.id && group.listingStatus !== "published");
+  let added = store.groups.filter((group) => (group.submittedBy === current.user.id || groupAdminIds(group).includes(current.user.id)) && group.listingStatus !== "published");
   if (q) added = added.filter((group) => groupSearchText(group).includes(q));
   if (query.city || radius != null) {
     added = added.filter((group) => groupMatchesLocation(group, query.city, originPoint ?? originTown, radius));
@@ -907,13 +1076,17 @@ export function getGroup(actor: Actor | null, id: string): GroupDetailDto {
   if (!group) throw new ApiError(404, "not_found", "That group is not in this edition.");
   const publisher = isStaff(current.user.role);
   const owner = group.submittedBy === current.user.id;
-  if (group.listingStatus !== "published" && !publisher && !owner) throw new ApiError(404, "not_found", "That group is not in this edition.");
+  const groupAdmin = groupAdminIds(group).includes(current.user.id);
+  if (group.listingStatus !== "published" && !publisher && !owner && !groupAdmin) throw new ApiError(404, "not_found", "That group is not in this edition.");
   const originTown = current.business?.town?.trim() || "";
   const miles = groupDistanceMiles(originTown, group) ?? group.distanceMiles;
+  const canManageAdmins = canManageGroupAdmins(current, group);
   return {
     ...toGroup(store, group, current.business?.id ?? null, false, current, miles),
-    history: store.history.filter((item) => item.groupId === group.id).map((item) => ({ at: item.at, text: item.text })),
+    history: store.history.filter((item) => item.groupId === group.id).map((item) => ({ id: item.id, at: item.at, text: item.text })),
     members: groupMembers(store, group.id, current.business?.id ?? null),
+    canManageAdmins,
+    admins: canManageAdmins ? groupAdmins(store, group) : [],
   };
 }
 
@@ -931,7 +1104,7 @@ function groupMembers(store: Store, groupId: string, businessId: string | null):
       id: business.id,
       name,
       town: typeof business.town === "string" ? business.town.trim() : "",
-      category: typeof business.category === "string" ? business.category.trim() : "",
+      category: joinCategories(business.categories?.length ? business.categories : business.category),
       you: businessId === business.id,
       fixture: business.id.startsWith("biz_") || Boolean(owner?.id.startsWith("user_")),
     });
@@ -1062,13 +1235,19 @@ export async function assistDraft(actor: Actor | null, input: { prompt: string; 
   const prompt = input.prompt.trim();
   const facts = {
     businessName: business.name,
+    ownerName: business.ownerName || current.user.name,
     category: business.category,
     city: business.town.trim() || preview.edition.coverage[0] || "Magnolia",
     zip: business.zip,
+    about: business.about,
+    services: business.services,
     offerings: business.offerings,
     audience: business.audience,
     serviceArea: business.serviceArea,
     hours: business.hours,
+    website: business.website,
+    phone: business.phone,
+    email: business.email,
     contact: business.contact,
     boundaries: business.boundaries,
     tone: input.tone || business.tone,
@@ -1110,13 +1289,19 @@ export async function generateDraft(actor: Actor | null, input: { date: string; 
   const window = group ? groupWindows(group).find((item) => item.weekdays.includes(civilWeekday(input.date))) : undefined;
   const facts = {
     businessName: business.name,
+    ownerName: business.ownerName || current.user.name,
     category: business.category,
     city: business.town.trim() || preview.edition.coverage[0] || "Magnolia",
     zip: business.zip,
+    about: business.about,
+    services: business.services,
     offerings: business.offerings,
     audience: business.audience,
     serviceArea: business.serviceArea,
     hours: business.hours,
+    website: business.website,
+    phone: business.phone,
+    email: business.email,
     contact: business.contact,
     boundaries: business.boundaries,
     tone: input.tone || business.tone,
@@ -1378,8 +1563,8 @@ export async function clearDraftImage(actor: Actor | null, id: string) {
   });
 }
 
-function canJoinGroup(group: { listingStatus: string; submittedBy?: string | null }, userId: string, staff: boolean) {
-  return group.listingStatus === "published" || staff || group.submittedBy === userId;
+function canJoinGroup(group: { listingStatus: string; submittedBy?: string | null; adminIds?: string[] }, userId: string, staff: boolean) {
+  return group.listingStatus === "published" || staff || group.submittedBy === userId || (group.adminIds ?? []).includes(userId);
 }
 
 function findJoin(store: Store, businessId: string, groupId: string) {
@@ -1610,7 +1795,7 @@ function applyGroupDetails(group: GroupListing, input: GroupDetailsInput) {
     if (!Number.isSafeInteger(count) || count < 0) throw new ApiError(422, "invalid_input", "Member count must be a whole number.");
     group.memberCount = count;
   }
-  if (input.category != null) group.categories = input.category.trim() ? [input.category.trim()] : [];
+  if (input.category != null) group.categories = parseCategories(input.category);
   if (input.audience?.trim()) group.audience = input.audience.trim();
   if (input.promotion) group.promotionStatus = promotionFrom(input.promotion);
   if (input.postingDays != null) group.postingDays = input.postingDays.trim();
@@ -1625,8 +1810,42 @@ function applyGroupDetails(group: GroupListing, input: GroupDetailsInput) {
   if (input.notes != null) group.internalNotes = input.notes.trim() || group.internalNotes;
 }
 
+function groupAdminIds(group: GroupListing) {
+  return group.adminIds ?? [];
+}
+
+function isGroupAdmin(actor: Actor, group: GroupListing) {
+  return group.submittedBy === actor.user.id || groupAdminIds(group).includes(actor.user.id);
+}
+
 function canEditGroup(actor: Actor, group: GroupListing) {
-  return Boolean(actor.user.id) && (isStaff(actor.user.role) || group.submittedBy === actor.user.id);
+  return Boolean(actor.user.id) && (isStaff(actor.user.role) || isGroupAdmin(actor, group));
+}
+
+function canManageGroupAdmins(actor: Actor, group: GroupListing) {
+  return canEditGroup(actor, group);
+}
+
+function canRemoveGroup(actor: Actor, group: GroupListing) {
+  return isAdmin(actor.user.role) || isGroupAdmin(actor, group);
+}
+
+function groupAdmins(store: Store, group: GroupListing): GroupAdminDto[] {
+  const people: GroupAdminDto[] = [];
+  const seen = new Set<string>();
+  const owner = group.submittedBy ? store.users.find((user) => user.id === group.submittedBy) : null;
+  if (owner) {
+    people.push({ id: owner.id, name: owner.name, email: owner.email, owner: true });
+    seen.add(owner.id);
+  }
+  for (const id of groupAdminIds(group)) {
+    if (seen.has(id)) continue;
+    const user = store.users.find((item) => item.id === id);
+    if (!user) continue;
+    people.push({ id: user.id, name: user.name, email: user.email, owner: false });
+    seen.add(id);
+  }
+  return people;
 }
 
 export async function submitGroup(actor: Actor | null, input: { name: string; url: string; city: string; cities?: string[]; note: string; image: string } & GroupDetailsInput) {
@@ -1682,6 +1901,124 @@ export async function submitGroup(actor: Actor | null, input: { name: string; ur
     store.groups.push(group);
     store.history.push({ id: randomUUID(), groupId: group.id, at: civilToday(ZONE), text: "Submitted by a member. Not verified." });
     return { id: group.id, name: group.name };
+    });
+  } catch (error) {
+    if (coverFile) await removeGroupCover(id, coverFile);
+    throw error;
+  }
+}
+
+export async function captureGroup(actor: Actor | null, input: {
+  url: string;
+  name: string;
+  city?: string;
+  cities?: string[];
+  about?: string;
+  rules?: string;
+  notes?: string;
+  memberCount?: string;
+  privacy?: string;
+  image?: string;
+}) {
+  const current = requireActor(actor);
+  requirePublisher(current);
+  const url = facebookGroupUrl(input.url);
+  if (!url) throw new ApiError(422, "invalid_input", "Open a facebook.com/groups page.");
+  const name = input.name.trim();
+  if (name.length < 2) throw new ApiError(422, "invalid_input", "Enter the group name.");
+  const towns = normalizeCities(input.city, input.cities);
+  const existing = listedGroup(readStore().groups, url);
+  const today = civilToday(ZONE);
+  const rules = input.rules?.trim() || input.about?.trim() || "";
+  const notes = [
+    input.notes?.trim(),
+    input.about?.trim() && input.about.trim() !== rules ? `About: ${input.about.trim()}` : "",
+    `Captured from the Facebook group page by ${current.user.email}.`,
+  ].filter(Boolean).join(" ");
+  if (existing) {
+    const coverFile = input.image && !existing.coverFile ? await saveGroupCover(existing.id, input.image) : existing.coverFile ?? null;
+    return updateStore((store) => {
+      const group = store.groups.find((item) => item.id === existing.id);
+      if (!group) throw new ApiError(404, "not_found", "That group no longer exists.");
+      group.name = name;
+      if (towns.length) {
+        group.cities = towns;
+        group.city = towns[0] ?? group.city;
+      }
+      if (input.memberCount?.trim()) {
+        const count = Number(input.memberCount);
+        if (!Number.isSafeInteger(count) || count < 0) throw new ApiError(422, "invalid_input", "Member count must be a whole number.");
+        group.memberCount = count;
+        group.countCheckedOn = today;
+        group.countProvenance = "live";
+      }
+      if (input.privacy === "public" || input.privacy === "private" || input.privacy === "unknown") group.privacy = input.privacy;
+      if (rules) group.ruleSummary = rules;
+      group.internalNotes = notes.slice(0, 1000);
+      if (coverFile) group.coverFile = coverFile;
+      store.history.push({ id: randomUUID(), groupId: group.id, at: today, text: "Captured from the Facebook group page by " + current.user.email + ". Not verified." });
+      return { id: group.id, name: group.name, created: false, listingStatus: group.listingStatus };
+    });
+  }
+  if (!towns.length) throw new ApiError(422, "invalid_input", "Enter at least one town.");
+  const id = `grp_${randomUUID()}`;
+  const coverFile = input.image ? await saveGroupCover(id, input.image) : null;
+  try {
+    return updateStore((store) => {
+      const duplicate = listedGroup(store.groups, url);
+      if (duplicate) throw new ApiError(409, "already_listed", duplicateGroupMessage(duplicate));
+      const group: GroupListing = {
+        id,
+        name,
+        url,
+        city: towns[0] ?? "",
+        cities: towns,
+        county: "",
+        zips: [],
+        locality: "unknown",
+        distanceMiles: null,
+        distanceMethod: "Not measured. Admin capture.",
+        memberCount: null,
+        countCheckedOn: null,
+        countProvenance: null,
+        privacy: "unknown",
+        joinAccess: "unknown",
+        promotionStatus: "unknown",
+        ruleSummary: rules || "Captured from the Facebook group page. Promo rules have not been checked.",
+        categories: [],
+        audience: "local_community",
+        region: "",
+        postingDays: "",
+        postingFrequency: "",
+        approvalRequired: null,
+        nextReviewDate: null,
+        verificationStatus: "",
+        evidenceDate: null,
+        confidence: "low",
+        windows: [],
+        listingStatus: "research",
+        stale: false,
+        correction: null,
+        evidenceSummary: "Admin capture from the Facebook group page. Not researched, and not a verified posting slot.",
+        internalNotes: notes.slice(0, 1000),
+        ambiguousRecurrence: null,
+        fixture: false,
+        submittedBy: null,
+        coverFile,
+      };
+      applyGroupDetails(group, {
+        memberCount: input.memberCount,
+        privacy: input.privacy,
+        rules,
+        notes: group.internalNotes,
+      });
+      if (group.memberCount != null) {
+        group.countCheckedOn = today;
+        group.countProvenance = "live";
+      }
+      store.groups.push(group);
+      store.history.push({ id: randomUUID(), groupId: group.id, at: today, text: "Captured from the Facebook group page by " + current.user.email + ". Not verified." });
+      return { id: group.id, name: group.name, created: true, listingStatus: group.listingStatus };
     });
   } catch (error) {
     if (coverFile) await removeGroupCover(id, coverFile);
@@ -1782,10 +2119,13 @@ export function updateGroupDetails(actor: Actor | null, groupId: string, input: 
     if (!canEditGroup(current, group)) throw new ApiError(403, "forbidden", "You can edit a group you added, or ask a publisher to update this listing.");
     applyGroupDetails(group, input);
     store.history.push({ id: randomUUID(), groupId: group.id, at: civilToday(ZONE), text: "Group details updated by " + current.user.email + "." });
+    const canManageAdmins = canManageGroupAdmins(current, group);
     return {
       ...toGroup(store, group, current.business?.id ?? null, false, current),
-      history: store.history.filter((item) => item.groupId === group.id).map((item) => ({ at: item.at, text: item.text })),
+      history: store.history.filter((item) => item.groupId === group.id).map((item) => ({ id: item.id, at: item.at, text: item.text })),
       members: groupMembers(store, group.id, current.business?.id ?? null),
+      canManageAdmins,
+      admins: canManageAdmins ? groupAdmins(store, group) : [],
     };
   });
 }
@@ -1939,14 +2279,27 @@ export function approveGroup(actor: Actor | null, groupId: string) {
   });
 }
 
+function dropGroupRecords(store: Store, groupId: string) {
+  const planIds = new Set(store.planItems.filter((item) => item.groupId === groupId).map((item) => item.id));
+  store.groups = store.groups.filter((item) => item.id !== groupId);
+  store.favorites = store.favorites.filter((item) => item.groupId !== groupId);
+  store.planItems = store.planItems.filter((item) => item.groupId !== groupId);
+  store.corrections = store.corrections.filter((item) => item.groupId !== groupId);
+  store.history = store.history.filter((item) => item.groupId !== groupId);
+  if (store.verificationLog) store.verificationLog = store.verificationLog.filter((item) => item.groupId !== groupId);
+  for (const draft of store.drafts) {
+    if (draft.groupId === groupId) draft.groupId = null;
+    if (draft.planItemId && planIds.has(draft.planItemId)) draft.planItemId = null;
+  }
+}
+
 export function declineGroup(actor: Actor | null, groupId: string) {
   const current = requireActor(actor);
   requireAdmin(current);
   return updateStore((store) => {
     const group = memberSubmission(store, groupId);
     if (group.coverFile) void removeGroupCover(group.id, group.coverFile);
-    store.groups = store.groups.filter((item) => item.id !== group.id);
-    store.history = store.history.filter((item) => item.groupId !== group.id);
+    dropGroupRecords(store, group.id);
     store.history.push({
       id: randomUUID(),
       groupId: null,
@@ -1955,6 +2308,73 @@ export function declineGroup(actor: Actor | null, groupId: string) {
     });
     return { id: group.id, name: group.name };
   });
+}
+
+export async function addGroupAdmin(actor: Actor | null, groupId: string, email: string) {
+  const current = requireActor(actor);
+  const needle = email.trim().toLowerCase();
+  const record = hasDatabase()
+    ? await findUserByEmail(needle)
+    : readStore().users.find((user) => user.email.toLowerCase() === needle) ?? null;
+  if (!record) throw new ApiError(404, "not_found", "No Posternia account uses that email.");
+  return updateStore((store) => {
+    const group = store.groups.find((item) => item.id === groupId);
+    if (!group) throw new ApiError(404, "not_found", "That group is not in this edition.");
+    if (!canManageGroupAdmins(current, group)) throw new ApiError(403, "forbidden", "Only a group admin can add another admin.");
+    if (group.submittedBy === record.id || groupAdminIds(group).includes(record.id)) {
+      throw new ApiError(409, "already_admin", `${record.name} is already an admin of this group.`);
+    }
+    if (!store.users.some((user) => user.id === record.id)) {
+      store.users.push({ id: record.id, name: record.name, email: record.email, role: record.role, passwordHash: null });
+    }
+    group.adminIds = [...groupAdminIds(group), record.id];
+    store.history.push({
+      id: randomUUID(),
+      groupId: group.id,
+      at: civilToday(ZONE),
+      text: `${record.name} was added as a group admin by ${current.user.email}.`,
+    });
+    return { admins: groupAdmins(store, group) };
+  });
+}
+
+export function removeGroupAdmin(actor: Actor | null, groupId: string, userId: string) {
+  const current = requireActor(actor);
+  return updateStore((store) => {
+    const group = store.groups.find((item) => item.id === groupId);
+    if (!group) throw new ApiError(404, "not_found", "That group is not in this edition.");
+    if (!canManageGroupAdmins(current, group)) throw new ApiError(403, "forbidden", "Only a group admin can remove another admin.");
+    if (group.submittedBy === userId) throw new ApiError(422, "invalid_input", "The person who added this group stays an admin.");
+    if (!groupAdminIds(group).includes(userId)) throw new ApiError(404, "not_found", "That person is not an admin of this group.");
+    const removed = store.users.find((user) => user.id === userId);
+    group.adminIds = groupAdminIds(group).filter((id) => id !== userId);
+    store.history.push({
+      id: randomUUID(),
+      groupId: group.id,
+      at: civilToday(ZONE),
+      text: `${removed?.name ?? "A group admin"} was removed as a group admin by ${current.user.email}.`,
+    });
+    return { admins: groupAdmins(store, group) };
+  });
+}
+
+export async function removeGroup(actor: Actor | null, groupId: string) {
+  const current = requireActor(actor);
+  const removed = updateStore((store) => {
+    const group = store.groups.find((item) => item.id === groupId);
+    if (!group) throw new ApiError(404, "not_found", "That group is not in this edition.");
+    if (!canRemoveGroup(current, group)) throw new ApiError(403, "forbidden", "An admin of this group has to remove it.");
+    dropGroupRecords(store, group.id);
+    store.history.push({
+      id: randomUUID(),
+      groupId: null,
+      at: civilToday(ZONE),
+      text: `${group.name} was removed by ${current.user.email}.`,
+    });
+    return { id: group.id, name: group.name, coverFile: group.coverFile ?? null };
+  });
+  await removeGroupCover(removed.id, removed.coverFile);
+  return { id: removed.id, name: removed.name };
 }
 
 export async function listStaff(actor: Actor | null) {
@@ -2108,12 +2528,15 @@ function toGroup(store: Store, group: GroupListing, businessId: string | null, s
     region: group.region ?? "",
     zips: group.zips ?? [],
     postingDays: group.postingDays ?? "",
+    postingWeekdays: groupPostingWeekdays(group),
+    everyday: isEverydayPosting(groupPostingWeekdays(group)),
     postingFrequency: group.postingFrequency ?? "",
     approvalRequired: group.approvalRequired ?? null,
     nextReviewDate: group.nextReviewDate ?? null,
     verificationStatus: group.verificationStatus ?? "",
     notes: group.internalNotes ?? "",
     canEdit: actor ? canEditGroup(actor, group) : false,
+    canRemove: actor ? canRemoveGroup(actor, group) : false,
     url: sample ? "" : group.url,
     locality: group.locality,
     distanceLabel: distanceLabel(miles),

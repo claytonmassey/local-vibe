@@ -26,10 +26,10 @@ export default async function EditBusinessPage({ params }: { params: Promise<{ i
       <header>
         <p className="eyebrow">Your listing</p>
         <h1 className="display" style={{ fontSize: "clamp(32px, 5vw, 48px)" }}>Edit listing</h1>
-        <p className="lede">Update the services, towns, and details other people see in the directory.</p>
+        <p className="lede">Update the names, categories, services, website, and details other people see in the directory.</p>
       </header>
       <OnboardingForm
-        initial={{ ...me.business, businessName: me.business.name }}
+        initial={{ ...me.business, businessName: me.business.name, ownerName: me.business.ownerName || me.user.name }}
         next={`/businesses/${id}`}
         submitLabel="Save listing"
       />

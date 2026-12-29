@@ -46,22 +46,27 @@ export default async function PublisherPage() {
           <AdminManager people={staff.people} />
         </section>
       ) : null}
+      <section className="stack">
+        <h2 className="serif">Research queue</h2>
+        {queue.queue.length === 0 ? <p className="muted">Nothing else is waiting.</p> : queue.queue.map((item) => (
+          <article key={item.id} className="card flat split-line">
+            <div>
+              <strong><Link href={`/publisher/groups/${item.id}`}>{item.name}</Link></strong>
+              <p className="meta">{item.city}</p>
+            </div>
+            <span className="pill unknown">{item.reason}</span>
+          </article>
+        ))}
+      </section>
       <details className="quiet-tools" open>
         <summary>Research tools</summary>
         <div className="stack">
-          <PublisherActions />
-          <section className="stack">
-            <h2 className="serif">Research queue</h2>
-            {queue.queue.length === 0 ? <p className="muted">Nothing else is waiting.</p> : queue.queue.map((item) => (
-              <article key={item.id} className="card flat split-line">
-                <div>
-                  <strong><Link href={`/publisher/groups/${item.id}`}>{item.name}</Link></strong>
-                  <p className="meta">{item.city}</p>
-                </div>
-                <span className="pill unknown">{item.reason}</span>
-              </article>
-            ))}
+          <section className="card flat stack">
+            <h2>Chrome group capture</h2>
+            <p className="muted">Download and install the plugin from the website, then open a Facebook group you can already see. Extract the listing fields on that page and send them here for review. The plugin does not collect member posts, and a capture does not verify posting rules.</p>
+            <p><Link className="btn primary" href="/publisher/plugin">Install the Chrome plugin</Link></p>
           </section>
+          <PublisherActions />
           <section className="stack">
             <h2 className="serif">Open corrections</h2>
             {queue.corrections.length === 0 ? <p className="muted">No buyer corrections waiting.</p> : queue.corrections.map((item) => (

@@ -14,11 +14,11 @@ export default function EditBusinessScreen() {
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
         <PageScroll keyboardShouldPersistTaps="handled">
-          <BackLink label="Listing" onPress={() => router.replace({ pathname: "/businesses/[id]", params: { id: id ?? "" } })} />
+          <BackLink label="Listing" fallback={{ pathname: "/businesses/[id]", params: { id: id ?? "" } }} />
           {mine ? (
             <BusinessProfileForm
               title="Edit listing"
-              detail="Update the services, towns, and details other people see in the directory."
+              detail="Update the names, website, services, and details other people see in the directory."
               saveLabel="Save listing"
               onSaved={() => router.replace({ pathname: "/businesses/[id]", params: { id: id ?? "" } })}
             />

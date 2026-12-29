@@ -1,4 +1,4 @@
-import type { GroupListing } from "@marketmap/domain";
+import { joinCategories, joinServiceTypes, parseCategories, parseServiceTypes, type GroupListing } from "@marketmap/domain";
 
 export type Role = "buyer" | "researcher" | "publisher" | "admin" | "super_admin";
 
@@ -7,15 +7,25 @@ export type User = { id: string; name: string; email: string; role: Role; passwo
 export type Business = {
   id: string;
   ownerId: string;
+  ownerName: string;
   name: string;
   category: string;
+  categories?: string[];
   town: string;
+  cities?: string[];
   zip: string;
   timeZone: string;
+  about: string;
+  services: string;
+  serviceTypes?: string[];
   offerings: string;
   audience: string;
   serviceArea: string;
   hours: string;
+  website: string;
+  phone: string;
+  email: string;
+  logoFile?: string | null;
   contact: string;
   boundaries: string;
   tone: string;
@@ -32,10 +42,21 @@ export function withNotificationSettings(business: Business): Business {
   return {
     ...business,
     town: text(business.town),
+    cities: Array.isArray(business.cities) ? business.cities.map((city) => text(city)).filter(Boolean) : undefined,
+    ownerName: text(business.ownerName),
+    about: text(business.about),
+    categories: parseCategories(business.categories?.length ? business.categories : business.category),
+    category: joinCategories(business.categories?.length ? business.categories : business.category),
+    serviceTypes: parseServiceTypes(business.serviceTypes ?? business.services),
+    services: joinServiceTypes(business.serviceTypes ?? business.services),
     offerings: text(business.offerings),
     audience: text(business.audience),
     serviceArea: text(business.serviceArea),
     hours: text(business.hours),
+    website: text(business.website),
+    phone: text(business.phone),
+    email: text(business.email),
+    logoFile: business.logoFile || null,
     contact: text(business.contact),
     boundaries: text(business.boundaries),
     remindersOptIn: Boolean(business.remindersOptIn),

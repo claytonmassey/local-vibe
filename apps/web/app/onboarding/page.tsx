@@ -29,18 +29,27 @@ export default async function OnboardingPage() {
           <>
             <p className="eyebrow">Business profile</p>
             <h1 className="display" style={{ fontSize: "clamp(42px, 6vw, 64px)" }}>Tell the planner what is true.</h1>
-            <p className="lede">{actor.business.category} · {actor.business.town} {actor.business.zip}. Drafts will only use these details.</p>
+            <p className="lede">{(actor.business.categories?.length ? actor.business.categories.join(" · ") : actor.business.category)} · {actor.business.town} {actor.business.zip}. Drafts will only use these details.</p>
             <OnboardingForm
               initial={{
+                id: actor.business.id,
+                ownerName: actor.business.ownerName || actor.user.name,
                 businessName: actor.business.name,
                 category: actor.business.category,
                 town: actor.business.town,
+                cities: actor.business.cities,
                 zip: actor.business.zip,
                 timeZone: actor.business.timeZone,
+                about: actor.business.about,
+                services: actor.business.services,
                 offerings: actor.business.offerings,
                 audience: actor.business.audience,
                 serviceArea: actor.business.serviceArea,
                 hours: actor.business.hours,
+                website: actor.business.website,
+                phone: actor.business.phone,
+                email: actor.business.email,
+                logoUrl: actor.business.logoFile ? `/business-logos/${actor.business.id}` : null,
                 contact: actor.business.contact,
                 boundaries: actor.business.boundaries,
                 tone: actor.business.tone,

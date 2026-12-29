@@ -110,15 +110,22 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
     signOut: () => request<void>("/api/v1/session", { method: "DELETE" }),
     me: () => request<MeDto>("/api/v1/me"),
     saveProfile: (body: {
+      ownerName?: string;
       businessName: string;
       category: string;
       town: string;
+      cities?: string[];
       zip: string;
       timeZone: string;
+      about?: string;
+      services?: string;
       offerings: string;
       audience: string;
       serviceArea: string;
       hours: string;
+      website?: string;
+      phone?: string;
+      email?: string;
       contact: string;
       boundaries: string;
       tone: string;
@@ -134,6 +141,8 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       return request<BusinessDirectoryResult>(`/api/v1/businesses${suffix ? `?${suffix}` : ""}`);
     },
     business: (id: string) => request<BusinessDirectoryDto>(`/api/v1/businesses/${id}`),
+    saveBusinessLogo: (image: string) => request<MeDto>("/api/v1/business/logo", { method: "POST", body: JSON.stringify({ image }) }),
+    clearBusinessLogo: () => request<MeDto>("/api/v1/business/logo", { method: "DELETE" }),
     towns: (q: string) => request<{ items: Array<{ name: string; state: string; label: string }> }>(`/api/v1/towns?q=${encodeURIComponent(q)}`),
     recommendations: () => request<{ items: RecommendedGroupDto[] }>("/api/v1/recommendations"),
     groups: (query: Record<string, string | undefined>) => {
@@ -184,6 +193,10 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
         existing: { id: string; name: string; listingStatus: string; message: string } | null;
       }>("/api/v1/groups/preview", { method: "POST", body: JSON.stringify({ url }) }),
     group: (id: string) => request<GroupDetailDto>(`/api/v1/groups/${id}`),
+    addGroupAdmin: (id: string, email: string) =>
+      request<{ admins: GroupDetailDto["admins"] }>(`/api/v1/groups/${id}/admins`, { method: "POST", body: JSON.stringify({ email }) }),
+    removeGroupAdmin: (id: string, userId: string) =>
+      request<{ admins: GroupDetailDto["admins"] }>(`/api/v1/groups/${id}/admins/${userId}`, { method: "DELETE" }),
     opportunities: (date: string) => request<{ items: OpportunityDto[] }>(`/api/v1/opportunities?date=${date}`),
     plan: (from: string, to: string) => request<{ items: PlanItemDto[] }>(`/api/v1/plans?from=${from}&to=${to}`),
     postingReminders: (from: string, to: string) =>
@@ -266,6 +279,7 @@ export function createClient(options: { baseUrl: string; getToken?: TokenSource 
       }>("/api/v1/admin/queue"),
     approveGroup: (id: string) => request<{ id: string; name: string }>(`/api/v1/admin/groups/${id}/approve`, { method: "POST" }),
     declineGroup: (id: string) => request<{ id: string; name: string }>(`/api/v1/admin/groups/${id}/decline`, { method: "POST" }),
+    removeGroup: (id: string) => request<{ id: string; name: string }>(`/api/v1/admin/groups/${id}`, { method: "DELETE" }),
     resolveCorrection: (id: string, note: string) =>
       request<{ id: string }>(`/api/v1/admin/corrections/${id}/resolve`, { method: "POST", body: JSON.stringify({ note }) }),
     catalog: (q?: string) =>

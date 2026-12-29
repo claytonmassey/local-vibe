@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { BUSINESS_CATEGORIES, joinCategories, parseCategories } from "@marketmap/domain";
 import { ReminderTimeFields } from "./reminder-time";
-
-const TYPES = ["Photography", "Bakery", "Landscaping", "Home services", "Retail", "Professional services", "Food", "Handmade"];
 const ZONES = [
   ["America/Chicago", "Central"],
   ["America/New_York", "Eastern"],
@@ -38,7 +37,8 @@ export function OnboardingFlow({ towns }: { towns: string[] }) {
   const [zip, setZip] = useState("77354");
   const [timeZone, setTimeZone] = useState("America/Chicago");
   const [businessName, setBusinessName] = useState("");
-  const [category, setCategory] = useState("Photography");
+  const [categories, setCategories] = useState<string[]>(["Photography"]);
+  const [categoryDraft, setCategoryDraft] = useState("");
   const [reminders, setReminders] = useState(true);
   const [time, setTime] = useState("08:00");
   const [groups, setGroups] = useState<Recommendation[]>([]);
@@ -51,7 +51,8 @@ export function OnboardingFlow({ towns }: { towns: string[] }) {
       setError("Enter the town and a 5-digit ZIP.");
       return;
     }
-    if (!businessName.trim() || !category.trim()) {
+    const savedCategories = parseCategories([...categories, categoryDraft]);
+    if (!businessName.trim() || !savedCategories.length) {
       setError("Add the business name and type.");
       return;
     }
@@ -62,7 +63,7 @@ export function OnboardingFlow({ towns }: { towns: string[] }) {
         method: "POST",
         body: JSON.stringify({
           businessName: businessName.trim(),
-          category: category.trim(),
+          category: joinCategories(savedCategories),
           town: town.trim(),
           zip: zip.trim(),
           timeZone,
@@ -106,7 +107,7 @@ export function OnboardingFlow({ towns }: { towns: string[] }) {
       <div className="stack" style={{ gap: 16 }}>
         <p className="eyebrow">Groups for you</p>
         <h1 className="display" style={{ fontSize: "clamp(36px, 5vw, 52px)" }}>Join a few local groups.</h1>
-        <p className="lede">These listings match {town} and {category}. Joining follows the group in Posternia so it shows on Home, and the phone can remind you on posting days.</p>
+        <p className="lede">These listings match {town} and {joinCategories(categories)}. Joining follows the group in Posternia so it shows on Home, and the phone can remind you on posting days.</p>
         {groups.length === 0 ? <p className="meta">No close matches yet. You can search the full directory next.</p> : (
           <div className="follow-list">
             {groups.map((group) => (
@@ -159,12 +160,31 @@ export function OnboardingFlow({ towns }: { towns: string[] }) {
           <h1 className="display" style={{ fontSize: "clamp(36px, 5vw, 52px)" }}>What type of business are you?</h1>
           <p className="lede">This stays on your profile and helps match groups that welcome your kind of work.</p>
           <label className="field"><span>Business name</span><input value={businessName} onChange={(event) => setBusinessName(event.target.value)} required placeholder="Clay's Hut" /></label>
+          <p className="meta">Pick from the list or add your own. Each category is stored as a type.</p>
           <div className="chip-row">
-            {TYPES.map((item) => (
-              <button key={item} type="button" className={category === item ? "chip on" : "chip"} onClick={() => setCategory(item)}>{item}</button>
-            ))}
+            {BUSINESS_CATEGORIES.map((item) => {
+              const selected = categories.some((value) => value.toLowerCase() === item.toLowerCase());
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  className={selected ? "chip on" : "chip"}
+                  onClick={() => setCategories(selected ? categories.filter((value) => value.toLowerCase() !== item.toLowerCase()) : parseCategories([...categories, item]))}
+                >
+                  {item}
+                </button>
+              );
+            })}
           </div>
-          <label className="field"><span>Business type</span><input value={category} onChange={(event) => setCategory(event.target.value)} required placeholder="Photography, bakery, landscaping" /></label>
+          {categories.filter((item) => !BUSINESS_CATEGORIES.some((value) => value.toLowerCase() === item.toLowerCase())).length ? (
+            <div className="chip-row">
+              {categories.filter((item) => !BUSINESS_CATEGORIES.some((value) => value.toLowerCase() === item.toLowerCase())).map((item) => (
+                <button key={item} type="button" className="chip on" onClick={() => setCategories(categories.filter((value) => value !== item))}>{item}</button>
+              ))}
+            </div>
+          ) : null}
+          <label className="field"><span>Add a category</span><input value={categoryDraft} onChange={(event) => setCategoryDraft(event.target.value)} placeholder="Portrait studio" /></label>
+          <button className="btn" type="button" disabled={!categoryDraft.trim()} onClick={() => { setCategories(parseCategories([...categories, categoryDraft])); setCategoryDraft(""); }}>Add category</button>
         </>
       ) : null}
       {step === 2 ? (

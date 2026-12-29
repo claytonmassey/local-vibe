@@ -23,7 +23,7 @@ export default function EditionScreen() {
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
         <PageScroll keyboardShouldPersistTaps="handled">
-          <BackLink />
+          <BackLink label="More" fallback="/(tabs)/more" />
           {(!edition && !error) || error ? <Status loading={!edition && !error} error={error} onRetry={() => load(query)} skeleton="article" /> : null}
           {edition ? (
             <>

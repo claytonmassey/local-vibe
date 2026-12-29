@@ -4,11 +4,11 @@ import { join } from "node:path";
 import ExcelJS from "exceljs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GroupListing } from "@marketmap/domain";
-import { isoDate } from "@marketmap/contracts";
+import { captureGroupBody, isoDate } from "@marketmap/contracts";
 import {
   commitImport, createPlanItem, getGroup, getHome, getOpportunities, getPlan, importGroupCsv, previewGroup,
-  generateDraft, getPublisherGroup, listAllDrafts, listBusinesses, listDraftsForDate, listFollowedGroups, listGroups, patchPlanItem, postingReminders, recommendedGroups, resolveCorrection,
-  savePublisherGroup, setFavorite, submitCorrection, type Actor,
+  generateDraft, getBusiness, getPublisherGroup, listAllDrafts, listBusinesses, listDraftsForDate, listFollowedGroups, listGroups, patchPlanItem, postingReminders, recommendedGroups, resolveCorrection,
+  saveBusiness, saveBusinessLogo, clearBusinessLogo, savePublisherGroup, setFavorite, submitCorrection, approveGroup, removeGroup, captureGroup, type Actor,
 } from "./services";
 import { parseGroupWorkbook } from "./workbook-import";
 import { groupVerificationBody, type GroupVerificationInput } from "./verification";
@@ -365,6 +365,89 @@ describe("publisher evidence and correction history", () => {
     expect(byTown.filterOptions.categories).toContain("Photography");
   });
 
+  it("saves website, services, and names on the business profile", async () => {
+    const saved = await saveBusiness(buyer, {
+      ownerName: "Sara Hale",
+      businessName: "Wild Orchid Photography",
+      category: "Photography",
+      town: "Magnolia",
+      zip: "77354",
+      timeZone: "America/Chicago",
+      about: "A Magnolia studio for family sessions.",
+      services: "Family sessions\nBrand portraits",
+      offerings: "Family sessions and brand portraits at the Magnolia studio.",
+      audience: "Families and local brands",
+      serviceArea: "Magnolia and The Woodlands",
+      hours: "Sessions by appointment",
+      website: "wildorchid.example",
+      phone: "281-555-0100",
+      email: "hello@wildorchid.example",
+      contact: "",
+      boundaries: "",
+      tone: "Friendly",
+    });
+    expect(saved.business?.ownerName).toBe("Sara Hale");
+    expect(saved.business?.website).toBe("https://wildorchid.example");
+    expect(saved.business?.services).toContain("Brand portraits");
+    expect(saved.business?.serviceTypes).toEqual(["Family sessions", "Brand portraits"]);
+    expect(saved.business?.categories).toEqual(["Photography"]);
+    const listing = await getBusiness(buyer, saved.business!.id);
+    expect(listing.website).toBe("https://wildorchid.example");
+    expect(listing.phone).toBe("281-555-0100");
+    expect(listing.serviceTypes).toEqual(["Family sessions", "Brand portraits"]);
+    const byService = await listBusinesses(buyer, { q: "brand portraits" });
+    expect(byService.items.some((item) => item.id === saved.business?.id)).toBe(true);
+    const byType = await listBusinesses(buyer, { category: "Brand portraits" });
+    expect(byType.items.some((item) => item.id === saved.business?.id)).toBe(true);
+    expect(byType.filterOptions.categories).toContain("Brand portraits");
+    const multi = await saveBusiness(buyer, {
+      ownerName: "Sara Hale",
+      businessName: "Wild Orchid Photography",
+      category: "Photography, Portraits",
+      town: "Magnolia",
+      zip: "77354",
+      timeZone: "America/Chicago",
+      offerings: "Family sessions and brand portraits at the Magnolia studio.",
+      audience: "Families and local brands",
+      serviceArea: "Magnolia and The Woodlands",
+      hours: "Sessions by appointment",
+      contact: "",
+      boundaries: "",
+      tone: "Friendly",
+    });
+    expect(multi.business?.categories).toEqual(["Photography", "Portraits"]);
+    expect(multi.business?.category).toBe("Photography, Portraits");
+    const byCategory = await listBusinesses(buyer, { category: "Portraits" });
+    expect(byCategory.items.some((item) => item.id === multi.business?.id)).toBe(true);
+    expect(byCategory.filterOptions.categories).toContain("Portraits");
+  });
+
+  it("saves and removes a business logo", async () => {
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const saved = await saveBusinessLogo(buyer, { image: png });
+    expect(saved.business?.logoUrl).toBe(`/business-logos/${saved.business?.id}`);
+    const listing = await getBusiness(buyer, saved.business!.id);
+    expect(listing.logoUrl).toBe(saved.business?.logoUrl);
+    const kept = await saveBusiness(buyer, {
+      ownerName: "Sara Hale",
+      businessName: "Wild Orchid Photography",
+      category: "Photography",
+      town: "Magnolia",
+      zip: "77354",
+      timeZone: "America/Chicago",
+      offerings: "Family sessions and brand portraits at the Magnolia studio.",
+      audience: "Families and local brands",
+      serviceArea: "Magnolia and The Woodlands",
+      hours: "Sessions by appointment",
+      contact: "",
+      boundaries: "",
+      tone: "Friendly",
+    });
+    expect(kept.business?.logoUrl).toBe(saved.business?.logoUrl);
+    const cleared = await clearBusinessLogo(buyer);
+    expect(cleared.business?.logoUrl).toBeNull();
+  });
+
   it("reminds on a followed group's allowed days even without a saved personal schedule", () => {
     updateStore((store) => { store.favorites = [{ businessId: "biz_sara", groupId: "grp_magnolia" }]; });
     const reminders = postingReminders(buyer, "2026-12-22", "2026-12-25");
@@ -407,6 +490,97 @@ describe("publisher evidence and correction history", () => {
     expect(updated.postingDays).toBe("Wednesday");
     expect(updated.ruleSummary).toBe("Business posts on Wednesday.");
     expect(getGroup(buyer, "grp_magnolia").canEdit).toBe(false);
+    expect(getGroup(buyer, "grp_magnolia").canRemove).toBe(false);
+    expect(getGroup(buyer, "grp_magnolia").canManageAdmins).toBe(false);
+    expect(getGroup(buyer, created.id).canManageAdmins).toBe(true);
+  });
+
+  it("lets group admins edit a listing and lets an owner or site admin remove it", async () => {
+    const { submitGroup, addGroupAdmin, removeGroupAdmin, updateGroupDetails } = await import("./services");
+    const created = await submitGroup(buyer, {
+      name: "Admin Remove Test Group",
+      url: "https://www.facebook.com/groups/admin-remove-test-group",
+      city: "Magnolia",
+      note: "Temporary listing for the remove check.",
+      image: "",
+      county: "",
+      region: "",
+      zips: "",
+      memberCount: "",
+      category: "",
+      audience: "",
+      promotion: "",
+      postingDays: "",
+      postingFrequency: "",
+      approvalRequired: "",
+      privacy: "",
+      rules: "",
+      notes: "",
+    });
+    approveGroup(publisher, created.id);
+    setFavorite(buyer, created.id, true);
+    updateStore((store) => {
+      store.users.push({ id: "user_lee", name: "Lee Chen", email: "lee@example.com", role: "buyer", passwordHash: null });
+    });
+    const lee: Actor = { user: { id: "user_lee", name: "Lee Chen", email: "lee@example.com", role: "buyer", passwordHash: null }, business: null, entitled: true };
+    expect(getGroup(publisher, created.id).canRemove).toBe(true);
+    expect(getGroup(buyer, created.id).canRemove).toBe(true);
+    await expect(addGroupAdmin(lee, created.id, "sara@wildorchid.example")).rejects.toMatchObject({ status: 403, code: "forbidden" });
+    const added = await addGroupAdmin(buyer, created.id, "lee@example.com");
+    expect(added.admins.map((person) => person.email)).toEqual(["sara@wildorchid.example", "lee@example.com"]);
+    expect(getGroup(lee, created.id).canEdit).toBe(true);
+    expect(updateGroupDetails(lee, created.id, { name: "Admin Remove Test Group", city: "Magnolia", postingDays: "Friday" }).postingDays).toBe("Friday");
+    expect(removeGroupAdmin(buyer, created.id, "user_lee").admins.map((person) => person.id)).toEqual(["user_sara"]);
+    await expect(removeGroup(lee, created.id)).rejects.toMatchObject({ status: 403, code: "forbidden" });
+    const staffPublisher = { ...publisher, user: { ...publisher.user, role: "publisher" as const } };
+    await expect(removeGroup(staffPublisher, created.id)).rejects.toMatchObject({ status: 403, code: "forbidden" });
+    const removed = await removeGroup(publisher, created.id);
+    expect(removed).toMatchObject({ id: created.id, name: "Admin Remove Test Group" });
+    expect(() => getGroup(buyer, created.id)).toThrowError(expect.objectContaining({ status: 404 }));
+    expect(readStore().favorites.some((item) => item.groupId === created.id)).toBe(false);
+    expect(listGroups(buyer, {}).items.some((item) => item.id === created.id)).toBe(false);
+  });
+
+  it("lets staff capture a Facebook group page into the research queue", async () => {
+    await expect(captureGroup(buyer, {
+      url: "https://www.facebook.com/groups/captured-magnolia-makers",
+      name: "Captured Magnolia Makers",
+      city: "Magnolia",
+    })).rejects.toMatchObject({ status: 403, code: "forbidden" });
+    const created = await captureGroup(publisher, {
+      url: "https://www.facebook.com/groups/captured-magnolia-makers/about",
+      name: "Captured Magnolia Makers",
+      city: "Magnolia",
+      about: "Local makers sharing work in Magnolia.",
+      rules: "Business posts on Thursday.",
+      memberCount: "2400",
+      privacy: "public",
+    });
+    expect(created).toMatchObject({ name: "Captured Magnolia Makers", created: true, listingStatus: "research" });
+    const saved = getPublisherGroup(publisher, created.id).group;
+    expect(saved.url).toBe("https://www.facebook.com/groups/captured-magnolia-makers");
+    expect(saved.ruleSummary).toBe("Business posts on Thursday.");
+    expect(saved.memberCount).toBe(2400);
+    expect(saved.privacy).toBe("public");
+    expect(saved.promotionStatus).toBe("unknown");
+    expect(saved.listingStatus).toBe("research");
+    const updated = await captureGroup(publisher, {
+      url: "https://www.facebook.com/groups/captured-magnolia-makers",
+      name: "Captured Magnolia Makers",
+      city: "Magnolia",
+      rules: "Business posts on Friday.",
+      memberCount: "2500",
+    });
+    expect(updated).toMatchObject({ id: created.id, created: false });
+    expect(getPublisherGroup(publisher, created.id).group.ruleSummary).toBe("Business posts on Friday.");
+    expect(getPublisherGroup(publisher, created.id).group.memberCount).toBe(2500);
+    expect(getPublisherGroup(publisher, created.id).group.listingStatus).toBe("research");
+    expect(captureGroupBody.parse({
+      url: "https://www.facebook.com/groups/captured-magnolia-makers",
+      name: "Captured Magnolia Makers",
+      city: "Magnolia",
+      notes: `Visible page text: ${"x".repeat(1000)}`,
+    }).notes).toHaveLength(1000);
   });
 
   it("saves every town on a group and finds it by any of those towns", async () => {

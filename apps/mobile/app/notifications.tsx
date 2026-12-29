@@ -31,7 +31,7 @@ export default function NotificationsScreen() {
       <Screen>
         <SafeAreaView style={{ flex: 1 }}>
           <PageScroll>
-            <BackLink />
+            <BackLink label="More" fallback="/(tabs)/more" />
             <Text style={{ fontFamily: serif, fontSize: 32, color: colors.ink }}>Reminders</Text>
             <Text style={{ color: colors.muted, fontSize: 13 }}>{appVersionLabel()}</Text>
             <Text style={{ color: colors.muted }}>Add a business first. Reminders use its timezone.</Text>
@@ -46,7 +46,7 @@ export default function NotificationsScreen() {
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
         <PageScroll>
-          <BackLink />
+          <BackLink label="More" fallback="/(tabs)/more" />
           <View style={{ gap: 6 }}>
             <Text style={{ color: colors.olive, letterSpacing: 1.4, fontSize: 11, fontWeight: "700" }}>SETTINGS</Text>
             <Text style={{ fontFamily: serif, fontSize: 32, color: colors.ink }}>Reminders</Text>

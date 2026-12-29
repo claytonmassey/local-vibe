@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { GroupCardDto } from "@marketmap/contracts";
 import { IconChevron } from "@/components/icons";
+import { KeepDayToggle } from "@/components/keep-day-toggle";
 import { Pill } from "@/components/ui";
 
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -49,7 +50,7 @@ function firstSentence(text: string): string {
 }
 
 export function scheduleCopy(group: Pick<GroupCardDto, "postingDays" | "postingFrequency" | "ruleSummary" | "approvalRequired" | "schedule" | "windows" | "promotionStatus" | "confidence" | "correction" | "joinAccess">) {
-  if (group.correction || group.confidence === "low") {
+  if (group.correction) {
     return { primary: "Schedule unconfirmed", secondary: "" };
   }
   if (group.promotionStatus === "not_allowed") {
@@ -86,11 +87,14 @@ function statusTone(group: Pick<GroupCardDto, "promotionStatus" | "confidence" |
 export function GroupDirectoryRow({
   group,
   pending = false,
+  day = null,
 }: {
   group: GroupCardDto;
   pending?: boolean;
+  day?: number | null;
 }) {
   const schedule = scheduleCopy(group);
+  const kept = Boolean(group.favorite && (group.schedule?.weekdays.includes(day ?? -1) || (!group.schedule && day != null)));
   const countyName = group.county.replace(/ County$/i, "").trim();
   const county = countyName && !(group.locationLabel || group.city).toLowerCase().includes(countyName.toLowerCase())
     ? `${countyName} County`
@@ -98,6 +102,15 @@ export function GroupDirectoryRow({
   const place = [group.locationLabel || group.city, county, group.distanceLabel].filter(Boolean).join(" · ");
   const status = pending ? "Waiting" : shortStatus(group);
   return (
+    <div className={day != null ? "group-row-wrap with-keep" : "group-row-wrap"}>
+      {day != null ? (
+        <KeepDayToggle
+          groupId={group.id}
+          day={day}
+          kept={kept}
+          schedule={group.schedule}
+        />
+      ) : null}
     <Link className="group-row" href={`/groups/${group.id}`}>
       <span className="group-row-identity">
         <img src={group.image || `/group-covers/${group.id}?avatar=1`} alt="" />
@@ -129,5 +142,6 @@ export function GroupDirectoryRow({
       </span>
       <span className="group-row-chev" aria-hidden="true"><IconChevron size={18} /></span>
     </Link>
+    </div>
   );
 }

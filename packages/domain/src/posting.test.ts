@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePostingSchedule, postingDates, postingDaysLabel, weekdaysFromPostingDays } from "./posting";
+import { isEverydayPosting, normalizePostingSchedule, postingDates, postingDaysLabel, postingWeekdaysForGroup, weekdaysFromPostingDays } from "./posting";
 
 describe("posting schedules", () => {
   it("keeps unique weekdays and clock times", () => {
@@ -29,5 +29,11 @@ describe("posting schedules", () => {
     expect(weekdaysFromPostingDays("Every Day")).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(weekdaysFromPostingDays("Monday (paid) Wednesday Every Day")).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(weekdaysFromPostingDays("Monday and Wednesay")).toEqual([1, 3]);
+  });
+
+  it("treats seven named days as everyday posting", () => {
+    expect(postingWeekdaysForGroup({ postingDays: "Every Day" })).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(isEverydayPosting([0, 1, 2, 3, 4, 5, 6])).toBe(true);
+    expect(isEverydayPosting([1, 3, 6])).toBe(false);
   });
 });

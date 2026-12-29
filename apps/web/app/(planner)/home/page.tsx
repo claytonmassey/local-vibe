@@ -6,7 +6,7 @@ import { AppIcon } from "@/components/app-icon";
 import { IconCalendar, IconChevron, IconPlus, IconSearch } from "@/components/icons";
 import { Pill } from "@/components/ui";
 import { currentActor } from "@/lib/current";
-import { getHome } from "@/lib/services";
+import { getHome, getMe } from "@/lib/services";
 import { civilWeekday } from "@marketmap/domain";
 
 export const metadata = { title: "Home" };
@@ -29,6 +29,7 @@ export default async function HomePage() {
   const actor = await currentActor();
   if (!actor) redirect("/login");
   const home = getHome(actor);
+  const me = getMe(actor);
   const weekdayIndex = new Date(`${home.today}T12:00:00Z`).getUTCDay();
   const day = Number(home.today.slice(8));
   const month = MONTHS[Number(home.today.slice(5, 7)) - 1];
@@ -184,6 +185,23 @@ export default async function HomePage() {
                 <IconChevron size={18} />
               </Link>
             ))}
+          </div>
+        </section>
+      ) : null}
+
+      {me.business ? (
+        <section className="business-home">
+          <span className="directory-mark large" aria-hidden="true">{me.business.logoUrl ? <img src={me.business.logoUrl} alt="" /> : me.business.name.slice(0, 1).toUpperCase()}</span>
+          <div>
+            <p className="eyebrow">Your business</p>
+            <h2>{me.business.name}</h2>
+            <p>{[me.business.ownerName || me.user.name, me.business.categories?.length ? me.business.categories.join(" · ") : me.business.category, me.business.town].filter(Boolean).join(" · ")}</p>
+            {me.business.serviceTypes.length ? <p className="meta">{me.business.serviceTypes.join(" · ")}</p> : null}
+          </div>
+          <div className="btn-row">
+            <Link className="btn primary" href={`/businesses/${me.business.id}`}>View listing</Link>
+            <Link className="btn" href={`/businesses/${me.business.id}/edit`}>Edit listing</Link>
+            <Link className="btn ghost" href="/businesses">Directory</Link>
           </div>
         </section>
       ) : null}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import type { RecommendedGroupDto } from "@marketmap/contracts";
+import { BUSINESS_CATEGORIES, joinCategories, parseCategories } from "@marketmap/domain";
 import { api } from "@/lib/api";
 import { syncReminders } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
@@ -9,7 +10,6 @@ import { ReminderTimeFields } from "@/components/reminder-time";
 import { Button, CheckRow, Chip, colors, Field, serif } from "@/components/ui";
 
 const TOWNS = ["Magnolia", "The Woodlands", "Tomball", "Montgomery", "Conroe"];
-const TYPES = ["Photography", "Bakery", "Landscaping", "Home services", "Retail", "Professional services", "Food", "Handmade"];
 const ZONES = [
   ["America/Chicago", "Central"],
   ["America/New_York", "Eastern"],
@@ -24,7 +24,8 @@ export function OnboardingFlow() {
   const [zip, setZip] = useState("77354");
   const [timeZone, setTimeZone] = useState("America/Chicago");
   const [businessName, setBusinessName] = useState("");
-  const [category, setCategory] = useState("Photography");
+  const [categories, setCategories] = useState<string[]>(["Photography"]);
+  const [categoryDraft, setCategoryDraft] = useState("");
   const [reminders, setReminders] = useState(true);
   const [time, setTime] = useState("08:00");
   const [groups, setGroups] = useState<RecommendedGroupDto[]>([]);
@@ -32,7 +33,8 @@ export function OnboardingFlow() {
   const [pending, setPending] = useState(false);
 
   async function save() {
-    if (town.trim().length < 2 || !/^\d{5}$/.test(zip.trim()) || !businessName.trim() || !category.trim()) {
+    const savedCategories = parseCategories([...categories, categoryDraft]);
+    if (town.trim().length < 2 || !/^\d{5}$/.test(zip.trim()) || !businessName.trim() || !savedCategories.length) {
       setError("Add the town, ZIP, business name, and business type.");
       return;
     }
@@ -41,7 +43,7 @@ export function OnboardingFlow() {
     try {
       await api.saveProfile({
         businessName: businessName.trim(),
-        category: category.trim(),
+        category: joinCategories(savedCategories),
         town: town.trim(),
         zip: zip.trim(),
         timeZone,
@@ -72,7 +74,7 @@ export function OnboardingFlow() {
       <View style={{ gap: 14 }}>
         <Text style={{ color: colors.olive, letterSpacing: 1.2, fontSize: 12, fontWeight: "700" }}>GROUPS FOR YOU</Text>
         <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>Join a few local groups.</Text>
-        <Text style={{ color: colors.muted, lineHeight: 21 }}>These listings match {town} and {category}. Joined groups show on Home, and this phone can remind you on posting days.</Text>
+        <Text style={{ color: colors.muted, lineHeight: 21 }}>These listings match {town} and {joinCategories(categories)}. Joined groups show on Home, and this phone can remind you on posting days.</Text>
         {groups.length === 0 ? <Text style={{ color: colors.muted }}>No close matches yet. You can search the full directory next.</Text> : groups.map((group) => (
           <View key={group.id} style={{ backgroundColor: colors.paper, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: colors.line, gap: 8 }}>
             <Pressable onPress={() => router.push({ pathname: "/groups/[id]", params: { id: group.id } })}>
@@ -128,10 +130,33 @@ export function OnboardingFlow() {
           <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>What type of business are you?</Text>
           <Text style={{ color: colors.muted, lineHeight: 21 }}>This stays on your profile and helps match groups that welcome your kind of work.</Text>
           <Field label="Business name" value={businessName} onChangeText={setBusinessName} placeholder="Clay's Hut" />
+          <Text style={{ color: colors.muted, lineHeight: 20 }}>Pick from the list or add your own. Each category is stored as a type.</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {TYPES.map((item) => <Chip key={item} label={item} selected={category === item} onPress={() => setCategory(item)} />)}
+            {BUSINESS_CATEGORIES.map((item) => {
+              const selected = categories.some((value) => value.toLowerCase() === item.toLowerCase());
+              return (
+                <Chip
+                  key={item}
+                  label={item}
+                  selected={selected}
+                  onPress={() => setCategories(selected ? categories.filter((value) => value.toLowerCase() !== item.toLowerCase()) : parseCategories([...categories, item]))}
+                />
+              );
+            })}
+            {categories.filter((item) => !BUSINESS_CATEGORIES.some((value) => value.toLowerCase() === item.toLowerCase())).map((item) => (
+              <Chip key={item} label={`${item} ×`} selected onPress={() => setCategories(categories.filter((value) => value !== item))} />
+            ))}
           </View>
-          <Field label="Business type" value={category} onChangeText={setCategory} placeholder="Photography, bakery, landscaping" />
+          <Field label="Add a category" value={categoryDraft} onChangeText={setCategoryDraft} placeholder="Portrait studio" />
+          <Button
+            label="Add category"
+            kind="ghost"
+            disabled={!categoryDraft.trim()}
+            onPress={() => {
+              setCategories(parseCategories([...categories, categoryDraft]));
+              setCategoryDraft("");
+            }}
+          />
         </>
       ) : null}
       {step === 2 ? (
@@ -153,7 +178,7 @@ export function OnboardingFlow() {
             setError("Enter the town and a 5-digit ZIP.");
             return;
           }
-          if (step === 1 && (!businessName.trim() || !category.trim())) {
+          if (step === 1 && (!businessName.trim() || !parseCategories([...categories, categoryDraft]).length)) {
             setError("Add the business name and type.");
             return;
           }

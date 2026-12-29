@@ -34,7 +34,7 @@ export default function TodayScreen() {
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
         <PageScroll>
-          <BackLink />
+          <BackLink fallback="/(tabs)" />
           {(!home && !error) || error ? <Status loading={!home && !error} error={error} onRetry={load} skeleton="day" /> : null}
           {home ? (
             <>

@@ -53,7 +53,7 @@ export default function LibraryScreen() {
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
         <PageScroll>
-          <BackLink label="More" />
+          <BackLink label="More" fallback="/(tabs)/more" />
           <View style={{ gap: 6 }}>
             <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>{entitled ? "Library" : "The edition is waiting."}</Text>
             {summary ? <Text style={{ color: colors.muted, lineHeight: 21 }}>{summary}</Text> : null}

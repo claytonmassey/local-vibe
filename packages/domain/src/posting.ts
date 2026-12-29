@@ -72,6 +72,27 @@ function normalizePostingDayText(text: string): string {
   return DAY_SPELLINGS.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), text);
 }
 
+export function postingWeekdaysForGroup(group: {
+  windows?: Array<{ weekdays: number[] }>;
+  postingDays?: string | null;
+  ruleSummary?: string | null;
+  postingFrequency?: string | null;
+}): number[] {
+  const fromWindows = [...new Set((group.windows ?? []).flatMap((window) => window.weekdays))]
+    .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)
+    .sort((left, right) => left - right);
+  if (fromWindows.length) return fromWindows;
+  const named = weekdaysFromPostingDays(group.postingDays);
+  if (named.length) return named;
+  const fromRules = weekdaysFromPostingDays(group.ruleSummary);
+  if (fromRules.length) return fromRules;
+  return weekdaysFromPostingDays(group.postingFrequency);
+}
+
+export function isEverydayPosting(weekdays: number[]): boolean {
+  return weekdays.length === 7;
+}
+
 /** Weekly posting days named in a group listing. Monthly recurrences stay unknown. */
 export function weekdaysFromPostingDays(text: string | null | undefined): number[] {
   const raw = normalizePostingDayText((text ?? "").trim());

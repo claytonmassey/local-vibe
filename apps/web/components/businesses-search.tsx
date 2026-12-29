@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { IconClose, IconSearch } from "@/components/icons";
+import { IconClose, IconFilter, IconSearch } from "@/components/icons";
 
 export type BusinessSearchFilters = {
   q?: string;
@@ -21,12 +21,33 @@ export function BusinessesToolbar({
   const active = activeFilters(filters);
 
   return (
-    <div className="groups-tools">
-      <div className="groups-actions">
-        <button type="button" className="icon-btn" aria-label="Search businesses" onClick={() => dialog.current?.showModal()}>
-          <IconSearch />
+    <div className="businesses-toolbar">
+      <div className="groups-tools">
+        <form className="groups-search-bar" action="/businesses">
+          <IconSearch size={18} />
+          <input name="q" defaultValue={filters.q} placeholder="Search businesses" aria-label="Search businesses" />
+          {filters.town ? <input type="hidden" name="town" value={filters.town} /> : null}
+          {filters.category ? <input type="hidden" name="category" value={filters.category} /> : null}
+        </form>
+        <button type="button" className="groups-filter-btn" onClick={() => dialog.current?.showModal()}>
+          <IconFilter size={18} />
+          <span>Filters</span>
         </button>
       </div>
+      {filterOptions.categories.length ? (
+        <div className="business-type-row" aria-label="Business types">
+          <Link className={!filters.category ? "chip on" : "chip"} href={businessesHref({ ...filters, category: undefined })}>Any type</Link>
+          {filterOptions.categories.map((category) => (
+            <Link
+              key={category}
+              className={filters.category === category ? "chip on" : "chip"}
+              href={businessesHref({ ...filters, category: filters.category === category ? undefined : category })}
+            >
+              {category}
+            </Link>
+          ))}
+        </div>
+      ) : null}
       {active.length ? (
         <div className="groups-active-filters">
           {active.map((item) => <span key={item} className="pill neutral">{item}</span>)}
@@ -80,4 +101,13 @@ function activeFilters(filters: BusinessSearchFilters): string[] {
   if (filters.town) labels.push(filters.town);
   if (filters.category) labels.push(filters.category);
   return labels;
+}
+
+function businessesHref(filters: BusinessSearchFilters): string {
+  const params = new URLSearchParams();
+  if (filters.q) params.set("q", filters.q);
+  if (filters.town) params.set("town", filters.town);
+  if (filters.category) params.set("category", filters.category);
+  const suffix = params.toString();
+  return suffix ? `/businesses?${suffix}` : "/businesses";
 }

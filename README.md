@@ -49,6 +49,10 @@ Use the repository's pinned pnpm 8.15.6 (`corepack pnpm` or `npx pnpm@8.15.6`) i
 
 Test checkout is not Stripe. The return page asks the server to confirm the order. A redirect alone does not unlock files. “Reset test access” on the library revokes that demo entitlement.
 
+## Chrome group capture
+
+Publishers and admins install the Chrome plugin from `/publisher/plugin`. Download the zip, unzip it, then load the unpacked folder in Chrome. Open a Facebook group page you can already see, extract the listing fields, review them, and send them to Posternia. New captures enter the research queue with rules still unverified. The plugin reads the current tab only. It does not sign in to Facebook or collect member posts.
+
 ## Publisher review and exports
 
 The publisher workspace accepts an `.xlsx` file of up to 5 MB with a `Facebook Groups` worksheet. It finds the template header row, reads actual hyperlink targets, and keeps business categories separate from community/audience types. Preview the selected file before importing; blocking issues must be corrected first. Reimporting an existing group keeps its current record.

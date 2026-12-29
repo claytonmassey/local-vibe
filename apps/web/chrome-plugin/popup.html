@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Posternia group capture</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <p class="eyebrow">Admin plugin</p>
+      <h1>Capture group</h1>
+      <p class="meta">Reads the Facebook group page you already have open. It does not collect member posts.</p>
+    </header>
+
+    <section id="signed-out" class="stack" hidden>
+      <label>Posternia site
+        <select id="api-base">
+          <option value="https://local-vibe-one.vercel.app">Production</option>
+          <option value="http://localhost:3010">Localhost 3010</option>
+        </select>
+      </label>
+      <label>Email <input id="email" type="email" autocomplete="username" /></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" /></label>
+      <button id="sign-in" type="button">Sign in</button>
+    </section>
+
+    <section id="signed-in" class="stack" hidden>
+      <p class="meta" id="who"></p>
+      <button id="extract" type="button">Extract this group page</button>
+      <form id="capture-form" class="stack" hidden>
+        <label>Group name <input id="name" required maxlength="120" /></label>
+        <label>Facebook link <input id="url" required maxlength="400" /></label>
+        <label>Town <input id="city" placeholder="Magnolia" maxlength="80" /></label>
+        <label>Member count <input id="memberCount" inputmode="numeric" maxlength="12" /></label>
+        <label>Privacy
+          <select id="privacy">
+            <option value="unknown">Unknown</option>
+            <option value="public">Public</option>
+            <option value="private">Private</option>
+          </select>
+        </label>
+        <label>About <textarea id="about" rows="3" maxlength="500"></textarea></label>
+        <label>Rules <textarea id="rules" rows="5" maxlength="2000"></textarea></label>
+        <label>Notes <textarea id="notes" rows="3" maxlength="1000"></textarea></label>
+        <button id="save" type="submit">Send to Posternia</button>
+      </form>
+      <p><a id="review-link" href="#" target="_blank" rel="noreferrer" hidden>Open review</a></p>
+      <button id="sign-out" class="ghost" type="button">Sign out</button>
+    </section>
+
+    <p id="status" class="meta" role="status"></p>
+    <script src="extract.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

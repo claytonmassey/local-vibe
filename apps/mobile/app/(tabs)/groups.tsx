@@ -258,7 +258,7 @@ function shortDays(weekdays: number[]) {
 }
 
 function scheduleCopy(group: GroupCardDto) {
-  if (group.correction || group.confidence === "low") return { primary: "Schedule unconfirmed", secondary: "" };
+  if (group.correction) return { primary: "Schedule unconfirmed", secondary: "" };
   if (group.promotionStatus === "not_allowed") {
     const first = group.ruleSummary.trim().split(/(?<=\.)\s/)[0]?.replace(/\.$/, "") || "Personal items only";
     return { primary: first, secondary: "" };

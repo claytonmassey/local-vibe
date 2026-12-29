@@ -10,7 +10,7 @@ export function GroupHelp({
   compact = false,
 }: {
   groupId: string;
-  history: { at: string; text: string }[];
+  history: { id: string; at: string; text: string }[];
   compact?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -32,7 +32,7 @@ export function GroupHelp({
             </button>
           </header>
           {history.length === 0 ? <p className="muted">No buyer-visible changes yet.</p> : (
-            <ul>{history.map((item) => <li key={item.at + item.text}>{item.at} — {item.text}</li>)}</ul>
+            <ul>{history.map((item) => <li key={item.id}>{item.at} — {item.text}</li>)}</ul>
           )}
           <CorrectionForm groupId={groupId} />
         </div>

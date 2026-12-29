@@ -209,12 +209,18 @@ function parseModeration(text: string): RuleCheck | null {
 function factSheet(input: DraftInput): string {
   return [
     `Business: ${input.businessName}`,
+    `Owner: ${input.ownerName?.trim() || "Not provided."}`,
     `Category: ${input.category}`,
     `Place: ${input.city} ${input.zip}`,
+    `About: ${input.about?.trim() || "Not provided."}`,
+    `Services: ${input.services?.trim() || "Not provided."}`,
     `Offerings: ${input.offerings.trim() || "Not provided."}`,
     `Who it is for: ${input.audience?.trim() || "Not provided."}`,
     `Also works in: ${input.serviceArea?.trim() || "Not provided."}`,
     `Hours: ${input.hours?.trim() || "Not provided."}`,
+    `Website: ${input.website?.trim() || "Not provided."}`,
+    `Phone: ${input.phone?.trim() || "Not provided."}`,
+    `Email: ${input.email?.trim() || "Not provided."}`,
     `How to reach them: ${input.contact?.trim() || "Not provided."}`,
     `Do not add: ${input.boundaries?.trim() || "Nothing extra was listed."}`,
     `Tone: ${input.tone}`,
@@ -227,7 +233,7 @@ function factSheet(input: DraftInput): string {
 }
 
 function allowedFacts(input: DraftInput): string {
-  return [input.businessName, input.category, input.city, input.zip, input.offerings, input.audience ?? "", input.serviceArea ?? "", input.hours ?? "", input.contact ?? "", input.boundaries ?? "", input.tone, input.talkingPoints, input.groupName ?? "", input.conditions ?? ""].join("\n");
+  return [input.businessName, input.ownerName ?? "", input.category, input.city, input.zip, input.about ?? "", input.services ?? "", input.offerings, input.audience ?? "", input.serviceArea ?? "", input.hours ?? "", input.website ?? "", input.phone ?? "", input.email ?? "", input.contact ?? "", input.boundaries ?? "", input.tone, input.talkingPoints, input.groupName ?? "", input.conditions ?? ""].join("\n");
 }
 
 export function parsePost(text: string): { title: string; body: string } {

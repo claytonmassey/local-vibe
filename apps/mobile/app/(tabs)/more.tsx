@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, Menu, MenuRow, PageScroll, Screen, serif } from "@/components/ui";
+import { BusinessLogo } from "@/components/business-logo";
 import { useSession } from "@/lib/session";
 import { appVersionLabel } from "@/lib/updates";
 
@@ -22,10 +23,13 @@ export default function MoreScreen() {
             <Text style={{ color: colors.muted }}>{me?.user.email}</Text>
           </View>
 
-          <View style={{ backgroundColor: colors.paper, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: colors.line, gap: 4 }}>
-            <Text style={{ color: colors.ink, fontWeight: "700" }}>{me?.business ? me.business.name : "No business profile yet"}</Text>
-            <Text style={{ color: colors.muted }}>{me?.business ? [me.business.category, me.business.town, me.business.zip].filter(Boolean).join(" · ") : "Add your location and business type so groups can be recommended."}</Text>
-            <Text style={{ color: colors.muted }}>{roleLabel}{me?.entitled ? ` · ${me.editionName}` : " · No paid edition yet"}</Text>
+          <View style={{ backgroundColor: colors.forest, borderRadius: 22, padding: 16, gap: 12 }}>
+            {me?.business ? <BusinessLogo name={me.business.name} logoUrl={me.business.logoUrl} size={56} radius={16} light /> : null}
+            <Text style={{ color: "#d4d4d4", letterSpacing: 1.2, fontSize: 11, fontWeight: "700" }}>YOUR BUSINESS</Text>
+            <Text style={{ color: "#ffffff", fontSize: 22, fontWeight: "700" }}>{me?.business ? me.business.name : "No business profile yet"}</Text>
+            <Text style={{ color: "#e5e5e5" }}>{me?.business ? [me.business.ownerName || me.user.name, me.business.categories?.length ? me.business.categories.join(" · ") : me.business.category, me.business.town, me.business.zip].filter(Boolean).join(" · ") : "Add your location and business type so groups can be recommended."}</Text>
+            {me?.business?.serviceTypes?.length ? <Text style={{ color: "#e5e5e5" }}>{me.business.serviceTypes.join(" · ")}</Text> : null}
+            <Text style={{ color: "#d4d4d4" }}>{roleLabel}{me?.entitled ? ` · ${me.editionName}` : " · No paid edition yet"}</Text>
           </View>
 
           <Menu>
@@ -38,7 +42,7 @@ export default function MoreScreen() {
           </Menu>
 
           <Menu>
-            <MenuRow label={me?.business ? "Business profile" : "Add your business"} onPress={() => router.push("/onboarding")} />
+            <MenuRow label={me?.business ? "Edit listing" : "Add your business"} onPress={() => me?.business ? router.push({ pathname: "/businesses/[id]/edit", params: { id: me.business.id } }) : router.push("/onboarding")} />
             <MenuRow label="Settings" detail={me?.business?.remindersOptIn ? `On · ${reminderTimeLabel(me.business.notificationTime)}` : "Reminders off"} onPress={() => router.push("/notifications")} last />
           </Menu>
 

@@ -5,12 +5,14 @@ import {
   checkoutBody,
   correctionBody,
   favoriteBody,
+  businessLogoBody,
   draftImageBody,
   draftImageChunkBody,
   draftImageUploadStartBody,
   generateDraftBody,
   assistDraftBody,
   grantAdminBody,
+  addGroupAdminBody,
   isoDate,
   notificationSettingsBody,
   onboardingBody,
@@ -21,6 +23,7 @@ import {
   signInBody,
   signUpBody,
   submitGroupBody,
+  captureGroupBody,
   importGroupCsvBody,
   updateGroupBody,
 } from "@marketmap/contracts";
@@ -35,6 +38,9 @@ import {
   adminQueue,
   approveGroup,
   declineGroup,
+  removeGroup,
+  addGroupAdmin,
+  removeGroupAdmin,
   grantAdmin,
   listStaff,
   revokeAdmin,
@@ -79,9 +85,12 @@ import {
   reconcileOrder,
   refundOrder,
   submitGroup,
+  captureGroup,
   importGroupCsv,
   updateGroupDetails,
   saveBusiness,
+  saveBusinessLogo,
+  clearBusinessLogo,
   saveNotificationSettings,
   savePostingSchedule,
   setFavorite,
@@ -107,7 +116,10 @@ async function handle(req: Request, context: Ctx): Promise<Response> {
     return withMeta(response, requestId);
   } catch (error) {
     if (error instanceof ZodError) {
-      const message = error.issues[0]?.message ?? "Check the form and try again.";
+      const issue = error.issues[0];
+      const field = issue?.path?.filter((part) => part !== "").join(".");
+      const detail = issue?.message ?? "Check the form and try again.";
+      const message = field ? `${field}: ${detail}` : detail;
       return withMeta(jsonError(new ApiError(422, "invalid_input", message), requestId), requestId);
     }
     return withMeta(jsonError(error, requestId), requestId);
@@ -137,6 +149,21 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   }
   if (key === "GET me") return Response.json(getMe(actor));
   if (key === "POST onboarding") return Response.json(await saveBusiness(actor, onboardingBody.parse(await req.json())));
+  if (path[0] === "business" && path[1] === "logo" && !path[2] && req.method === "POST") {
+    const contentType = req.headers.get("content-type") ?? "";
+    if (contentType.includes("multipart/form-data")) {
+      const form = await req.formData();
+      const file = form.get("file");
+      if (!(file instanceof File) || file.size < 32 || file.size > 2 * 1024 * 1024) {
+        throw new ApiError(422, "invalid_image", "Choose a JPG, PNG, WEBP, GIF, or AVIF logo under 2 MB.");
+      }
+      return Response.json(await saveBusinessLogo(actor, { bytes: Buffer.from(await file.arrayBuffer()) }));
+    }
+    return Response.json(await saveBusinessLogo(actor, { image: businessLogoBody.parse(await req.json()).image }));
+  }
+  if (path[0] === "business" && path[1] === "logo" && !path[2] && req.method === "DELETE") {
+    return Response.json(await clearBusinessLogo(actor));
+  }
   if (key === "PATCH notifications") return Response.json(await saveNotificationSettings(actor, notificationSettingsBody.parse(await req.json())));
   if (key === "GET editions") return Response.json({ ...catalog(), match: query.q ? matchQuery(query.q) : null });
   if (key === "GET home") return Response.json(getHome(actor, query.date ? isoDate.parse(query.date) : undefined));
@@ -214,6 +241,12 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   if (path[0] === "groups" && path[1] && !path[2] && req.method === "PATCH") {
     return Response.json(updateGroupDetails(actor, path[1], updateGroupBody.parse(await req.json())));
   }
+  if (path[0] === "groups" && path[1] && path[2] === "admins" && !path[3] && req.method === "POST") {
+    return Response.json(await addGroupAdmin(actor, path[1], addGroupAdminBody.parse(await req.json()).email), { status: 201 });
+  }
+  if (path[0] === "groups" && path[1] && path[2] === "admins" && path[3] && req.method === "DELETE") {
+    return Response.json(removeGroupAdmin(actor, path[1], decodeURIComponent(path[3])));
+  }
   if (key === "POST checkout") {
     checkoutBody.parse(await req.json());
     return Response.json(createCheckout(actor), { status: 201 });
@@ -231,6 +264,7 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
     const body = correctionBody.parse(await req.json());
     return Response.json(submitCorrection(actor, body.groupId, body.message), { status: 201 });
   }
+  if (key === "POST admin/groups/capture") return Response.json(await captureGroup(actor, captureGroupBody.parse(await req.json())), { status: 201 });
   if (key === "GET admin/queue") return Response.json(adminQueue(actor));
   if (path[0] === "admin" && path[1] === "groups" && path[2] && path[3] === "verification") {
     if (req.method === "GET") return Response.json(getPublisherGroup(actor, path[2]));
@@ -249,6 +283,9 @@ async function dispatch(req: Request, path: string[]): Promise<Response> {
   }
   if (path[0] === "admin" && path[1] === "groups" && path[2] && path[3] === "decline" && req.method === "POST") {
     return Response.json(declineGroup(actor, path[2]));
+  }
+  if (path[0] === "admin" && path[1] === "groups" && path[2] && !path[3] && req.method === "DELETE") {
+    return Response.json(await removeGroup(actor, path[2]));
   }
   if (key === "POST admin/imports") {
     if (!actor || !["publisher", "admin", "super_admin"].includes(actor.user.role)) {

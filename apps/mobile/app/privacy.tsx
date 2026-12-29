@@ -38,7 +38,7 @@ export function Legal({ title, children, onTerms }: { title: string; children: R
     <Screen>
       <SafeAreaView style={{ flex: 1 }}>
         <PageScroll>
-          <BackLink />
+          <BackLink label="More" fallback="/(tabs)/more" />
           <View style={{ gap: 6 }}>
             <Text style={{ color: colors.olive, fontWeight: "700", letterSpacing: 1.4, fontSize: 11 }}>POSTERNIA</Text>
             <Text style={{ fontFamily: serif, fontSize: 32, lineHeight: 36, color: colors.ink }}>{title}</Text>

@@ -4,9 +4,23 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { PlanItemDto } from "@marketmap/contracts";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ChoiceRow, CoverageTowns, DayChips, FREQUENCIES } from "@/components/group-fields";
+import { ChoiceRow, DayChips, FREQUENCIES } from "@/components/group-fields";
+import { BUSINESS_CATEGORIES, joinCategories, parseCategories } from "@marketmap/domain";
 import { TownSearch } from "@/components/town-search";
 import { IconCheck, IconPlus } from "@/components/icons";
+import { prepareBusinessLogo } from "@/lib/prepare-business-logo";
+import { CategoriesField } from "@/components/categories-field";
+import { ServiceTypesField } from "@/components/service-types-field";
+
+const PROFILE_TABS = [
+  { id: "names", label: "Names" },
+  { id: "where", label: "Where" },
+  { id: "services", label: "Services" },
+  { id: "contact", label: "Contact" },
+  { id: "posts", label: "Posts" },
+] as const;
+
+type ProfileTab = (typeof PROFILE_TABS)[number]["id"];
 
 async function send(path: string, init?: RequestInit) {
   const response = await fetch(path, {
@@ -82,30 +96,91 @@ export function SignInForm({ mode }: { mode: "signup" | "signin" }) {
   );
 }
 
-export function OnboardingForm({ initial, next = "/home", submitLabel = "Save and continue" }: { initial?: { businessName: string; category: string; town?: string; zip: string; timeZone: string; offerings: string; audience?: string; serviceArea?: string; hours?: string; contact?: string; boundaries?: string; tone: string; remindersOptIn?: boolean }; next?: string; submitLabel?: string }) {
+export function OnboardingForm({ initial, next = "/home", submitLabel = "Save and continue" }: { initial?: { id?: string; ownerName?: string; businessName: string; category: string; town?: string; cities?: string[]; zip: string; timeZone: string; about?: string; services?: string; offerings: string; audience?: string; serviceArea?: string; hours?: string; website?: string; phone?: string; email?: string; logoUrl?: string | null; contact?: string; boundaries?: string; tone: string; remindersOptIn?: boolean }; next?: string; submitLabel?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [tab, setTab] = useState<ProfileTab>("names");
+  const [logoUrl, setLogoUrl] = useState(initial?.logoUrl ?? null);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [towns, setTowns] = useState(initial?.cities?.length ? initial.cities : [initial?.town ?? ""]);
+  const logoInput = useRef<HTMLInputElement>(null);
+
+  async function uploadLogo(file: File) {
+    setLogoBusy(true);
+    setError(null);
+    try {
+      const prepared = await prepareBusinessLogo(file);
+      const body = new FormData();
+      body.set("file", prepared);
+      const response = await fetch("/api/v1/business/logo", { method: "POST", credentials: "same-origin", body });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error?.message || "The logo could not be saved.");
+      setLogoUrl(data.business?.logoUrl ? `${data.business.logoUrl}?t=${Date.now()}` : null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The logo could not be saved.");
+    } finally {
+      setLogoBusy(false);
+      if (logoInput.current) logoInput.current.value = "";
+    }
+  }
+
+  async function removeLogo() {
+    setLogoBusy(true);
+    setError(null);
+    try {
+      await send("/api/v1/business/logo", { method: "DELETE" });
+      setLogoUrl(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The logo could not be removed.");
+    } finally {
+      setLogoBusy(false);
+    }
+  }
+
   return (
     <form
-      className="form-grid two"
+      className="profile-form"
+      noValidate
       onSubmit={async (event) => {
         event.preventDefault();
-        const form = new FormData(event.currentTarget);
+        const formEl = event.currentTarget;
+        if (!formEl.checkValidity()) {
+          const invalid = formEl.querySelector<HTMLElement>(":invalid");
+          const pane = invalid?.closest<HTMLElement>("[data-profile-tab]");
+          const nextTab = pane?.dataset.profileTab as ProfileTab | undefined;
+          if (nextTab) setTab(nextTab);
+          window.setTimeout(() => formEl.reportValidity(), 0);
+          return;
+        }
+        const form = new FormData(formEl);
+        const selectedTowns = towns.map((town) => town.trim()).filter(Boolean);
+        if (!selectedTowns.length) {
+          setTab("where");
+          setError("Enter at least one town.");
+          return;
+        }
         setPending(true);
         setError(null);
         try {
           await send("/api/v1/onboarding", {
             method: "POST",
             body: JSON.stringify({
+              ownerName: form.get("ownerName"),
               businessName: form.get("businessName"),
               category: form.get("category"),
-              town: form.get("town"),
+              town: selectedTowns[0],
+              cities: selectedTowns,
               zip: form.get("zip"),
               timeZone: form.get("timeZone"),
+              about: form.get("about"),
+              services: form.get("services"),
               offerings: form.get("offerings"),
               audience: form.get("audience"),
-              serviceArea: form.get("serviceArea"),
+              serviceArea: selectedTowns.slice(1).join(", ") || form.get("serviceArea"),
               hours: form.get("hours"),
+              website: form.get("website"),
+              phone: form.get("phone"),
+              email: form.get("email"),
               contact: form.get("contact"),
               boundaries: form.get("boundaries"),
               tone: form.get("tone"),
@@ -120,41 +195,122 @@ export function OnboardingForm({ initial, next = "/home", submitLabel = "Save an
         }
       }}
     >
-      <label className="field"><span>Business name</span><input name="businessName" defaultValue={initial?.businessName} required /></label>
-      <label className="field"><span>Category</span><input name="category" defaultValue={initial?.category} placeholder="Photography, bakery, landscaping" required /></label>
-      <label className="field"><span>Town</span><input name="town" defaultValue={initial?.town} placeholder="Magnolia" required minLength={2} /></label>
-      <label className="field"><span>ZIP</span><input name="zip" defaultValue={initial?.zip ?? "77354"} pattern="\d{5}" required /></label>
-      <label className="field">
-        <span>Timezone</span>
-        <select name="timeZone" defaultValue={initial?.timeZone ?? "America/Chicago"}>
-          <option value="America/Chicago">Central — America/Chicago</option>
-          <option value="America/New_York">Eastern — America/New_York</option>
-          <option value="America/Denver">Mountain — America/Denver</option>
-          <option value="America/Los_Angeles">Pacific — America/Los_Angeles</option>
-        </select>
-      </label>
-      <label className="field"><span>Where else you work</span><input name="serviceArea" defaultValue={initial?.serviceArea} placeholder="The Woodlands, Tomball" /></label>
-      <label className="field" style={{ gridColumn: "1 / -1" }}><span>What you actually offer</span><textarea name="offerings" defaultValue={initial?.offerings} placeholder="The services or products a post is allowed to mention." /></label>
-      <label className="field" style={{ gridColumn: "1 / -1" }}><span>Who it is for</span><textarea name="audience" defaultValue={initial?.audience} placeholder="Families, new homeowners, downtown shops." /></label>
-      <label className="field"><span>Hours</span><input name="hours" defaultValue={initial?.hours} placeholder="Tue–Fri, 9–5, or by appointment" /></label>
-      <label className="field"><span>How people reach you</span><input name="contact" defaultValue={initial?.contact} placeholder="A phone number or site you are willing to share" /></label>
-      <label className="field" style={{ gridColumn: "1 / -1" }}><span>Leave these out</span><textarea name="boundaries" defaultValue={initial?.boundaries} placeholder="Prices, discounts, years in business, customer names." /></label>
-      <label className="field">
-        <span>Preferred tone</span>
-        <select name="tone" defaultValue={initial?.tone ?? "Friendly"}>
-          {["Friendly", "Professional", "Warm", "Direct"].map((tone) => <option key={tone}>{tone}</option>)}
-        </select>
-      </label>
-      <label className="check">
-        <input type="checkbox" name="remindersOptIn" defaultChecked={initial?.remindersOptIn} />
-        <span>Send a notification when I can post in a group. Set the exact time in Settings.</span>
-      </label>
+      <div className="profile-tabs" role="tablist" aria-label="Business profile sections">
+        {PROFILE_TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            className={tab === item.id ? "on" : undefined}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <section className="profile-section" data-profile-tab="names" hidden={tab !== "names"}>
+        <h2>Names</h2>
+        {initial?.id ? (
+          <div className="profile-logo">
+            <span className="directory-mark large" aria-hidden="true">
+              {logoUrl ? <img src={logoUrl} alt="" /> : initials(initial.businessName)}
+            </span>
+            <div>
+              <p className="field-label">Logo</p>
+              <p className="meta">Shown on your listing and in the directory.</p>
+              <div className="btn-row">
+                <button className="btn" type="button" disabled={logoBusy} onClick={() => logoInput.current?.click()}>{logoBusy ? "Saving…" : logoUrl ? "Replace logo" : "Add logo"}</button>
+                {logoUrl ? <button className="btn" type="button" disabled={logoBusy} onClick={() => void removeLogo()}>Remove</button> : null}
+              </div>
+              <input ref={logoInput} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file) void uploadLogo(file);
+              }} />
+            </div>
+          </div>
+        ) : null}
+        <div className="form-grid two">
+          <label className="field"><span>Your name</span><input name="ownerName" defaultValue={initial?.ownerName} placeholder="The name people should see" /></label>
+          <label className="field"><span>Business name</span><input name="businessName" defaultValue={initial?.businessName} required /></label>
+          <div className="span-2"><CategoriesField initial={initial?.category} /></div>
+        </div>
+      </section>
+      <section className="profile-section" data-profile-tab="where" hidden={tab !== "where"}>
+        <h2>Where</h2>
+        <div className="form-grid two">
+          <div className="town-list span-2">
+            {towns.map((town, index) => (
+              <div className="town-row" key={index}>
+                <TownSearch
+                  label={index === 0 ? "Town" : `Town ${index + 1}`}
+                  value={town}
+                  required={index === 0}
+                  onChange={(next) => setTowns(towns.map((item, itemIndex) => itemIndex === index ? next : item))}
+                />
+                {towns.length > 1 ? <button type="button" className="btn ghost" onClick={() => setTowns(towns.filter((_, itemIndex) => itemIndex !== index))}>Remove</button> : null}
+              </div>
+            ))}
+            {towns.length < 12 ? <button type="button" className="btn ghost" onClick={() => setTowns([...towns, ""])}>Add another town</button> : null}
+          </div>
+          <label className="field"><span>ZIP</span><input name="zip" defaultValue={initial?.zip ?? "77354"} pattern="\d{5}" required /></label>
+          <label className="field">
+            <span>Timezone</span>
+            <select name="timeZone" defaultValue={initial?.timeZone ?? "America/Chicago"}>
+              <option value="America/Chicago">Central — America/Chicago</option>
+              <option value="America/New_York">Eastern — America/New_York</option>
+              <option value="America/Denver">Mountain — America/Denver</option>
+              <option value="America/Los_Angeles">Pacific — America/Los_Angeles</option>
+            </select>
+          </label>
+          <label className="field"><span>Where else you work</span><input name="serviceArea" defaultValue={initial?.serviceArea} placeholder="The Woodlands, Tomball" /></label>
+        </div>
+      </section>
+      <section className="profile-section" data-profile-tab="services" hidden={tab !== "services"}>
+        <h2>Services</h2>
+        <div className="form-grid two">
+          <label className="field span-2"><span>About</span><textarea name="about" defaultValue={initial?.about} placeholder="A short description people can read on your listing." /></label>
+          <div className="span-2"><ServiceTypesField initial={initial?.services} /></div>
+          <label className="field span-2"><span>What you actually offer</span><textarea name="offerings" defaultValue={initial?.offerings} placeholder="The services or products a post is allowed to mention." /></label>
+          <label className="field span-2"><span>Who it is for</span><textarea name="audience" defaultValue={initial?.audience} placeholder="Families, new homeowners, downtown shops." /></label>
+        </div>
+      </section>
+      <section className="profile-section" data-profile-tab="contact" hidden={tab !== "contact"}>
+        <h2>Contact</h2>
+        <div className="form-grid two">
+          <label className="field span-2"><span>Website</span><input name="website" defaultValue={initial?.website} placeholder="clayshut.com" inputMode="url" /></label>
+          <label className="field"><span>Phone</span><input name="phone" defaultValue={initial?.phone} placeholder="A number you are willing to share" inputMode="tel" /></label>
+          <label className="field"><span>Public email</span><input name="email" type="email" defaultValue={initial?.email} placeholder="hello@yourbusiness.com" /></label>
+          <label className="field"><span>Hours</span><input name="hours" defaultValue={initial?.hours} placeholder="Tue–Fri, 9–5, or by appointment" /></label>
+          <label className="field"><span>Other ways to reach you</span><input name="contact" defaultValue={initial?.contact} placeholder="A booking note or extra contact detail" /></label>
+        </div>
+      </section>
+      <section className="profile-section" data-profile-tab="posts" hidden={tab !== "posts"}>
+        <h2>Posts</h2>
+        <div className="form-grid two">
+          <label className="field span-2"><span>Leave these out</span><textarea name="boundaries" defaultValue={initial?.boundaries} placeholder="Prices, discounts, years in business, customer names." /></label>
+          <label className="field">
+            <span>Preferred tone</span>
+            <select name="tone" defaultValue={initial?.tone ?? "Friendly"}>
+              {["Friendly", "Professional", "Warm", "Direct"].map((tone) => <option key={tone}>{tone}</option>)}
+            </select>
+          </label>
+          <label className="check">
+            <input type="checkbox" name="remindersOptIn" defaultChecked={initial?.remindersOptIn} />
+            <span>Send a notification when I can post in a group. Set the exact time in Settings.</span>
+          </label>
+        </div>
+      </section>
       <div>
         <button className="btn primary" disabled={pending}>{pending ? "Saving…" : submitLabel}</button>
         {error ? <p className="error" role="alert">{error}</p> : null}
       </div>
     </form>
   );
+}
+
+function initials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "B";
 }
 
 export function PlanButtons({
@@ -427,7 +583,7 @@ export function PostingTimes({
         setPending(false);
       }
     }}>
-      <p className="meta">{joined ? "These times are for your reminders. They stay on your account." : "Saving these times joins the group and turns on reminders for those days."}</p>
+      {joined ? null : <p className="meta">Saving these times joins the group and turns on reminders for those days.</p>}
       <div className="day-row" role="group" aria-label="Days you can post">
         {WEEKDAYS.map((label, day) => (
           <button key={label} type="button" className={days.includes(day) ? "day on" : "day"} aria-pressed={days.includes(day)} onClick={() => toggle(day)}>{label}</button>
@@ -476,27 +632,31 @@ const emptyDetails: GroupDetailsValue = {
   notes: "",
 };
 
-function GroupDetailFields({ value, onChange }: { value: GroupDetailsValue; onChange: (next: GroupDetailsValue) => void }) {
-  function set<K extends keyof GroupDetailsValue>(key: K, next: string) {
-    onChange({ ...value, [key]: next });
+function GroupCategoryFields({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  const categories = parseCategories(value);
+  const [draft, setDraft] = useState("");
+  function setCategories(next: string[]) {
+    onChange(joinCategories(next));
   }
   return (
-    <>
-      <label className="field"><span>County</span><input value={value.county} onChange={(event) => set("county", event.target.value)} /></label>
-      <label className="field"><span>Region</span><input value={value.region} onChange={(event) => set("region", event.target.value)} /></label>
-      <label className="field"><span>ZIP codes</span><input value={value.zips} onChange={(event) => set("zips", event.target.value)} placeholder="77354, 77355" /></label>
-      <label className="field"><span>Member count</span><input value={value.memberCount} inputMode="numeric" onChange={(event) => set("memberCount", event.target.value)} /></label>
-      <label className="field"><span>Business category</span><input value={value.category} onChange={(event) => set("category", event.target.value)} /></label>
-      <label className="field"><span>Community / audience</span><input value={value.audience} onChange={(event) => set("audience", event.target.value)} /></label>
-      <ChoiceRow label="Promotion allowed" value={value.promotion} options={[["", "Unknown"], ["yes", "Yes"], ["conditional", "Conditional"], ["no", "No"]]} onChange={(next) => set("promotion", next)} />
-      <DayChips value={value.postingDays} onChange={(next) => set("postingDays", next)} />
-      <ChoiceRow label="Posting frequency" value={FREQUENCIES.includes(value.postingFrequency) ? value.postingFrequency : ""} options={[["", "Unknown"], ...FREQUENCIES.map((item) => [item, item] as [string, string])]} onChange={(next) => set("postingFrequency", next)} />
-      <label className="field"><span>Posting frequency details</span><input value={value.postingFrequency} onChange={(event) => set("postingFrequency", event.target.value)} placeholder="Daily or special days" /></label>
-      <ChoiceRow label="Approval required" value={value.approvalRequired} options={[["", "Unknown"], ["yes", "Yes"], ["no", "No"]]} onChange={(next) => set("approvalRequired", next)} />
-      <ChoiceRow label="Privacy" value={value.privacy} options={[["", "Unknown"], ["public", "Public"], ["private", "Private"]]} onChange={(next) => set("privacy", next)} />
-      <label className="field"><span>Rules summary</span><textarea value={value.rules} onChange={(event) => set("rules", event.target.value)} /></label>
-      <label className="field"><span>Research notes</span><textarea value={value.notes} onChange={(event) => set("notes", event.target.value)} /></label>
-    </>
+    <div className="stack">
+      <p className="field-label">Business categories</p>
+      <div className="groups-radius-list">
+        {BUSINESS_CATEGORIES.map((item) => {
+          const on = categories.some((category) => category.toLowerCase() === item.toLowerCase());
+          return (
+            <button key={item} type="button" className={on ? "groups-radius-chip on" : "groups-radius-chip"} onClick={() => setCategories(on ? categories.filter((category) => category.toLowerCase() !== item.toLowerCase()) : parseCategories([...categories, item]))}>
+              {item}
+            </button>
+          );
+        })}
+        {categories.filter((item) => !BUSINESS_CATEGORIES.some((category) => category.toLowerCase() === item.toLowerCase())).map((item) => (
+          <button key={item} type="button" className="groups-radius-chip on" onClick={() => setCategories(categories.filter((category) => category !== item))}>{item}</button>
+        ))}
+      </div>
+      <label className="field"><span>Add a category</span><input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Portrait studio" /></label>
+      <button type="button" className="btn ghost" disabled={!draft.trim()} onClick={() => { setCategories(parseCategories([...categories, draft])); setDraft(""); }}>Add category</button>
+    </div>
   );
 }
 
@@ -506,57 +666,76 @@ export function GroupDetailsForm({
   city,
   cities,
   details,
+  section,
 }: {
   groupId: string;
   name: string;
   city: string;
   cities?: string[];
   details: GroupDetailsValue;
+  section: "place" | "rules";
 }) {
   const router = useRouter();
   const [groupName, setGroupName] = useState(name);
   const [towns, setTowns] = useState(cities?.length ? cities : [city]);
-  const [coverage, setCoverage] = useState("15");
   const [value, setValue] = useState(details);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  function set<K extends keyof GroupDetailsValue>(key: K, next: string) {
+    setValue({ ...value, [key]: next });
+  }
   return (
-    <form className="stack" onSubmit={async (event) => {
+    <form className="stack" noValidate onSubmit={async (event) => {
       event.preventDefault();
+      const selectedTowns = towns.map((town) => town.trim()).filter(Boolean);
+      if (groupName.trim().length < 2 || !selectedTowns.length) {
+        setError("Enter the group name and at least one town.");
+        return;
+      }
       setPending(true);
       setError(null);
       try {
-        await send(`/api/v1/groups/${groupId}`, { method: "PATCH", body: JSON.stringify({ name: groupName, city: towns.find((town) => town.trim()) ?? "", cities: towns.map((town) => town.trim()).filter(Boolean), ...value }) });
+        await send(`/api/v1/groups/${groupId}`, { method: "PATCH", body: JSON.stringify({ name: groupName, city: selectedTowns[0] ?? "", cities: selectedTowns, ...value }) });
         router.refresh();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not save the group details.");
+        setError(err instanceof Error ? err.message : "Could not save the listing.");
       } finally {
         setPending(false);
       }
     }}>
-      <label className="field"><span>Group name</span><input required minLength={2} value={groupName} onChange={(event) => setGroupName(event.target.value)} /></label>
-      <div className="town-list">
-        {towns.map((town, index) => (
-          <div className="town-row" key={index}>
-            <TownSearch
-              label={index === 0 ? "Town" : `Town ${index + 1}`}
-              value={town}
-              required={index === 0}
-              onChange={(value) => setTowns(towns.map((item, itemIndex) => itemIndex === index ? value : item))}
-            />
-            {towns.length > 1 ? <button type="button" className="btn ghost" onClick={() => setTowns(towns.filter((_, itemIndex) => itemIndex !== index))}>Remove</button> : null}
+      <div hidden={section !== "place"} className="stack">
+          <label className="field"><span>Group name</span><input required minLength={2} value={groupName} onChange={(event) => setGroupName(event.target.value)} /></label>
+          <div className="town-list">
+            {towns.map((town, index) => (
+              <div className="town-row" key={index}>
+                <TownSearch
+                  label={index === 0 ? "Town" : `Town ${index + 1}`}
+                  value={town}
+                  required={index === 0}
+                  onChange={(next) => setTowns(towns.map((item, itemIndex) => itemIndex === index ? next : item))}
+                />
+                {towns.length > 1 ? <button type="button" className="btn ghost" onClick={() => setTowns(towns.filter((_, itemIndex) => itemIndex !== index))}>Remove</button> : null}
+              </div>
+            ))}
+            {towns.length < 12 ? <button type="button" className="btn ghost" onClick={() => setTowns([...towns, ""])}>Add another town</button> : null}
           </div>
-        ))}
-        {towns.length < 12 ? <button type="button" className="btn ghost" onClick={() => setTowns([...towns, ""])}>Add another town</button> : null}
+          <label className="field"><span>County</span><input value={value.county} onChange={(event) => set("county", event.target.value)} /></label>
+          <label className="field"><span>Region</span><input value={value.region} onChange={(event) => set("region", event.target.value)} /></label>
+          <label className="field"><span>ZIP codes</span><input value={value.zips} onChange={(event) => set("zips", event.target.value)} placeholder="77354, 77355" /></label>
+          <label className="field"><span>Member count</span><input value={value.memberCount} inputMode="numeric" onChange={(event) => set("memberCount", event.target.value)} /></label>
+          <GroupCategoryFields value={value.category} onChange={(next) => set("category", next)} />
+          <label className="field"><span>Community / audience</span><input value={value.audience} onChange={(event) => set("audience", event.target.value)} /></label>
       </div>
-      <CoverageTowns
-        towns={towns}
-        coverage={coverage}
-        onCoverage={setCoverage}
-        onAddTown={(town) => setTowns((current) => [...current.filter((item) => item.trim()), town])}
-      />
-      <GroupDetailFields value={value} onChange={setValue} />
-      <button className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save group details"}</button>
+      <div hidden={section !== "rules"} className="stack">
+          <ChoiceRow label="Promotion allowed" value={value.promotion} options={[["", "Unknown"], ["yes", "Yes"], ["conditional", "Conditional"], ["no", "No"]]} onChange={(next) => set("promotion", next)} />
+          <DayChips value={value.postingDays} onChange={(next) => set("postingDays", next)} />
+          <ChoiceRow label="Posting frequency" value={FREQUENCIES.includes(value.postingFrequency) ? value.postingFrequency : ""} options={[["", "Unknown"], ...FREQUENCIES.map((item) => [item, item] as [string, string])]} onChange={(next) => set("postingFrequency", next)} />
+          <ChoiceRow label="Approval required" value={value.approvalRequired} options={[["", "Unknown"], ["yes", "Yes"], ["no", "No"]]} onChange={(next) => set("approvalRequired", next)} />
+          <ChoiceRow label="Privacy" value={value.privacy} options={[["", "Unknown"], ["public", "Public"], ["private", "Private"]]} onChange={(next) => set("privacy", next)} />
+          <label className="field"><span>Rules summary</span><textarea value={value.rules} onChange={(event) => set("rules", event.target.value)} /></label>
+          <label className="field"><span>Research notes</span><textarea value={value.notes} onChange={(event) => set("notes", event.target.value)} /></label>
+      </div>
+      <button className="btn primary" disabled={pending}>{pending ? "Saving…" : "Save listing"}</button>
       {error ? <p className="error" role="alert">{error}</p> : null}
     </form>
   );

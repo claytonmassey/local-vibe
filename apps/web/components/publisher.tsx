@@ -201,6 +201,31 @@ export function GroupDecision({ id }: { id: string }) {
   );
 }
 
+export function RemoveGroup({ id, name, nextHref = "/groups" }: { id: string; name: string; nextHref?: string }) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function remove() {
+    if (pending || !window.confirm(`Remove ${name} from Posternia? People who follow it will lose the listing.`)) return;
+    setPending(true);
+    setError(null);
+    try {
+      await post(`/api/v1/admin/groups/${id}`, undefined, "DELETE");
+      router.push(nextHref);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Try again.");
+      setPending(false);
+    }
+  }
+  return (
+    <div className="stack">
+      <button type="button" className="btn danger" disabled={pending} onClick={() => void remove()}>{pending ? "Removing…" : "Remove group"}</button>
+      {error ? <p className="error" role="alert">{error}</p> : null}
+    </div>
+  );
+}
+
 function initial(name: string) {
   const letter = name.trim().charAt(0);
   return letter ? letter.toUpperCase() : "?";

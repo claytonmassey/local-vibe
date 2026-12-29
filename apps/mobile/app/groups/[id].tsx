@@ -10,7 +10,7 @@ import { api, apiBase } from "@/lib/api";
 import { syncReminders } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
 import { KeyboardAvoid, KeyboardScrollView } from "@/components/keyboard";
-import { Button, Card, colors, Field, Flow, Screen, Status, Tap } from "@/components/ui";
+import { Button, Card, colors, Field, Flow, goBack, Screen, Status, Tap } from "@/components/ui";
 
 function scrollMap(distance: number, map: (progress: number) => number, steps = 40) {
   const inputRange: number[] = [];
@@ -146,7 +146,7 @@ export default function GroupDetail() {
         style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 3, height: headerHeight, backgroundColor: colors.cream, overflow: "hidden" }}
       >
         <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Tap accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+          <Tap accessibilityRole="button" accessibilityLabel="Back" onPress={() => goBack("/(tabs)/groups")} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
             <Ionicons name="chevron-back" size={26} color={colors.ink} />
           </Tap>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -312,7 +312,7 @@ export default function GroupDetail() {
               </View>
               <KeyboardScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}>
                 {(group?.history ?? []).length === 0 ? <Text style={{ color: colors.muted }}>No buyer-visible changes yet.</Text> : (group?.history ?? []).map((item) => (
-                  <Text key={item.at + item.text} style={{ lineHeight: 20 }}>{item.at} — {item.text}</Text>
+                  <Text key={item.id} style={{ lineHeight: 20 }}>{item.at} — {item.text}</Text>
                 ))}
                 <Card>
                   <Text style={{ fontSize: 22, fontWeight: "700" }}>Send a correction</Text>

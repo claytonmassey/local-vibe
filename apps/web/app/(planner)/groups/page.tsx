@@ -23,16 +23,18 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   const dayName = query.day != null && query.day !== "" ? DAYS[Number(query.day)] : "";
   const filtered = Boolean(query.q || query.city || query.radius || query.category || query.audience || query.status || query.membership || query.day || query.chip);
   const rows = [...result.added, ...result.items];
-  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const selectedDay = query.day != null && query.day !== "" ? Number(query.day) : null;
+  const daySpecific = selectedDay == null ? rows : rows.filter((group) => !group.everyday);
+  const everyday = selectedDay == null ? [] : rows.filter((group) => group.everyday);
+  const pageCount = Math.max(1, Math.ceil(daySpecific.length / PAGE_SIZE));
   const page = Math.min(pageCount, Math.max(1, Number(query.page) || 1));
   const start = (page - 1) * PAGE_SIZE;
-  const visible = rows.slice(start, start + PAGE_SIZE);
+  const visible = daySpecific.slice(start, start + PAGE_SIZE);
   const town = query.city || actor.business?.town || "";
   const radius = query.radius || (query.city ? "25" : "any");
   const place = placeLabel(town || "Your town");
   const radiusCopy = radius === "any" ? "" : `within ${result.radiusMiles ?? radius} mi`;
   const demo = rows.some((group) => group.fixture);
-  const selectedDay = query.day != null && query.day !== "" ? Number(query.day) : null;
   const today = civilToday(actor.business?.timeZone || "America/Chicago");
   const artDay = selectedDay != null && selectedDay >= 0 && selectedDay <= 6
     ? selectedDay
@@ -105,24 +107,36 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
       ) : null}
 
       {rows.length === 0 ? <div className="empty"><h2>No groups match</h2><p>Try another name, town, or filter.</p></div> : (
-        <div className="group-table">
-          <div className="group-table-head">
-            <span>Facebook group</span>
-            <span>Members</span>
-            <span>Business posts</span>
-            <span>Posting schedule</span>
-            <span />
+        <div className={selectedDay != null ? "groups-day-split" : undefined}>
+          <div className="group-table">
+            {selectedDay != null ? <h2 className="groups-day-heading">{dayName} groups</h2> : null}
+            <div className="group-table-head">
+              <span>Facebook group</span>
+              <span>Members</span>
+              <span>Business posts</span>
+              <span>Posting schedule</span>
+              <span />
+            </div>
+            {visible.length === 0 ? <p className="meta">No groups are limited to {dayName}.</p> : visible.map((group) => (
+              <GroupDirectoryRow key={group.id} group={group} pending={result.added.some((item) => item.id === group.id)} day={selectedDay} />
+            ))}
           </div>
-          {visible.map((group) => (
-            <GroupDirectoryRow key={group.id} group={group} pending={result.added.some((item) => item.id === group.id)} />
-          ))}
+          {selectedDay != null ? (
+            <aside className="group-table everyday-column">
+              <h2 className="groups-day-heading">Every day</h2>
+              <p className="meta">These groups allow posting every day. Keep the ones you want on {dayName}.</p>
+              {everyday.length === 0 ? <p className="meta">No everyday groups in this list.</p> : everyday.map((group) => (
+                <GroupDirectoryRow key={group.id} group={group} pending={result.added.some((item) => item.id === group.id)} day={selectedDay} />
+              ))}
+            </aside>
+          ) : null}
         </div>
       )}
 
-      {rows.length > 0 ? (
+      {daySpecific.length > 0 ? (
         <div className="groups-pager">
           <p className="meta">
-            {start + 1}–{Math.min(start + PAGE_SIZE, rows.length)} of {rows.length} {rows.length === 1 ? "group" : "groups"}
+            {start + 1}–{Math.min(start + PAGE_SIZE, daySpecific.length)} of {daySpecific.length} {daySpecific.length === 1 ? "group" : "groups"}
             {demo ? " · Demo data" : ""}
           </p>
           {pageCount > 1 ? (

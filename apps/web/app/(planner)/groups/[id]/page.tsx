@@ -40,7 +40,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
         <div className="group-profile-bar">
           <Link className="group-profile-icon" href="/groups" aria-label="Back to groups"><IconBack size={22} /></Link>
           <div className="group-profile-tools">
-            <GroupHelp compact groupId={group.id} history={group.history.map((item) => ({ at: formatCivilDate(item.at, false), text: item.text }))} />
+            <GroupHelp compact groupId={group.id} history={group.history.map((item) => ({ id: item.id, at: formatCivilDate(item.at, false), text: item.text }))} />
             <Link className="group-profile-icon" href={`/groups/${group.id}/settings`} aria-label="Settings"><IconGear size={22} /></Link>
           </div>
         </div>

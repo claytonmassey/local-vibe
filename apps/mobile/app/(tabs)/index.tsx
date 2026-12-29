@@ -8,12 +8,15 @@ import { civilWeekday } from "@marketmap/domain";
 import { api } from "@/lib/api";
 import { DayArt } from "@/components/day-art";
 import { GroupThumb } from "@/components/group-thumb";
+import { BusinessLogo } from "@/components/business-logo";
 import { colors, PageScroll, Pill, Screen, serif, Status, Tap } from "@/components/ui";
+import { useSession } from "@/lib/session";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export default function HomeScreen() {
+  const { me } = useSession();
   const [home, setHome] = useState<HomeDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -175,6 +178,30 @@ export default function HomeScreen() {
                   <Text style={{ color: notice.tone === "warning" ? colors.clay : colors.muted, lineHeight: 20 }}>{notice.text}</Text>
                 </Pressable>
               ))}
+
+              {me?.business ? (
+                <View style={{ backgroundColor: colors.forest, borderRadius: 22, padding: 16, gap: 12 }}>
+                  <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+                    <BusinessLogo name={me.business.name} logoUrl={me.business.logoUrl} size={56} radius={16} light />
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={{ color: "#d4d4d4", letterSpacing: 1.2, fontSize: 11, fontWeight: "700" }}>YOUR BUSINESS</Text>
+                      <Text style={{ color: "#ffffff", fontSize: 22, fontWeight: "700" }}>{me.business.name}</Text>
+                      <Text style={{ color: "#e5e5e5" }}>{[me.business.categories?.length ? me.business.categories.join(" · ") : me.business.category, me.business.town].filter(Boolean).join(" · ")}</Text>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    <Tap onPress={() => router.push({ pathname: "/businesses/[id]", params: { id: me.business!.id } })} style={{ backgroundColor: "#ffffff", borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: "center" }}>
+                      <Text style={{ color: colors.ink, fontWeight: "700" }}>View listing</Text>
+                    </Tap>
+                    <Tap onPress={() => router.push({ pathname: "/businesses/[id]/edit", params: { id: me.business!.id } })} style={{ backgroundColor: "#ffffff", borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: "center" }}>
+                      <Text style={{ color: colors.ink, fontWeight: "700" }}>Edit listing</Text>
+                    </Tap>
+                    <Tap onPress={() => router.push("/businesses")} style={{ borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: "center", borderWidth: 1, borderColor: "#ffffff" }}>
+                      <Text style={{ color: "#ffffff", fontWeight: "700" }}>Directory</Text>
+                    </Tap>
+                  </View>
+                </View>
+              ) : null}
             </>
           ) : null}
         </PageScroll>

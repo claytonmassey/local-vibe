@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { Animated, Easing, Platform, Pressable, StyleSheet, Text, TextInput, View, type ScrollViewProps, type TextInputProps } from "react-native";
 import { Appear, Flow, Tap, usePressScale, useReduceMotion } from "@/components/motion";
 import { KeyboardAvoid, KeyboardScrollView, keyboardInputProps, useKeyboardHeight, useScrollFocusedIntoView } from "@/components/keyboard";
@@ -189,10 +189,22 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
   );
 }
 
-export function BackLink({ label = "Back", onPress }: { label?: string; onPress?: () => void }) {
+export function goBack(fallback: Href = "/(tabs)") {
+  if (router.canDismiss()) {
+    router.dismiss();
+    return;
+  }
+  if (router.canGoBack()) {
+    router.back();
+    return;
+  }
+  router.replace(fallback);
+}
+
+export function BackLink({ label = "Back", fallback = "/(tabs)", onPress }: { label?: string; fallback?: Href; onPress?: () => void }) {
   const { scale, onPressIn, onPressOut } = usePressScale(0.96);
   return (
-    <Pressable accessibilityRole="button" hitSlop={8} onPress={onPress ?? (() => router.back())} onPressIn={onPressIn} onPressOut={onPressOut} style={styles.back}>
+    <Pressable accessibilityRole="button" hitSlop={8} onPress={onPress ?? (() => goBack(fallback))} onPressIn={onPressIn} onPressOut={onPressOut} style={styles.back}>
       <Animated.View style={{ flexDirection: "row", alignItems: "center", transform: [{ scale }] }}>
         <Ionicons name="chevron-back" size={18} color={colors.forest} />
         <Text style={styles.backText}>{label}</Text>

@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { parseCategories, parseServiceTypes, serializeCategories, serializeServiceTypes } from "@marketmap/domain";
 import { withNotificationSettings, type Business, type Role, type User } from "./model";
 
 type Sql = Pool;
@@ -32,6 +33,15 @@ export function ensureNotificationColumns(): Promise<void> {
       await db.query(`alter table public.businesses add column if not exists hours text not null default ''`);
       await db.query(`alter table public.businesses add column if not exists contact text not null default ''`);
       await db.query(`alter table public.businesses add column if not exists boundaries text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists owner_name text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists about text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists services text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists website text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists phone text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists email text not null default ''`);
+      await db.query(`alter table public.businesses add column if not exists logo_file text`);
+      await db.query(`alter table public.businesses add column if not exists service_types text not null default '[]'`);
+      await db.query(`alter table public.businesses add column if not exists categories text not null default '[]'`);
     })().catch((error: unknown) => {
       globalPool.__posterniaProfileColumns = undefined;
       throw error;
@@ -75,13 +85,22 @@ type ActorRow = {
   business_id: string | null;
   business_name: string | null;
   category: string | null;
+  categories: string | null;
   zip: string | null;
   time_zone: string | null;
   offerings: string | null;
   town: string | null;
+  owner_name: string | null;
+  about: string | null;
+  services: string | null;
+  service_types: string | null;
   audience: string | null;
   service_area: string | null;
   hours: string | null;
+  website: string | null;
+  phone: string | null;
+  business_email: string | null;
+  logo_file: string | null;
   contact: string | null;
   boundaries: string | null;
   tone: string | null;
@@ -96,15 +115,24 @@ function businessFrom(row: ActorRow): Business | null {
   return withNotificationSettings({
     id: row.business_id,
     ownerId: row.id,
+    ownerName: row.owner_name ?? "",
     name: row.business_name,
     category: row.category,
+    categories: parseCategories(row.categories && row.categories !== "[]" ? row.categories : row.category),
     town: row.town ?? "",
     zip: row.zip,
     timeZone: row.time_zone,
+    about: row.about ?? "",
+    services: row.services ?? "",
+    serviceTypes: parseServiceTypes(row.service_types && row.service_types !== "[]" ? row.service_types : row.services),
     offerings: row.offerings ?? "",
     audience: row.audience ?? "",
     serviceArea: row.service_area ?? "",
     hours: row.hours ?? "",
+    website: row.website ?? "",
+    phone: row.phone ?? "",
+    email: row.business_email ?? "",
+    logoFile: row.logo_file || null,
     contact: row.contact ?? "",
     boundaries: row.boundaries ?? "",
     tone: row.tone,
@@ -121,8 +149,8 @@ export async function findAccount(token: string): Promise<{ user: User; business
   await ensureNotificationColumns();
   const result = await db.query<ActorRow>(
     `select u.id, u.email, u.name, u.role,
-            b.id as business_id, b.name as business_name, b.category, b.zip, b.time_zone,
-            b.offerings, b.town, b.audience, b.service_area, b.hours, b.contact, b.boundaries,
+            b.id as business_id, b.name as business_name, b.category, b.categories, b.zip, b.time_zone,
+            b.offerings, b.town, b.owner_name, b.about, b.services, b.service_types, b.audience, b.service_area, b.hours, b.website, b.phone, b.email as business_email, b.logo_file, b.contact, b.boundaries,
             b.tone, b.reminders_opt_in, b.notification_time, b.notify_windows, b.notify_personal
      from public.sessions s
      join public.users u on u.id = s.user_id
@@ -168,12 +196,20 @@ export type BusinessRecord = {
   ownerName: string;
   name: string;
   category: string;
+  categories: string[];
   town: string;
   zip: string;
+  about: string;
+  services: string;
+  serviceTypes: string[];
   offerings: string;
   audience: string;
   serviceArea: string;
   hours: string;
+  website: string;
+  phone: string;
+  email: string;
+  logoFile: string | null;
 };
 
 export async function listBusinessRecords(): Promise<BusinessRecord[]> {
@@ -186,15 +222,24 @@ export async function listBusinessRecords(): Promise<BusinessRecord[]> {
     owner_name: string | null;
     name: string;
     category: string;
+    categories: string | null;
     town: string | null;
     zip: string | null;
+    about: string | null;
+    services: string | null;
+    service_types: string | null;
     offerings: string | null;
     audience: string | null;
     service_area: string | null;
     hours: string | null;
+    website: string | null;
+    phone: string | null;
+    email: string | null;
+    logo_file: string | null;
+    profile_owner_name: string | null;
   }>(
-    `select b.id, b.owner_id, u.name as owner_name, b.name, b.category, b.town, b.zip,
-            b.offerings, b.audience, b.service_area, b.hours
+    `select b.id, b.owner_id, u.name as owner_name, b.owner_name as profile_owner_name, b.name, b.category, b.categories, b.town, b.zip,
+            b.about, b.services, b.service_types, b.offerings, b.audience, b.service_area, b.hours, b.website, b.phone, b.email, b.logo_file
      from public.businesses b
      left join public.users u on u.id = b.owner_id
      order by lower(b.name)`,
@@ -202,15 +247,23 @@ export async function listBusinessRecords(): Promise<BusinessRecord[]> {
   return result.rows.map((row) => ({
     id: row.id,
     ownerId: row.owner_id,
-    ownerName: row.owner_name?.trim() ?? "",
+    ownerName: row.profile_owner_name?.trim() || row.owner_name?.trim() || "",
     name: row.name,
     category: row.category ?? "",
+    categories: parseCategories(row.categories && row.categories !== "[]" ? row.categories : row.category),
     town: row.town ?? "",
     zip: row.zip ?? "",
+    about: row.about ?? "",
+    services: row.services ?? "",
+    serviceTypes: parseServiceTypes(row.service_types && row.service_types !== "[]" ? row.service_types : row.services),
     offerings: row.offerings ?? "",
     audience: row.audience ?? "",
     serviceArea: row.service_area ?? "",
     hours: row.hours ?? "",
+    website: row.website ?? "",
+    phone: row.phone ?? "",
+    email: row.email ?? "",
+    logoFile: row.logo_file || null,
   }));
 }
 
@@ -248,6 +301,12 @@ export async function insertUser(user: User): Promise<void> {
   );
 }
 
+export async function updateUserName(userId: string, name: string): Promise<void> {
+  const db = getPool();
+  if (!db) return;
+  await db.query(`update public.users set name = $2 where id = $1`, [userId, name]);
+}
+
 export async function insertSession(token: string, userId: string): Promise<void> {
   const db = getPool();
   if (!db) return;
@@ -274,21 +333,30 @@ export async function saveBusinessRecord(business: Business): Promise<void> {
   const record = withNotificationSettings(business);
   await db.query(
     `insert into public.businesses (
-       id, owner_id, name, category, town, zip, time_zone, offerings, audience, service_area, hours, contact, boundaries,
-       tone, reminders_opt_in, notification_time, notify_windows, notify_personal
+       id, owner_id, owner_name, name, category, categories, town, zip, time_zone, about, services, service_types, offerings, audience, service_area, hours,
+       website, phone, email, logo_file, contact, boundaries, tone, reminders_opt_in, notification_time, notify_windows, notify_personal
      )
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
      on conflict (owner_id) do update set
        id = excluded.id,
+       owner_name = excluded.owner_name,
        name = excluded.name,
        category = excluded.category,
+       categories = excluded.categories,
        town = excluded.town,
        zip = excluded.zip,
        time_zone = excluded.time_zone,
+       about = excluded.about,
+       services = excluded.services,
+       service_types = excluded.service_types,
        offerings = excluded.offerings,
        audience = excluded.audience,
        service_area = excluded.service_area,
        hours = excluded.hours,
+       website = excluded.website,
+       phone = excluded.phone,
+       email = excluded.email,
+       logo_file = excluded.logo_file,
        contact = excluded.contact,
        boundaries = excluded.boundaries,
        tone = excluded.tone,
@@ -299,15 +367,24 @@ export async function saveBusinessRecord(business: Business): Promise<void> {
     [
       record.id,
       record.ownerId,
+      record.ownerName,
       record.name,
       record.category,
+      serializeCategories(record.categories),
       record.town,
       record.zip,
       record.timeZone,
+      record.about,
+      record.services,
+      serializeServiceTypes(record.serviceTypes),
       record.offerings,
       record.audience,
       record.serviceArea,
       record.hours,
+      record.website,
+      record.phone,
+      record.email,
+      record.logoFile,
       record.contact,
       record.boundaries,
       record.tone,
